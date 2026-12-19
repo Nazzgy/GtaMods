@@ -17,7 +17,7 @@ python -I -B tools\gtamods.py verify
 python -I -B tools\gtamods.py test examples/Hello
 ```
 
-By default, checkout `GtaMods` uses sibling directory `GtaMods.local`. Set `$env:GTAMODS_HOME` in the current shell before setup to use another directory outside the checkout. The runner verifies pinned SHA-256 digests, copies the two archives to `downloads` and extracts them to `vendor`. The SDK's internal directory is named `VISE-Offline-Luau-0.1.0-windows-x64`. Verify compares the extracted files against the archives, including unexpected files. Setup preserves existing files. If verification fails, inspect the reported path or select a fresh home and repeat setup with known-good archives.
+By default, checkout `GtaMods` uses sibling directory `GtaMods.local`. Set `$env:GTAMODS_HOME` in the current shell before setup to use another directory outside the checkout. The runner verifies pinned SHA-256 digests, copies the two archives to `downloads` and extracts them to `vendor`. The SDK's internal directory is named `VISE-Offline-Luau-0.1.0-windows-x64`. `verify` checks both archives and compares their contents with the extracted files, including unexpected files. The Nightshift build checks the compiler and CMake installation. Setup preserves existing files. If verification fails, inspect the reported path or select a fresh home and repeat setup with known-good archives.
 
 ## Routine checks
 
@@ -42,6 +42,16 @@ The first failure stops the sequence. External program failures keep the program
 | `test.log`, `luau.json` | Luau runner output and the machine-readable per-case report. The runner checks discovery against the expected test files. |
 
 See [manual build steps](../NightshiftLab/README.md#build-and-stage) to reproduce an individual stage. For a live setup see [verification and troubleshooting](live-verification.md).
+
+## Extending the local tools
+
+When a task needs evidence that the CLI cannot provide, Codex can add the smallest useful check and run it as part of the task. First inspect `python -I -B tools\gtamods.py --help` and the existing mod tools. Keep a one-off check local if the existing commands already cover normal use.
+
+1. **Define the decision.** Identify the input, the expected result and a case that would incorrectly pass. For example, an earlier ready message in `vise.log` must stop counting after a script reload or a save change.
+2. **Choose the right place.** Put reusable checks in [tools/gtamods.py](../tools/gtamods.py) or a small helper in `tools/`. Keep mod-specific packaging with the mod. Store private experiments and machine-specific helpers in `<tool home>\tools` and generated results in `<tool home>\runs`. Leave the verified SDK and installed game untouched.
+3. **Support unattended runs.** Accept paths as arguments, keep reads separate from writes and return a nonzero exit code for a failed check or missing evidence. Preserve subprocess failures. For a log parser, return flags and counts and keep raw lines private.
+4. **Verify the change.** Add a passing example and a failing or stale example to [the tool tests](../tools/tests/test_gtamods.py) with synthetic data. Run `python -I -B tools\tests\test_gtamods.py -q` and exercise the changed command. Run the full Nightshift suite when the change affects its build, staging or test execution.
+5. **Leave a reproducible procedure.** Update CLI help and the relevant guide with the invocation, outputs and limits. Use the improved tool on the original task and report what it established. If the remaining question requires a live observation, record that gap separately.
 
 ## Start a Luau-only mod
 
