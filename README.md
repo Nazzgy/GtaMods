@@ -2,6 +2,8 @@
 
 Build, test and package Luau, C++20 and hybrid mods for GTA VI 1.0.2.1 offline story mode on Windows x64. The project targets VODKA 0.8.1 and VISE 0.9.0. You can develop with the offline VISE host before setting up the game.
 
+For the single-player mod, see [Nightshift Lab](#nightshift-lab) and its [drug operation roadmap](https://github.com/Nazzgy/GtaMods/issues/2).
+
 ## First mod
 
 Follow [first setup](docs/development.md#first-setup) once. Run these commands in PowerShell from the checkout root. The first command checks the platform with four independent projects. The rest create a new Luau project and package exactly what passed.
@@ -35,4 +37,10 @@ Edit `MyMod/scripts/MyMod.luau` and `MyMod/tests/MyMod.test.luau` together, then
 
 Start with [Hello](examples/Hello/scripts/hello_vodka.luau) for a minimal script, [Interaction](examples/Interaction/README.md) for prompts and input, or [PhoneNotes](examples/PhoneNotes/README.md) for a phone tile and script preferences.
 
-[Nightshift Lab](NightshiftLab/README.md) is an optional integration project with a companion native plugin. Use `python -I -B tools/gtamods.py test NightshiftLab` for its dedicated checks. Its [gameplay specification](NightshiftLab/SPEC.md) and [acceptance checklist](docs/live-verification.md) apply only to that mod. The standalone panel in `legacy/NightshiftLab-0.1` is archived. Leave its DLL disabled.
+## Nightshift Lab
+
+[Nightshift Lab](NightshiftLab/README.md) is the first part of a single-player GTA VI mod about building a criminal empire. In version 0.4.2, you run one starter lab inside the Abandoned Garage near VCIA. Make batches by hand and invest your earnings in equipment, storage and a crew.
+
+The [drug operation roadmap](https://github.com/Nazzgy/GtaMods/issues/2) includes buying higher-tier labs in different types of buildings. The [longer-term plans](NightshiftLab/README.md#where-the-mod-is-headed) include hitman contracts, nightclub ownership and gang wars over territory.
+
+Nightshift Lab is an optional integration project with a companion native plugin. Use `python -I -B tools/gtamods.py test NightshiftLab` for its dedicated checks. Its [gameplay specification](NightshiftLab/SPEC.md) and [acceptance checklist](docs/live-verification.md) apply only to that mod. The standalone panel in `legacy/NightshiftLab-0.1` is archived. Leave its DLL disabled.

@@ -10,6 +10,13 @@
 - Do not install a stage, start or stop a game, change launcher settings or automate desktop input as part of offline testing. For explicitly requested live testing, use [the separate checklist](docs/live-verification.md), a backed-up profile and one GPU session at a time. Avoid interrupting an active session. Do not use the packaged `vise.ini` to overwrite an existing setup.
 - A startup log establishes only the events recorded. Report separately what was tested offline, what was observed in the game and what remains unverified. Keep private paths, raw logs and save data out of shared reports.
 
+## Commit titles
+
+- Write commit titles in English using Conventional Commits. Use `<type>: <summary>` or `<type>(<scope>): <summary>` when a scope helps identify the affected mod or tool.
+- Choose the type that describes the change. Use `feat` for new behavior, `fix` for a bug fix and `docs` for documentation. Other supported types are `test`, `refactor`, `perf`, `build`, `ci` and `chore`.
+- Start the summary with an imperative verb, name the specific change and omit the final period. Keep the title short. Put the cause, trade-offs and relevant rejected approaches in the body when useful.
+- Examples include `docs: outline the drug operation roadmap` and `fix(nightshift): prevent duplicate brick pickups`.
+
 ## Reproducible checks for Codex
 
 - Start with `python -I -B tools/check_tree.py` and `python -I -B -m unittest discover -s tools/tests -q` for integrated tooling changes. Run `python -I -B tools/gtamods.py test DevTools` after editing [the probe](DevTools/README.md) or [shared modules](shared/README.md). [Offline CI](docs/ci.md) lists the full local sequence.

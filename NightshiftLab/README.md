@@ -1,6 +1,20 @@
 # Nightshift Lab 0.4.2
 
-Run a garage business in GTA VI story mode on Windows x64. This version targets game build **1.0.2.1**, VODKA 0.8.1 and [VISE 0.9.0](https://github.com/letilav0/VISE/releases/tag/v0.9.0). It requires both `vise-luau.asi` and the included `NightshiftPocket.asi` (0.4.1). Keep a separate story save before trying this build. Use it offline only.
+Nightshift Lab is the first step toward building a criminal empire in GTA VI story mode. Make your first batch by hand and decide whether to take a whole brick to a Fence or split it into baggies for your own use. Spend your earnings on better equipment, more storage and a crew.
+
+**Version 0.4.2 has one lab**, inside the Abandoned Garage near VCIA. You can upgrade the workbench and storage at this location.
+
+**Requirements.** This version targets GTA VI **1.0.2.1** on Windows x64, VODKA 0.8.1 and [VISE 0.9.0](https://github.com/letilav0/VISE/releases/tag/v0.9.0). It requires both `vise-luau.asi` and the included `NightshiftPocket.asi` (0.4.1). Keep a separate story save before trying this build. Use it offline only.
+
+## Where the mod is headed
+
+The [current roadmap](https://github.com/Nazzgy/GtaMods/issues/2) focuses on growing the drug operation.
+
+- **Supply runs.** Replace cooler purchases with jobs to steal a loaded van from a gang location and drive it back to the lab.
+- **Lab ownership.** Buy labs across multiple tiers in different types of buildings. Compare the price, storage capacity and room for equipment before buying.
+- **Staffed workstations.** Install equipment and put hired workers at the benches while keeping the option to make batches yourself.
+
+Longer term, the plan is to let you **take on hitman contracts**, **own a nightclub** and **fight rival gangs for territory**. The guide below covers version 0.4.2.
 
 ## Your first batch
 
