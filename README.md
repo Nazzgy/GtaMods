@@ -5,3 +5,13 @@
 The mod requires VISE 0.9.0, the Luau entry point [NightshiftLab.luau](NightshiftLab/scripts/NightshiftLab.luau) and the [NightshiftPocket native plugin](NightshiftLab/native/CMakeLists.txt). See the [build and installation guide](NightshiftLab/README.md#build-and-stage) and [behavior specification](NightshiftLab/SPEC.md).
 
 The standalone Windows panel is archived under `legacy/NightshiftLab-0.1`. Leave its DLL switched off. Keep game files, SDK binaries, generated packages and private profiles outside the repository.
+
+## Local development
+
+Start with the [offline development guide](docs/development.md). The [test runner](tools/gtamods.py) verifies the two VISE release archives, builds the native plugin, runs CTest, stages Nightshift in a fresh external directory and runs the Luau suite. With the dependencies configured, the full command from the repository root is
+
+```powershell
+python -I -B tools\gtamods.py test
+```
+
+The [Hello example](examples/Hello/scripts/hello_vodka.luau) is a small standalone Luau project for testing a new environment. See also [Codex instructions](AGENTS.md) and [live verification](docs/live-verification.md).

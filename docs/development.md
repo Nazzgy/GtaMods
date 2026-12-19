@@ -1,0 +1,50 @@
+# Local development and offline tests
+
+Run these commands from the checkout root in PowerShell. No game installation, desktop control, administrator rights or network access are needed for the offline suite once the two archives and build tools are present.
+
+## First setup
+
+Use Python 3.10 or newer. For Nightshift install Visual Studio with the MSVC x64 C++ tools, a Windows SDK and CMake support. The runner prefers the CMake and CTest packaged with Visual Studio. If they are absent, it searches PATH. CMake must support the installed Visual Studio version and use a Visual Studio generator.
+
+Download both Windows x64 ZIPs from [VISE 0.9.0](https://github.com/letilav0/VISE/releases/tag/v0.9.0). Keep the original filenames.
+
+- `VISE-Developer-SDK-0.9.0-windows-x64.zip`
+- `VISE-Runner-Bundle-0.9.0-windows-x64.zip`
+
+```powershell
+python -I -B tools\gtamods.py setup --from-dir "$HOME\Downloads"
+python -I -B tools\gtamods.py verify
+python -I -B tools\gtamods.py test examples/Hello
+```
+
+By default, checkout `GtaMods` uses sibling directory `GtaMods.local`. Set `$env:GTAMODS_HOME` in the current shell before setup to use another directory outside the checkout. The runner verifies pinned SHA-256 digests, copies the two archives to `downloads` and extracts them to `vendor`. The SDK's internal directory is named `VISE-Offline-Luau-0.1.0-windows-x64`. Verify compares the extracted files against the archives, including unexpected files. Setup preserves existing files. If verification fails, inspect the reported path or select a fresh home and repeat setup with known-good archives.
+
+## Routine checks
+
+| Task | Command |
+| --- | --- |
+| Test the tooling with synthetic inputs, no SDK | `python -I -B tools\tests\test_gtamods.py -q` |
+| Check an isolated Luau project | `python -I -B tools\gtamods.py test examples/Hello` |
+| Build, stage and test Nightshift | `python -I -B tools\gtamods.py test` |
+| Look up a game function offline | `python -I -B tools\gtamods.py find PLAYER_PED_ID` |
+| Show the available commands | `python -I -B tools\gtamods.py --help` |
+
+Each mod run prints a **fresh output directory** in `runs`. The native build targets x64 Release. Test execution uses the staged scripts, the real Luau plugin and a simulated game. The existing [staging tool](../NightshiftLab/tools/stage.py) supplies the required helper modules and attribution. It creates a new directory and uses the default seed. The automated test path never imports legacy saves.
+
+The first failure stops the sequence. External program failures keep the program's exit code. Tool usage or prerequisite errors return 2. A positive mismatch from a read-only comparison or log check returns 1. PowerShell exposes the exit code in `$LASTEXITCODE`.
+
+| File in the printed run directory | What to check |
+| --- | --- |
+| `configure.log`, `build.log` | Selected compiler and SDK. For CMake failures check the installed VS components and generator. |
+| `ctest.log` | The native `guarded_grant` test must actually run. An empty CTest suite fails. |
+| `stage.log`, `stage/` | Only for Nightshift. Inspect the two plugins, one entry script, helper modules and licenses. The stage is a test artifact. |
+| `validate.log` | Strict static checks with the 1.0.2.1 catalog and the ABI adjustments shipped under `tools` in the Runner Bundle. |
+| `test.log`, `luau.json` | Luau runner output and the machine-readable per-case report. The runner checks discovery against the expected test files. |
+
+See [manual build steps](../NightshiftLab/README.md#build-and-stage) to reproduce an individual stage. For a live setup see [verification and troubleshooting](live-verification.md).
+
+## Start a Luau-only mod
+
+Copy [examples/Hello](../examples/Hello/) to a new directory under the checkout, rename the entry and test, then edit both. Put runtime scripts in `scripts/`, reusable modules under `scripts/lib/` and tests in `tests/*.test.luau`. Run `python -I -B tools\gtamods.py test MyMod` with the directory name. Do not put tests, prototype scripts or diagnostics in the game's watched directory.
+
+Keep game calls in the VISE script tick and use `vise.log` for short, recognizable diagnostics. Configure fake responses inside a test case and check the number of game calls before relying on an inventory change. The VISE [mod testing guide](https://github.com/letilav0/VISE/blob/v0.9.0/docs/mod-testing.md) explains the fake inputs, native responses and assertions. A new native mod needs its own build and staging integration. Only Nightshift currently has that integration in this CLI.
