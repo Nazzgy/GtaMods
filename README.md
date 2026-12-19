@@ -18,9 +18,13 @@ The [Hello example](examples/Hello/scripts/hello_vodka.luau) is a small standalo
 
 ## Development tools
 
+[Issue #1](https://github.com/Nazzgy/GtaMods/issues/1) tracks verified platform milestones and remaining story-mode checks. Keep offline checks, live diagnostics and observed gameplay outcomes separate.
+
 | Goal | Start here |
 | --- | --- |
 | Create a mod with a test | `python -I -B tools/gtamods.py new MyMod` and [shared Luau modules](shared/README.md) |
 | Inspect player and world state | [DevTools and telemetry](DevTools/README.md) |
 | Test without installing into the normal game | [Profiles, deployment, rollback, playtests and ZIPs](docs/profiles.md) |
 | Check what is known to work | [Evidence register](docs/knowledge.md) and [offline CI](docs/ci.md) |
+| Create a C++ or hybrid plugin | [Native development](docs/native.md) |
+| Test a short movement, inspect captured scenes and compare runs | [Walk scenario](docs/movement.md), [scene checks](docs/scene.md) and [regressions](docs/regression.md) |

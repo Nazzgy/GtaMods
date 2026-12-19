@@ -99,6 +99,8 @@ def _observe(meta, result):
             _check(result.get("movement") is not None, "Missing movement check")
         if result.get("movement") is not None and not _flag(result["movement"]["passed"]):
             failures.append("Movement check failed")
+        if meta.get("ack_marker") and result["status"] == "passed" and not _flag(result["movement"]["interaction"]["passed"]):
+            failures.append("Interaction check failed")
 
     host = evidence["vodka"]
     clean = meta["profile"] == "clean"
@@ -169,6 +171,8 @@ def compare_runs(baseline: Path, candidate: Path) -> dict:
     if start == other:
         return finish("inconclusive", ["Expected two independent launches"])
     mismatches = [f"Different {key}" for key in MATCH if old[key] != new[key]]
+    if (old.get("ack_marker") or None) != (new.get("ack_marker") or None):
+        mismatches.append("Different interaction checks")
     if (old["profile"] == "clean") != (new["profile"] == "clean"):
         mismatches.append("Different profile types")
     if host != runtime:

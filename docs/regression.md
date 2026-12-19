@@ -30,6 +30,6 @@ Both runs must finish their hold, report VODKA startup with host intervals, pres
 
 For [DevTools](../DevTools/README.md#interpret-a-run), the tool checks VISE startup, script and telemetry errors, the current player, three consecutive samples and HUD activity. Nightshift also requires Pocket, the entry script, player/save readiness, phone, five contacts, wallet and map.
 
-The `delta` fields show candidate counts minus baseline counts. A drop of at least half in total samples, consecutive samples or HUD callbacks with otherwise healthy evidence warrants another run. Counts can vary with startup timing, so this threshold is a diagnostic heuristic. Elapsed time includes loading. These checks do not measure gameplay FPS, verify visible UI or establish a performance gain.
+The `delta` fields show candidate counts minus baseline counts. Newly failing diagnostic reads or a missing diagnostic stream also count as regressions. Match the marker mode when comparing walks. A drop of at least half in total samples, consecutive samples or HUD callbacks with otherwise healthy evidence warrants another run. Counts can vary with startup timing, so this threshold is a diagnostic heuristic. Elapsed time includes loading. These checks do not measure gameplay FPS, verify visible UI or establish a performance gain.
 
 Run the [synthetic regression tests](../tools/tests/test_regression.py) with `python -I -B tools/tests/test_regression.py -q`.

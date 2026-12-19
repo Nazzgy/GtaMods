@@ -68,6 +68,8 @@ python -I -B tools\gtamods.py monitor $live
 python -I -B tools\gtamods.py report $live
 ```
 
+For a [controlled walk](movement.md), build and deploy [Interaction](../examples/Interaction/README.md) alongside DevTools before using `--ack-marker axis`. A shared module with the same digest can appear in both stages. Use `scene` to [inspect the two captures](scene.md) and `regress` to [compare two independent runs](regression.md) with matching inputs. The session records digests of the copied profile and scripted input. Keep the records private.
+
 `session.json` records the source revision, local-edit state, hardware, selected options and hashes. `result.json` captures the decision and shutdown status. `report.json` summarizes the saved result, excluding raw lines, paths, coordinates and save data. A later log read can say `ended` for a successfully closed session. Host FPS statistics include loading and menu intervals and do not establish gameplay performance.
 
 [DevTools](../DevTools/README.md) provides the player and HUD evidence. Nightshift also needs the Pocket plugin, script, current player/save readiness and its five contacts, phone, wallet and map flags. A renderer capture precedes the final VISE overlay. Neither a capture nor a rising callback count proves that the UI was visible and usable. Complete the [gameplay checklist](live-verification.md#gameplay-checklist) separately.

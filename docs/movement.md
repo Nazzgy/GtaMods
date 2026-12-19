@@ -8,6 +8,14 @@ python -I -B tools\gtamods.py launch development --scenario walk --title-a --hud
 
 The CLI requires `--title-a` for this scenario. The [fixed script](../tools/local_movement.py) uses VODKA's own `LARP_INPUT_SCRIPT` pad source. It requests one 150 ms A press at frame 720. At process age 105.0 s, the left stick ramps forward through 0.22, 0.45 and 0.65 over 200 ms. It ramps down at 106.3 s and hands control back to the host at 106.5 s. The walk uses no buttons, camera movement, desktop events or direct game-state writes.
 
+## Optional interaction
+
+Build and deploy [Interaction](../examples/Interaction/README.md) to the same isolated profile. On a familiar save with a clear path, add `--ack-marker axis` to the walk command. The controller sequence stays the same. The example must observe a neutral input, a sustained vertical input in range and one acknowledgment. The launcher checks the timestamps against the scheduled window and requires a separate result message. Displacement alone cannot pass this check.
+
+`--ack-marker r3` requests a separate 350 ms right-stick click at 101 s. It failed to register on the tested Standard layout. Keep that failure separate from the axis scenario. Without either option, the launcher evaluates movement only.
+
+The host confirms loading a specific number of steps. A release build does not provide per-step execution logs. The launcher estimates the offset between process time and VISE uptime from recent live samples before the baseline. It polls every 80 ms from 90 to 100 seconds to avoid aligning one-second polling with one-second telemetry. The offset is still an estimate. A time match is evidence of correlation. The script does not identify which device produced a reading.
+
 VODKA schedules the frame and time triggers independently. Slow loading can put either input on the wrong screen. The script cannot wait for telemetry or detect obstacles. The host can still supply input. Run this only when the startup sequence and surroundings are known. Check the final capture separately.
 
 ## What counts as a match

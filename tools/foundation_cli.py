@@ -149,8 +149,8 @@ def register(commands):
     launch.add_argument("--title-a", action="store_true", help="Opt in to one virtual A press at frame 720 in this isolated VODKA session")
     launch.add_argument("--scenario", choices=("startup", "walk"), default="startup",
                         help="Walk uses a brief, timed virtual left-stick movement. Requires --title-a and --close")
-    launch.add_argument("--ack-marker", action="store_true",
-                        help="Add one virtual right-stick click before walking to test the Interaction example")
+    launch.add_argument("--ack-marker", nargs="?", const="r3", choices=("r3", "axis"),
+                        help="Verify an Interaction marker by right-stick click or sustained walking input")
     launch.add_argument("--close", action="store_true", help="Request a normal exit of this test child after the check")
     for name in ("monitor", "report"):
         cmd = command(name, _live, "Read structured evidence for one isolated playtest")

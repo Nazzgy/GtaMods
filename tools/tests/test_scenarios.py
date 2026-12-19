@@ -47,6 +47,18 @@ class ScenarioTests(unittest.TestCase):
         self.host.write_text("input script: not read, none is played")
         self.assertFalse(self.walk()["passed"])
 
+    def test_axis_acknowledgment_needs_a_real_hold_and_outcome(self):
+        self.host.write_text("input script: played on pad slot 0, test steps=7 process_age_s=1.5\n")
+        text = ("[INFO] [Interaction] Axis significant ms=99100\n"
+                "[INFO] [Interaction] Axis acknowledged ms=99460\n"
+                "[INFO] [Interaction] Marker acknowledged\n")
+        evidence = {"passed": True, "latest": {"ms": 105000, "car": False}}
+        for sample in (text, text.replace("99100", "99459"), text.splitlines()[1], text * 2):
+            self.vise.write_text(sample)
+            with patch.object(play.local_movement, "evaluate", return_value={"passed": True, "status": "passed"}):
+                result = play.check_walk(self.root, 111, {"ack_marker": "axis"}, evidence, {1: 6110, 2: 6000, 3: 6300})
+            self.assertEqual(result["passed"], sample == text)
+
     def test_virtual_input_is_fixed_and_local(self):
         env = play.environment({"env": {}}, self.root, False, True, "walk", True)
         script = Path(env["LARP_INPUT_SCRIPT"])
@@ -60,6 +72,21 @@ class ScenarioTests(unittest.TestCase):
         evidence = {"passed": False, "latest": {"ms": 104000}, "vise": {"incomplete": True}}
         self.assertEqual(play.check_walk(self.root, 111, {}, evidence, {1: 6000})["status"], "waiting")
         self.assertEqual(play.check_walk(self.root, 116, {}, evidence, {1: 6000})["status"], "failed")
+
+    def test_clock_calibration_does_not_alias_one_second_game_samples(self):
+        offsets = {}
+        meta = {"scenario": "walk"}
+        t = 90.0
+        while t < 100:
+            i = int((t - 0.23) // 1.03)
+            uptime = round((i * 1.03 + 0.23 - 5.9) * 1000)
+            evidence = {"passed": True, "latest": {"ms": uptime, "car": False, "seq": i}}
+            play.check_walk(self.root, t, {"ack_marker": False}, evidence, offsets)
+            t += play.poll_seconds(meta, t)
+        self.assertGreaterEqual(len(offsets), 9)
+        self.assertTrue(5899 <= min(offsets.values()) <= 5981)
+        self.assertEqual(play.poll_seconds({"scenario": "startup"}, 95), 1)
+        self.assertEqual(play.poll_seconds(meta, 105), 1)
 
     def test_loss_of_readiness_restarts_the_capture_pair(self):
         frames = self.root / "frames"

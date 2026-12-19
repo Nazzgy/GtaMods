@@ -1,14 +1,28 @@
--- Temporary marker at the first valid position outside a vehicle.
+-- Do not anchor to the temporary player location used during loading.
 local Snapshot = require("gm_snapshot")
 local Interaction = require("gm_interaction")
 local Input = require("gm_input")
 local UI = require("gm_ui")
+local Axis = require("interaction_axis")
 
 local prompt = UI.new(vise.ui)
 local key = Input.new("E", 0.3)
 local stick = Input.new(vise.joaat("INPUT_LOOK_BEHIND"), 0.3)
+local axis = Axis.new()
+local moveUD = vise.joaat("INPUT_MOVE_UD")
 local marker, nearby, acknowledged = nil, false, false
+local candidate, stable = nil, 0
+local loggedNearby, loggedAxis = false, false
 local elapsed = 0
+local nextReport, peak, reads, failures = 5, 0, 0, 0
+
+local function report(event)
+    local ok, stats = pcall(vise.stats)
+    local ms = ok and type(stats) == "table" and stats.uptime_ms
+    if type(ms) ~= "number" or not (ms >= 0 and ms < math.huge) then return false end
+    vise.log(string.format("[Interaction] %s ms=%d", event, math.floor(ms)))
+    return true
+end
 
 -- Read the game's action so a pad supplied by VODKA follows the same path.
 -- gm_input protects this call and disarms on a missing or failed read.
@@ -18,17 +32,35 @@ function controls.is_down(action)
     return vise.native.call("PAD::IS_CONTROL_PRESSED", "i32,u32->b", 0, action)
 end
 
+local function readAxis()
+    if not vise.native.available() then return nil end
+    return vise.native.call("PAD::GET_CONTROL_NORMAL", "i32,u32->f32", 0, moveUD)
+end
+
 local function sample()
     local ok, state = pcall(Snapshot.read, vise.native)
     if not ok then state = {} end
     if not state.player then marker = nil end
-    if not marker and state.inVehicle == false then marker = state.pos end
+    if not marker then
+        if not Interaction.eligible(state, state.pos, 0) then
+            candidate, stable = nil, 0
+        else
+            if not Interaction.eligible(state, candidate, 0.5) then
+                candidate, stable = state.pos, 0
+            end
+            stable += 1
+            if stable >= 7 then
+                marker, candidate, stable = state.pos, nil, 0
+            end
+        end
+    end
     nearby = Interaction.eligible(state, marker, 3)
     if not nearby then
         acknowledged = false
         prompt:clear()
     elseif not acknowledged then
-        prompt:show("[E / R3] Acknowledge marker", 0.4)
+        if not loggedNearby then loggedNearby = report("Marker nearby") end
+        prompt:show("[E / R3] or hold left stick up/down for 0.3 s to acknowledge", 0.4)
     end
 end
 
@@ -43,17 +75,30 @@ vise.on_tick(function(dt)
     local enabled = nearby and not acknowledged
     local pressedE = key:poll(vise.input, dt, enabled)
     local pressedR3 = stick:poll(controls, dt, enabled)
-    if not pressedE and not pressedR3 then return end
+    local value
+    if enabled then
+        local ok, reading = pcall(readAxis)
+        if ok and type(reading) == "number" and math.abs(reading) <= 1 then
+            value = reading
+            reads += 1
+            peak = math.max(peak, math.abs(value))
+        else
+            failures += 1
+        end
+    end
+    nextReport -= dt
+    if nextReport <= 0 then
+        report(string.format("Range=%s axis_reads=%d failed=%d peak=%.3f", tostring(nearby), reads, failures, peak))
+        nextReport, peak, reads, failures = 5, 0, 0, 0
+    end
+    local heldAxis, significant = axis:poll(value, dt)
+    if significant and not loggedAxis then loggedAxis = report("Axis significant") end
+    if not pressedE and not pressedR3 and not heldAxis then return end
 
     -- Confirm the player is still in range before acknowledging.
     if not sampled then sample() end
     if not nearby then return end
-    if pressedR3 and not pressedE then
-        local ok, stats = pcall(vise.stats)
-        local ms = ok and type(stats) == "table" and stats.uptime_ms
-        if type(ms) ~= "number" or not (ms >= 0 and ms < math.huge) then return end
-        vise.log(string.format("[Interaction] R3 acknowledged ms=%d", math.floor(ms)))
-    end
+    if not pressedE and not report(if pressedR3 then "R3 acknowledged" else "Axis acknowledged") then return end
     acknowledged = true
     prompt:show("Marker acknowledged", 1)
     vise.log("[Interaction] Marker acknowledged")

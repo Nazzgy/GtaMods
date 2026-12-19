@@ -60,7 +60,7 @@ def environment(warm, run, frames, title_a=False, scenario="startup", ack_marker
         script = run / "title-input.txt"
         steps = "f720 press A 150\n"
         if scenario == "walk":
-            steps += ("101s press RIGHT_STICK 350\n" if ack_marker else "")
+            steps += ("101s press RIGHT_STICK 350\n" if ack_marker and ack_marker != "axis" else "")
             steps += local_movement.script_text(False)
         with script.open("x", encoding="ascii", newline="\n") as out:
             out.write(steps)
@@ -205,22 +205,37 @@ def check_walk(run, elapsed, metadata, evidence, offsets):
         return failed("VISE sample clock stalled or changed")
     host = (run / "vodka.log").read_text(encoding="utf-8-sig", errors="replace")
     ack = metadata["ack_marker"]
-    steps = 1 + local_movement.STICK_STEPS + int(ack)
+    steps = 1 + local_movement.STICK_STEPS + int(bool(ack) and ack != "axis")
     if not re.search(r"input script: played on pad slot 0,.*\bsteps=" + str(steps) + r"\b", host):
         return failed("The runner did not confirm the expected input plan")
     vise = run / "runner/vise.log"
     result = local_movement.evaluate(vise, clock_offset_ms=offset)
     if ack and result["passed"]:
         text = vise.read_text(encoding="utf-8-sig", errors="replace")
-        observed = re.findall(r"^\[INFO\] \[Interaction\] R3 acknowledged ms=(\d{1,12})\s*$", text, re.M)
+        axis = ack == "axis"
+        action = "Axis" if axis else "R3"
+        observed = re.findall(r"^\[INFO\] \[Interaction\] " + action + r" acknowledged ms=(\d{1,12})\s*$", text, re.M)
         event = int(observed[0]) + offset if len(observed) == 1 else None
         outcome = text.count("[Interaction] Marker acknowledged") == 1
-        ok = event is not None and 100000 <= event <= 102500 and outcome
-        result["interaction"] = {"passed": ok, "events": len(observed), "time_ms": event,
+        if axis:
+            significant = re.findall(r"^\[INFO\] \[Interaction\] Axis significant ms=(\d{1,12})\s*$", text, re.M)
+            held = int(observed[0]) - int(significant[0]) if event and len(significant) == 1 else None
+            ok = event is not None and 104500 <= event <= 107500 and held is not None and 200 <= held <= 1700 and outcome
+        else:
+            ok = event is not None and 100000 <= event <= 102500 and outcome
+        result["interaction"] = {"passed": ok, "action": action, "events": len(observed), "time_ms": event,
                                  "acknowledged_once": outcome}
+        if axis:
+            result["interaction"]["held_ms"] = held
         if not ok:
             result.update(status="failed", passed=False, reasons=["No unique in-window marker acknowledgment"])
     return result
+
+
+def poll_seconds(metadata, age):
+    # A one-second polling interval aliases the ~1 Hz game samples. Bound the
+    # observation delay while estimating the clock offset before the walk.
+    return 0.08 if metadata.get("scenario") == "walk" and 90 <= age < 100 else 1.0
 
 
 def await_ready(run, proc, metadata, args):
@@ -297,7 +312,7 @@ def await_ready(run, proc, metadata, args):
             last_message = message
         if status != "waiting":
             return summary
-        time.sleep(1)
+        time.sleep(poll_seconds(metadata, now - started))
 
 
 def launch(home, args):
