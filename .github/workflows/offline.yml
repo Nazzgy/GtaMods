@@ -1,0 +1,51 @@
+name: Offline tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  offline:
+    name: Windows x64
+    runs-on: windows-2025
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Check repository hygiene
+        run: python -I -B tools/check_tree.py
+
+      - name: Run tooling tests
+        run: python -I -B -m unittest discover -s tools/tests -q
+
+      - name: Download VISE 0.9.0 for Windows x64
+        shell: pwsh
+        run: |
+          $release = 'https://github.com/letilav0/VISE/releases/download/v0.9.0'
+          $archives = @(
+            'VISE-Developer-SDK-0.9.0-windows-x64.zip'
+            'VISE-Runner-Bundle-0.9.0-windows-x64.zip'
+          )
+          foreach ($archive in $archives) {
+            Invoke-WebRequest -Uri "$release/$archive" -OutFile (Join-Path $env:RUNNER_TEMP $archive)
+          }
+          "GTAMODS_HOME=$env:RUNNER_TEMP\GtaMods" >> $env:GITHUB_ENV
+
+      - name: Verify and extract the pinned archives
+        run: python -I -B tools/gtamods.py setup --from-dir "$env:RUNNER_TEMP"
+
+      - name: Test Hello
+        run: python -I -B tools/gtamods.py test examples/Hello
+
+      - name: Test DevTools
+        run: python -I -B tools/gtamods.py test DevTools
+
+      - name: Build and test NightshiftLab
+        run: python -I -B tools/gtamods.py test NightshiftLab

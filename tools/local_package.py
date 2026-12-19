@@ -1,0 +1,133 @@
+"""Create Luau projects and portable add-ons from successful local test runs."""
+import hashlib
+from io import BytesIO
+from pathlib import Path
+import re
+import zipfile
+
+import foundation_cli
+import gtamods as gm
+from check_tree import default_seed
+from local_deploy import SEED, validate_names
+from local_profiles import child, plain
+
+
+NIGHTSHIFT_SCRIPTS = {
+    "scripts/NightshiftLab.luau",
+    "scripts/lib/vise_helpers.luau", "scripts/lib/world_nav.luau", "scripts/lib/prompt_helpers.luau",
+    *(f"scripts/lib/ns_{name}.luau" for name in (
+        "bag", "case", "collection", "flow", "garage", "motion", "phone", "pocket",
+        "prompt", "props", "seed", "store", "trade", "wallet")),
+}
+NIGHTSHIFT_FILES = NIGHTSHIFT_SCRIPTS | {
+    "plugins/NightshiftPocket.asi", "licenses/KEROSENE-LICENSE.txt",
+    "licenses/VISE.txt", "licenses/Luau.txt",
+}
+INSTALL = """Nightshift Lab for GTA VI 1.0.2.1, VODKA 0.8.1 and Windows x64
+Offline story mode only. Back up your save and close the game before updating.
+
+Requires an existing VISE 0.9.0 installation with vise-luau.asi enabled.
+Extract to a temporary directory. Merge plugins, scripts and licenses beside
+vodka.exe. Preserve the existing VISE loader, configuration and other mods.
+Keep your existing scripts/lib/ns_seed.luau when updating. Copy the supplied
+default seed only on a fresh install. Keep any imported inventory private.
+"""
+
+
+def _check_name(name):
+    gm.require(re.fullmatch(r"[A-Za-z][A-Za-z0-9_-]{0,63}", name),
+               "Choose a name starting with a letter, using up to 64 ASCII letters, digits, _ or -")
+    gm.require(name.lower() not in ("legacy", "ns_seed"), f"Reserved project name: {name}")
+    validate_names([f"scripts/{name}.luau"])
+
+
+def new_mod(root: Path, name: str) -> Path:
+    """Create one top-level mod without replacing any existing directory or file."""
+    _check_name(name)
+    gm.require(all(p.name.casefold() != name.casefold() for p in root.iterdir()),
+               f"Project path already exists: {name}")
+    project = root / name
+    project.mkdir()
+    (project / "scripts").mkdir()
+    (project / "tests").mkdir()
+    marker = f"[{name}] Luau OK"
+    files = {
+        f"scripts/{name}.luau": f'vise.log("{marker}")\n',
+        f"tests/{name}.test.luau": f'''local T = require("vise_test")
+
+T.test("startup marker appears once", function()
+    T.equal(T.log_count("{marker}"), 1)
+end)
+''',
+        "README.md": f"""# {name}
+
+A VISE 0.9.0 Luau mod for GTA VI 1.0.2.1 offline story mode on Windows x64.
+Edit [the entry script](scripts/{name}.luau) and [the startup test](tests/{name}.test.luau)
+together. Keep reusable modules in `scripts/lib/` and tests outside the runtime scripts.
+
+From the repository root, follow [the development guide](../docs/development.md)
+to set up VISE. Run `python -I -B tools/gtamods.py test {name}` after each change.
+""",
+    }
+    for rel, text in files.items():
+        with (project / rel).open("x", encoding="utf-8", newline="\n") as out:
+            out.write(text)
+    return project
+
+
+def _members(record):
+    names = set(record["files"])
+    if record["mod"] == "NightshiftLab":
+        gm.require(names == gm.required_files() and NIGHTSHIFT_FILES <= names and
+                   {n for n in names if n.startswith("scripts/")} == NIGHTSHIFT_SCRIPTS,
+                   "Unexpected Nightshift stage, review the package file list")
+        return NIGHTSHIFT_FILES
+
+    validate_names(names)
+    gm.require(any(n.count("/") == 1 for n in names), "Missing Luau entry point")
+    for name in names:
+        parts = name.lower().split("/")
+        gm.require(name.startswith("scripts/") and "tests" not in parts
+                   and not name.lower().endswith(".test.luau") and parts[-1] != "ns_seed.luau",
+                   f"Unexpected file in a script-only package: {name}")
+    return names
+
+
+def _entry(name):
+    # ZipInfo uses a fixed timestamp. Pin the platform field for identical ZIPs on Linux and Windows.
+    info = zipfile.ZipInfo(name)
+    info.create_system = 0
+    return info
+
+
+def package(home: Path, run: Path) -> Path:
+    """Write a reproducible ZIP and reuse an existing copy only if it is identical."""
+    home = gm.external(home)
+    stage, record = foundation_cli.receipt(home, run)
+    parts = record["mod"].split("/")
+    for part in parts:
+        _check_name(part)
+    members = _members(record)
+    buffer = BytesIO()
+    with zipfile.ZipFile(buffer, "w") as archive:
+        for rel in sorted(members):
+            data = plain(child(stage, rel)).read_bytes()
+            gm.require(hashlib.sha256(data).hexdigest() == record["files"][rel],
+                       f"File changed while packaging: {rel}")
+            if rel == SEED:
+                gm.require(default_seed(data),
+                           "Cannot package a personalized Nightshift seed")
+            archive.writestr(_entry(rel), data)
+        if record["mod"] == "NightshiftLab":
+            archive.writestr(_entry("INSTALL.txt"), INSTALL)
+
+    data = buffer.getvalue()
+    folder = child(home, "packages")
+    folder.mkdir(exist_ok=True)
+    target = child(plain(folder), f"{parts[-1]}-{hashlib.sha256(data).hexdigest()[:16]}.zip")
+    try:
+        with target.open("xb") as out:
+            out.write(data)
+    except FileExistsError:
+        gm.require(plain(target).read_bytes() == data, f"Conflicting package: {target}")
+    return target

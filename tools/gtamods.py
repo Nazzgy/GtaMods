@@ -1,15 +1,21 @@
-"""Offline Windows x64 checks for GtaMods. No installer or game launch."""
+"""GtaMods offline checks and isolated VODKA playtests for Windows x64."""
 import argparse
 import hashlib
 import json
 import os
 from pathlib import Path
+import re
 import runpy
 import shutil
 import subprocess
 import sys
 import tempfile
 import zipfile
+
+# Local helpers must remain importable with Python's isolated (-I) mode.
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+if __name__ == "__main__":
+    sys.modules["gtamods"] = sys.modules[__name__]
 
 ROOT = Path(__file__).resolve().parents[1]
 LAB = ROOT / "NightshiftLab"
@@ -125,6 +131,23 @@ def build_stage(home, work):
     return stage / "scripts"
 
 
+def stage_shared(mod, scripts):
+    manifest = mod / "shared.txt"
+    if not manifest.exists():
+        return
+    from local_profiles import plain, child
+    for line in plain(manifest).read_text(encoding="utf-8-sig").splitlines():
+        name = line.strip()
+        if not name or name.startswith("#"):
+            continue
+        require(re.fullmatch(r"gm_[a-z0-9_]+", name), f"Invalid shared module name: {name}")
+        source = plain(child(ROOT, "shared", "luau", name + ".luau"))
+        target = scripts / "lib" / source.name
+        target.parent.mkdir(parents=True, exist_ok=True)
+        with target.open("xb") as out:
+            out.write(source.read_bytes())
+
+
 def test_mod(home, mod):
     run_root = external(home / "runs")
     run_root.mkdir(parents=True, exist_ok=True)
@@ -133,7 +156,17 @@ def test_mod(home, mod):
     sdk = home / "vendor" / SDK
     kit = home / "vendor" / BUNDLE
     natives = kit / "profiles/natives.1.0.2.1.json"
-    scripts = build_stage(home, work) if mod == LAB else mod / "scripts"
+    if mod == LAB:
+        scripts = build_stage(home, work)
+    else:
+        from local_profiles import tree
+        scripts = work / "stage" / "scripts"
+        for src in tree(mod / "scripts"):
+            if src.suffix == ".luau":
+                target = scripts / src.relative_to(mod / "scripts")
+                target.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(src, target)
+        stage_shared(mod, scripts)
     run([*PY, kit / "tools/validate-luau-scripts.py", "--natives", natives,
          "--patches", kit / "tools/ragetools-pr-patches.json", "--strict", "--check", scripts],
         work / "validate.log")
@@ -149,6 +182,12 @@ def test_mod(home, mod):
     actual = {Path(f["file"]).resolve() for f in result["files"] if f["passed"] > 0}
     require(expected == actual, f"Test discovery mismatch: {expected ^ actual}")
     print(f'{mod.name} | {result["passed"]} passed, 0 failed | test files: {len(actual)}', flush=True)
+    from local_profiles import inventory, save
+    save(work / "tested.json", {
+        "schema": "gtamods.test.v1", "mod": mod.relative_to(ROOT).as_posix(),
+        "passed": result["passed"], "files": inventory(work / "stage"),
+    })
+    return work
 
 
 def resolve_mod(name):
@@ -199,22 +238,30 @@ def compare_stage(stage, target):
 
 def inspect_log(path):
     """Report only known markers, never raw log lines or save data."""
-    text = path.read_text(encoding="utf-8-sig", errors="replace")
+    return inspect_log_text(path.read_text(encoding="utf-8-sig", errors="replace"))
+
+
+def inspect_log_text(text):
     marker = "[INFO] vise_core bootstrap started;"
     current = text[text.rfind(marker):] if marker in text else ""
     fields = {
         "vise": "bootstrap started; version=0.9.0;",
         "target": "matched target image: build='1.0.2.1'",
-        "luau": "loaded plugin 'vise-luau.asi'",
+        "luau": "[INFO] loaded plugin 'vise-luau.asi'",
         "pocket": "Nightshift Pocket 0.4.1 ready",
         "entry": "Nightshift 0.4 | script loaded",
     }
     result = {k: v in current for k, v in fields.items()}
+    luau_stop = current.rfind("unloaded plugin 'vise-luau.asi'")
+    pocket_stop = current.rfind("unloaded plugin 'NightshiftPocket.asi'")
+    result["luau"] = current.rfind(fields["luau"]) > luau_stop
+    result["pocket"] = current.rfind(fields["pocket"]) > pocket_stop
     # A previous script instance or save must never satisfy this instance.
     last_entry = current.rfind(fields["entry"])
+    result["entry"] = last_entry > max(luau_stop, pocket_stop)
     states = ("player and save ready", "waiting for player", "save unavailable:")
     ready, waiting, unavailable = (current.rfind("Nightshift 0.4 | " + s) for s in states)
-    result["player_ready"] = ready > max(last_entry, waiting, unavailable) and last_entry >= 0
+    result["player_ready"] = ready > max(last_entry, waiting, unavailable) and result["entry"]
     result["tick_errors"] = current.count("Nightshift 0.4 | tick error:")
     result["errors"] = current.count("[ERROR]")
     result["passed"] = all(result[k] for k in fields) and result["player_ready"] and not (
@@ -234,6 +281,8 @@ def main():
     compare = commands.add_parser("compare", help="Compare a tested NightshiftLab stage against a runner, read only")
     compare.add_argument("stage", type=Path)
     compare.add_argument("runner", type=Path)
+    import foundation_cli
+    foundation_cli.register(commands)
     args = parser.parse_args()
     if args.action == "compare":
         info = compare_stage(args.stage, args.runner)
@@ -245,6 +294,8 @@ def main():
         return 0 if status["passed"] else 1
 
     home = external(os.environ.get("GTAMODS_HOME", ROOT.with_name(ROOT.name + ".local")))
+    if hasattr(args, "handler"):
+        return args.handler(home, args)
     dependencies(home, args.from_dir if args.action == "setup" else None)
     if args.action == "test":
         test_mod(home, resolve_mod(args.mod))

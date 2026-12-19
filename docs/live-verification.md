@@ -1,5 +1,7 @@
 # Nightshift live verification
 
+Use the [isolated runner workflow](profiles.md) for repeatable automated startup checks without desktop input. The following comparison also supports an existing VISE installation. Check the [evidence register](knowledge.md) before extending a claim beyond its original scenario.
+
 Run live checks only when requested. Use offline story mode, a separate backed-up story save, and one game process. Keep the original game data and user settings intact. Verify the [target build and mod versions](../NightshiftLab/README.md) before launching.
 
 ## Check files without changing the runner

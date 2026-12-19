@@ -56,9 +56,27 @@ class ToolTests(unittest.TestCase):
         for issue in ("[ERROR] plugin failure", "Nightshift 0.4 | tick error: failed"):
             self.assertFalse(self.evaluate(HEALTHY + issue)["passed"])
 
+    def test_plugin_unload(self):
+        for name in ("NightshiftPocket.asi", "vise-luau.asi"):
+            text = HEALTHY + f"[INFO] unloaded plugin '{name}'\n"
+            self.assertFalse(self.evaluate(text)["passed"])
+            self.assertFalse(self.evaluate(text + f"[INFO] loaded plugin '{name}'\n")["passed"])
+
     def test_reject_checkout_as_dependency_root(self):
         with self.assertRaises(ValueError):
             gm.external(gm.ROOT / "subdir" / ".." / "downloads")
+
+    def test_only_declared_shared_modules_and_no_overwrites(self):
+        stage = self.root / "stage"
+        manifest = self.root / "shared.txt"
+        manifest.write_text("../private")
+        with self.assertRaises(ValueError):
+            gm.stage_shared(self.root, stage)
+        manifest.write_text("gm_snapshot\n")
+        gm.stage_shared(self.root, stage)
+        self.assertTrue((stage / "lib/gm_snapshot.luau").is_file())
+        with self.assertRaises(FileExistsError):
+            gm.stage_shared(self.root, stage)
 
     def test_reject_legacy_and_parent(self):
         for name in ("..", "legacy/NightshiftLab-0.1", "."):

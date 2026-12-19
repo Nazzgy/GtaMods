@@ -23,13 +23,15 @@ By default, checkout `GtaMods` uses sibling directory `GtaMods.local`. Set `$env
 
 | Task | Command |
 | --- | --- |
-| Test the tooling with synthetic inputs, no SDK | `python -I -B tools\tests\test_gtamods.py -q` |
+| Check Git-visible files, private inventory and links | `python -I -B tools\check_tree.py` |
+| Test all tooling with synthetic inputs, no SDK | `python -I -B -m unittest discover -s tools/tests -q` |
+| Check the read-only player probe and shared module | `python -I -B tools\gtamods.py test DevTools` |
 | Check an isolated Luau project | `python -I -B tools\gtamods.py test examples/Hello` |
 | Build, stage and test Nightshift | `python -I -B tools\gtamods.py test` |
 | Look up a game function offline | `python -I -B tools\gtamods.py find PLAYER_PED_ID` |
 | Show the available commands | `python -I -B tools\gtamods.py --help` |
 
-Each mod run prints a **fresh output directory** in `runs`. The native build targets x64 Release. Test execution uses the staged scripts, the real Luau plugin and a simulated game. The existing [staging tool](../NightshiftLab/tools/stage.py) supplies the required helper modules and attribution. It creates a new directory and uses the default seed. The automated test path never imports legacy saves.
+Each `test` or `build` prints a **fresh output directory** in `runs`. Both commands validate and test a staged copy with the real Luau plugin and a simulated game. A passing run records SHA-256 values in `tested.json` for [deployment and packaging](profiles.md). Nightshift uses an x64 Release build and the existing [staging tool](../NightshiftLab/tools/stage.py) for its helpers, attribution and default seed. The automated test path never imports legacy saves.
 
 The first failure stops the sequence. External program failures keep the program's exit code. Tool usage or prerequisite errors return 2. A positive mismatch from a read-only comparison or log check returns 1. PowerShell exposes the exit code in `$LASTEXITCODE`.
 
@@ -55,6 +57,6 @@ When a task needs evidence that the CLI cannot provide, Codex can add the smalle
 
 ## Start a Luau-only mod
 
-Copy [examples/Hello](../examples/Hello/) to a new directory under the checkout, rename the entry and test, then edit both. Put runtime scripts in `scripts/`, reusable modules under `scripts/lib/` and tests in `tests/*.test.luau`. Run `python -I -B tools\gtamods.py test MyMod` with the directory name. Do not put tests, prototype scripts or diagnostics in the game's watched directory.
+Run `python -I -B tools\gtamods.py new MyMod` to create a new directory under the checkout. The command refuses to overwrite an existing project. Put runtime scripts in `scripts/`, reusable modules under `scripts/lib/` and tests in `tests/*.test.luau`. Select [shared modules](../shared/README.md) in `shared.txt`. Run `python -I -B tools\gtamods.py test MyMod`. Keep tests and unrequested diagnostics out of the game's watched directory.
 
 Keep game calls in the VISE script tick and use `vise.log` for short, recognizable diagnostics. Configure fake responses inside a test case and check the number of game calls before relying on an inventory change. The VISE [mod testing guide](https://github.com/letilav0/VISE/blob/v0.9.0/docs/mod-testing.md) explains the fake inputs, native responses and assertions. A new native mod needs its own build and staging integration. Only Nightshift currently has that integration in this CLI.

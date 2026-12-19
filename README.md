@@ -15,3 +15,12 @@ python -I -B tools\gtamods.py test
 ```
 
 The [Hello example](examples/Hello/scripts/hello_vodka.luau) is a small standalone Luau project for testing a new environment. See also [Codex instructions](AGENTS.md) and [live verification](docs/live-verification.md).
+
+## Development tools
+
+| Goal | Start here |
+| --- | --- |
+| Create a mod with a test | `python -I -B tools/gtamods.py new MyMod` and [shared Luau modules](shared/README.md) |
+| Inspect player and world state | [DevTools and telemetry](DevTools/README.md) |
+| Test without installing into the normal game | [Profiles, deployment, rollback, playtests and ZIPs](docs/profiles.md) |
+| Check what is known to work | [Evidence register](docs/knowledge.md) and [offline CI](docs/ci.md) |
