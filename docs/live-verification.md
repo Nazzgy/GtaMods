@@ -40,3 +40,18 @@ Use the [specification](../NightshiftLab/SPEC.md) for acceptance. Keep Escape av
 5. Check persistence after a save and reload. Document what you actually saw. A green log check does not establish a visible HUD, a payout or a successful gameplay interaction.
 
 For handoff include the source commit and local edits, versions, commands, test counts, verified scenario and limitations. Keep original logs, stages, private profiles and captures outside Git.
+
+## Collecting the remaining evidence
+
+Use the [open checklist](https://github.com/Nazzgy/GtaMods/issues/1). A short scripted walk from the current street save cannot reach the garage. For a supervised run start at the side entrance in a separate story save, or drive there manually in the disposable session. Omit `--close` when continuing after the startup check. Save the exact run directory. The automated result describes only the initial check. Changes made later stay in that disposable copy.
+
+| Scenario | Record before and after the action |
+| --- | --- |
+| Navigation and entry | Select the tile, inspect the waypoint, use the side door and confirm each station prompt appears at floor level. Registration alone does not satisfy this check. |
+| Pickup and timing | Walk immediately after pickup. Use separate batches to test the timing cue and the late action. Verify the resulting state rather than relying on the prompt. |
+| Collection and capacity | Record the original quantity, actual carried bag or pocket count, and whether the same batch can be taken twice. Repeat with no space. |
+| Crew | Record output and wages for a completed batch, then check interruption, full pockets and loss of supplies. |
+| Sale | Record the offer, verify removal and check the wallet independently. Treat an uncertain transfer as unresolved. Do not retry it. |
+| Persistence | Save normally and reload the specific slot in the same disposable session. Recheck quantities and the workbench. Starting a new test copies the original profile again and cannot prove persistence. |
+
+Use synthetic tests for repeatability and gameplay evidence for the actual result. Keep private details out of GitHub. Do not teleport the player, grant items, edit a save or force a station state to satisfy an acceptance check.

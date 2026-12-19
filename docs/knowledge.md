@@ -45,6 +45,21 @@ The [offline Nightshift run](development.md#routine-checks) passed 66/66 staged 
 | Known issue | Collectible display props → duplicate loot | The [prior live finding](../NightshiftLab/SPEC.md#acceptance-checks) explains why a display cannot serve as a stock counter. [Prop tests](../NightshiftLab/tests/props.test.luau) cover repeated scene updates after collection. |
 | Unverified | Story-mode Fence → inventory and wallet | Check the actual offer, item removal and cash change separately, then save and reload. The [trade layer](../NightshiftLab/scripts/lib/ns_trade.luau) rejects custom sales. |
 
+## Repeatability on Windows x64
+
+The [platform tracker](https://github.com/Nazzgy/GtaMods/issues/1) separates automated scenarios from the full gameplay checklist. The following observations apply to VODKA 0.8.1 and VISE 0.9.0, Series X settings, 2560×1440, hardware RT and an RTX 4070 Ti SUPER. They used isolated profiles, the same saved profile contents, an explicit title input, DX12 HUD mode and a shared shader cache.
+
+| Check | Result | Limits |
+| --- | --- | --- |
+| Paired walk and Interaction marker | The regression and development copies ran the same code later published as `efed151`. Both satisfied the timing checks in 112.3 and 112.4 seconds. The script reported one confirmation per run after 331 and 323 ms. Measured displacements were 1.666 and 0.907 world units. | The functional comparator returned `stable`. Matching input plans do not guarantee identical paths or framerate. |
+| Renderer reference | Both captures showed the same street. The camera, traffic and final position differed. The pair exceeded the 0.08 coarse image limit with a normalized difference of 0.108025. | The reference check failed. The threshold was retained. A functional pass cannot override an image mismatch. |
+| Script diagnostics | The VISE profiler returned script timings. Entity model and vehicle asset checks produced a valid on-foot observation with no diagnostic errors. | The model query reports validity and residency separately. No vehicle entry was exercised. |
+| Extended idle baseline | On `efed151` the regression profile sustained the readiness criteria for 120 seconds after startup, with 122 player samples and 24 diagnostic samples. The process exited with code 0 after 197.4 seconds total. | This is an idle observation, not a long gameplay session. The shutdown log still noted a suspension timeout. Original hashes matched. |
+
+Use the [walk procedure](movement.md), [regression criteria](regression.md) and [frame checks](scene.md) to reproduce these observations. The checks do not establish the garage route, purchase, pickup, inventory, sale or save/reload behavior.
+
+To repeat the extended baseline, use `launch regression --title-a --hud-dx12 --frames --close --timeout 285 --hold 120`. Then run the identical command with `development` after the first process has exited. Use `regress` on the two run folders. Record paired outcomes, including failures, in the tracker.
+
 ## Add evidence
 
 1. Choose one observable claim per row. Name the producer, consumer, target versions and source revision, including relevant local edits. Link to the owning code and the smallest reproducible test or checklist.
