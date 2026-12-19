@@ -1,0 +1,61 @@
+local T = require("vise_test")
+local Entities = require("gm_entities")
+local Vehicles = require("gm_vehicles")
+
+T.test("invalid and stale player handles prevent vehicle and model reads", function()
+    T.reset()
+    local player, vehicle = Vehicles.current(vise.native)
+    T.equal(player, { exists = false, errors = 0 })
+    T.equal(vehicle.exists, false)
+    T.assert_not_called("ENTITY::DOES_ENTITY_EXIST")
+    T.fake("PLAYER::PLAYER_PED_ID", "h", 13)
+    player, vehicle = Vehicles.current(vise.native)
+    T.equal(player.exists, false)
+    T.equal(vehicle.exists, false)
+    T.assert_called("ENTITY::DOES_ENTITY_EXIST", 1)
+    T.assert_not_called("PED::GET_VEHICLE_PED_IS_USING")
+    T.assert_not_called("ENTITY::GET_ENTITY_MODEL")
+    T.assert_not_called("ENTITY::GET_ENTITY_SPEED")
+end)
+
+T.test("a disappearing vehicle loses both model and speed", function()
+    T.reset()
+    T.fake("PLAYER::PLAYER_PED_ID", "h", 13)
+    T.fake("PED::GET_VEHICLE_PED_IS_USING", "h", 31)
+    T.fake_seq("ENTITY::DOES_ENTITY_EXIST", "b", { true, true, true, false })
+    T.fake("ENTITY::GET_ENTITY_MODEL", "u64", 123)
+    T.fake("ENTITY::GET_ENTITY_SPEED", "f32", 0)
+    local _, first = Vehicles.current(vise.native)
+    local player, second = Vehicles.current(vise.native)
+    T.equal(first, { exists = true, errors = 0, model = "0x000000000000007B", mps = 0 })
+    T.equal(player.exists, true)
+    T.equal(second, { exists = false, errors = 0 })
+    T.assert_called("ENTITY::GET_ENTITY_MODEL", 3)
+    T.assert_called("ENTITY::GET_ENTITY_SPEED", 1)
+end)
+
+T.test("bad native results are omitted and failed reads counted individually", function()
+    local native = {
+        handle_valid = vise.native.handle_valid,
+        call = function(name)
+            if name == "ENTITY::DOES_ENTITY_EXIST" then return true end
+            if name == "ENTITY::GET_ENTITY_MODEL" then return "0x0000000000000000" end
+            if name == "ENTITY::GET_ENTITY_SPEED" then return 0 / 0 end
+            error("read failed")
+        end,
+    }
+    T.equal(Vehicles.read(native, T.handle(3)), { exists = true, errors = 2 })
+    T.equal(Entities.player(native), { exists = false, errors = 1 })
+    T.equal(Entities.modelStatus(native, vise.mm3_64("banshee")), { errors = 1 })
+end)
+
+T.test("invalid model names and hashes never request streaming", function()
+    T.reset()
+    T.equal(Entities.modelStatus(vise.native, "banshee"), { errors = 1 })
+    T.assert_not_called("STREAMING::IS_MODEL_VALID")
+    local status = Entities.modelStatus(vise.native, vise.mm3_64("banshee"))
+    T.equal(status, { valid = false, errors = 0 })
+    T.assert_called("STREAMING::IS_MODEL_VALID", 1)
+    T.assert_not_called("STREAMING::HAS_MODEL_LOADED")
+    T.assert_not_called("STREAMING::REQUEST_MODEL")
+end)

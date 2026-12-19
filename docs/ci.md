@@ -9,7 +9,9 @@ python -I -B tools/check_tree.py
 python -I -B -m unittest discover -s tools/tests -q
 python -I -B tools/gtamods.py test examples/Hello
 python -I -B tools/gtamods.py test DevTools
+python -I -B tools/gtamods.py test examples/Interaction
+python -I -B tools/gtamods.py test examples/PhoneNotes
 python -I -B tools/gtamods.py test NightshiftLab
 ```
 
-Each mod goes through strict validation and staged Luau tests. NightshiftLab also builds the x64 Release plugin and runs CTest. The job has read-only repository access, uses the runner's temporary directory for dependencies and builds, and uploads no artifacts. It never uses a live profile or starts the game. Gameplay still requires [live verification](live-verification.md).
+The workflow also generates [C++ and hybrid projects](native.md) in the disposable checkout and runs both in the VISE SDK host. Luau scripts go through strict validation and offline tests. NightshiftLab builds the x64 Release plugin and runs CTest. The job has read-only repository access, uses the runner's temporary directory for dependencies and builds, and uploads no artifacts. It never uses a live profile or starts the game. Gameplay still requires [live verification](live-verification.md).

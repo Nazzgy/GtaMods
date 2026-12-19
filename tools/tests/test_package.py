@@ -90,6 +90,32 @@ class PackageTests(unittest.TestCase):
             file.unlink()
         self.assertFalse((self.home / "packages").exists())
 
+    def test_native_receipt_rejects_mismatched_host_and_stage(self):
+        digest = gm.digest(self.put("plugins/Demo.asi"))
+        self.put("scripts/Demo.luau")
+        record = {"mod": "Demo", "kind": "hybrid", "passed": 2, "native_sha256": digest,
+                  "files": profiles.inventory(self.stage)}
+        self.assertEqual(pkg._members(record), set(record["files"]))
+        for update in ({"mod": "Other"}, {"kind": "unknown"}, {"kind": "cpp", "passed": 1},
+                       {"native_sha256": "0" * 64}, {"native_sha256": None}, {"passed": 1},
+                       {"files": {"plugins/Demo.asi": digest}},
+                       {"files": {"plugins/Demo.asi": digest, "scripts/lib/a.luau": digest}}):
+            with self.subTest(update=update), self.assertRaises(ValueError):
+                pkg._members({**record, **update})
+        for extra in ("plugins/other.asi", "licenses/extra.txt", "scripts/one.test.luau",
+                      "scripts/lib/ns_seed.luau", "scripts/tests/mod.luau", "vise.ini"):
+            with self.subTest(extra=extra), self.assertRaises(ValueError):
+                pkg._members({**record, "files": {**record["files"], extra: digest}})
+        self.put("scripts/Demo.luau", b"")
+        with self.assertRaisesRegex(ValueError, "Empty"):
+            pkg._members({**record, "files": profiles.inventory(self.stage)})
+
+    def test_native_identity_cannot_claim_reserved_plugin(self):
+        for name in ("vise-luau", "NightshiftPocket", "nightshiftlab"):
+            with self.subTest(name=name), self.assertRaises(ValueError):
+                pkg._members({"mod": name, "kind": "cpp", "passed": 1, "native_sha256": "a" * 64,
+                              "files": {f"plugins/{name}.asi": "a" * 64}})
+
     def test_require_successful_unchanged_run(self):
         script = self.put("scripts/hello.luau")
         self.record(passed=0)

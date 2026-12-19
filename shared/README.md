@@ -21,3 +21,15 @@ end)
 Each call returns a fresh table. `native` reports bridge availability, `player` requires an existing player entity, and `errors` counts failed reads. Optional values are `pos`, `heading`, `inVehicle`, `health`, `interior`, `clock.hour`, `clock.minute` and `previousWeather`. Treat absent fields as unknown. The weather hash identifies the previous weather type. A valid player does not guarantee input or a ready save. The module never retains a player handle or changes game state.
 
 Run `python -I -B tools\gtamods.py test DevTools` for the [snapshot tests](../DevTools/tests/snapshot.test.luau), lifecycle checks and integration with telemetry.
+
+## Other modules
+
+| Module | Responsibility | Example |
+| --- | --- | --- |
+| [gm_entities](luau/gm_entities.luau) | Validate entity handles and check model availability without requesting assets | [Diagnostics](../DevTools/scripts/lib/dev_diagnostics.luau) |
+| [gm_vehicles](luau/gm_vehicles.luau) | Read the player's current vehicle and speed. Declare `gm_entities` alongside it. | [Entity tests](../DevTools/tests/entities.test.luau) |
+| [gm_interaction](luau/gm_interaction.luau) | Measure distance and check whether an on-foot player is in range | [Interaction](../examples/Interaction/README.md) |
+| [gm_input](luau/gm_input.luau) | Release-to-arm input edges and debounce | [Gamepad tests](../examples/Interaction/tests/gamepad.test.luau) |
+| [gm_ui](luau/gm_ui.luau) | Display temporary HUD messages with explicit clearing | [UI tests](../examples/Interaction/tests/ui.test.luau) |
+| [gm_phone](luau/gm_phone.luau) | Register, poll and clean up a phone app | [PhoneNotes](../examples/PhoneNotes/README.md) |
+| [gm_storage](luau/gm_storage.luau) | Validate and persist namespaced script preferences, independent of character saves | [Storage tests](../examples/PhoneNotes/tests/storage.test.luau) |

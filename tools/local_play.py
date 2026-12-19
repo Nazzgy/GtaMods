@@ -1,9 +1,11 @@
 """Launch a disposable runner. No desktop capture, injected input or forced shutdown."""
 from contextlib import contextmanager
 from datetime import datetime, timezone
+import hashlib
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import tempfile
@@ -11,6 +13,7 @@ import time
 
 from gtamods import ROOT, dependencies, digest, require
 import local_deploy
+import local_movement
 import local_profiles as profiles
 from local_telemetry import analyze
 
@@ -30,7 +33,7 @@ def read_plan(settings, cfg, launcher):
     return plan["adapter"], warm
 
 
-def environment(warm, run, frames, title_a=False):
+def environment(warm, run, frames, title_a=False, scenario="startup", ack_marker=False):
     # Reuse the saved console, graphics settings and compatible shader cache. No
     # inherited LARP diagnostics, alternate mods, scripted input or profile overrides.
     env = {k: v for k, v in os.environ.items() if not k.upper().startswith(("LARP_", "VISE_"))}
@@ -53,11 +56,14 @@ def environment(warm, run, frames, title_a=False):
         shutil.copyfile(env["LARP_MNK_BINDINGS"], bindings)
     env["LARP_MNK_BINDINGS"] = str(bindings)
     if title_a:
-        # A fixed test input through VODKA's own pad source. Never replay a supplied
-        # input file and never send input to the desktop.
+        # All steps are fixed and process-local. Never replay arbitrary input files.
         script = run / "title-input.txt"
+        steps = "f720 press A 150\n"
+        if scenario == "walk":
+            steps += ("101s press RIGHT_STICK 350\n" if ack_marker else "")
+            steps += local_movement.script_text(False)
         with script.open("x", encoding="ascii", newline="\n") as out:
-            out.write("f720 press A 150\n")
+            out.write(steps)
         env["LARP_INPUT_SCRIPT"] = str(script)
     if frames:
         folder = run / "frames"
@@ -177,32 +183,82 @@ def final_capture(folder, previous):
     return None
 
 
+def check_walk(run, elapsed, metadata, evidence, offsets):
+    """Keep process time and VISE uptime separate. Estimate lag from live samples."""
+    latest = evidence.get("latest") or {}
+    ms = latest.get("ms")
+    if elapsed < 100 and type(ms) is int and evidence["passed"]:
+        offsets.setdefault(latest["seq"], max(0, round(elapsed * 1000) - ms))
+    if elapsed < 96:
+        return {"status": "waiting", "passed": False, "reasons": ["Waiting for walk baseline"]}
+
+    def failed(reason):
+        return {"status": "failed", "passed": False, "reasons": [reason]}
+
+    if evidence.get("vise", {}).get("incomplete") and offsets and type(ms) is int:
+        if abs(elapsed * 1000 - ms - min(list(offsets.values())[-10:])) <= 4000:
+            return {"status": "waiting", "passed": False, "reasons": ["Waiting for a complete sample"]}
+    if len(offsets) < 3 or not evidence["passed"] or latest.get("car") is not False or type(ms) is not int:
+        return failed("Missing current on-foot player or VISE clock")
+    offset = min(list(offsets.values())[-10:])
+    if abs(elapsed * 1000 - ms - offset) > 4000:
+        return failed("VISE sample clock stalled or changed")
+    host = (run / "vodka.log").read_text(encoding="utf-8-sig", errors="replace")
+    ack = metadata["ack_marker"]
+    steps = 1 + local_movement.STICK_STEPS + int(ack)
+    if not re.search(r"input script: played on pad slot 0,.*\bsteps=" + str(steps) + r"\b", host):
+        return failed("The runner did not confirm the expected input plan")
+    vise = run / "runner/vise.log"
+    result = local_movement.evaluate(vise, clock_offset_ms=offset)
+    if ack and result["passed"]:
+        text = vise.read_text(encoding="utf-8-sig", errors="replace")
+        observed = re.findall(r"^\[INFO\] \[Interaction\] R3 acknowledged ms=(\d{1,12})\s*$", text, re.M)
+        event = int(observed[0]) + offset if len(observed) == 1 else None
+        outcome = text.count("[Interaction] Marker acknowledged") == 1
+        ok = event is not None and 100000 <= event <= 102500 and outcome
+        result["interaction"] = {"passed": ok, "events": len(observed), "time_ms": event,
+                                 "acknowledged_once": outcome}
+        if not ok:
+            result.update(status="failed", passed=False, reasons=["No unique in-window marker acknowledgment"])
+    return result
+
+
 def await_ready(run, proc, metadata, args):
     started = time.monotonic()
     stable = first_counter = None
     last_progress = started
     last = last_message = None
-    initial_requested = False
+    initial_files = initial_frame = movement = None
+    offsets = {}
     previous_frames = final_frame = None
     while True:
         now = time.monotonic()
         evidence = observe(run, metadata)
+        if metadata.get("scenario") == "walk":
+            movement = check_walk(run, now - started, metadata, evidence, offsets)
+        if initial_files is not None and not initial_frame:
+            initial_frame = final_capture(run / "frames", initial_files)
         counter = (evidence["latest"] or {}).get("seq") if metadata["profile"] != "clean" else evidence["fps"]["count"]
         if counter != last:
             last_progress, last = now, counter
         if not evidence["passed"]:
             stable = None
             previous_frames = None
-        elif stable is None:
-            stable = now
-            first_counter = counter
-            if args.frames and not initial_requested:
+            initial_files = initial_frame = None
+        else:
+            if stable is None:
+                stable = now
+                first_counter = counter
+            if args.frames and initial_files is None and not (run / "frames/now").exists():
                 # VODKA consumes this flag to capture the next complete scene.
+                initial_files = {p.name for p in (run / "frames").glob("frame-*.png")}
                 (run / "frames/now").touch(exist_ok=False)
-                initial_requested = True
         status = "waiting"
         if proc.poll() is not None or evidence["status"] in ("failed", "ended"):
             status = "failed"
+        elif movement and movement["status"] == "failed":
+            status = "failed"
+            evidence["reasons"].extend(movement["reasons"])
         elif now - started >= args.timeout:
             status = "timeout"
         elif stable is not None:
@@ -211,8 +267,12 @@ def await_ready(run, proc, metadata, args):
                 evidence["reasons"].append("Telemetry stopped progressing")
                 status = "failed"
             elif now - stable >= args.hold and (not args.hold or first_counter != counter):
-                if not args.frames:
+                if movement and not movement["passed"]:
+                    evidence["reasons"].extend(movement["reasons"])
+                elif not args.frames:
                     status = "passed"
+                elif not initial_frame:
+                    evidence["reasons"].append("Waiting for the initial renderer frame")
                 else:
                     folder = run / "frames"
                     if previous_frames is None:
@@ -227,7 +287,8 @@ def await_ready(run, proc, metadata, args):
                         evidence["reasons"].append("Waiting for a complete post-hold renderer frame")
         summary = {"schema": "gtamods.result.v1", "status": status, "pid": proc.pid,
                    "elapsed_seconds": round(now - started, 1), "evidence": evidence,
-                   "final_frame": final_frame, "pixels_verified": False, "gameplay_inputs_verified": False}
+                   "initial_frame": initial_frame, "final_frame": final_frame, "movement": movement,
+                   "pixels_verified": False, "gameplay_inputs_verified": bool(movement and movement["passed"])}
         if status != "passed":
             profiles.save(run / "result.json", summary)
         message = (status, evidence["reasons"])
@@ -241,6 +302,12 @@ def await_ready(run, proc, metadata, args):
 
 def launch(home, args):
     require(5 <= args.timeout <= 1800 and 0 <= args.hold < args.timeout, "Invalid timeout or hold interval")
+    scenario = getattr(args, "scenario", "startup")
+    ack = getattr(args, "ack_marker", False)
+    require(not ack or scenario == "walk", "Use --ack-marker only for the walk check")
+    if scenario == "walk":
+        require(args.profile != "clean" and args.title_a and args.close and args.timeout >= 120,
+                "Walk requires a mod profile, --title-a --close and at least 120 seconds")
     dependencies(home)
     settings, cfg, launcher = profiles.configuration(home)
     profile = profiles.check_profile(home, args.profile)
@@ -262,17 +329,22 @@ def launch(home, args):
                            encoding="ascii")
             files["vise.ini"] = digest(ini)
         nightshift = "scripts/NightshiftLab.luau" in files
+        require(not ack or "scripts/Interaction.luau" in files, "Deploy the Interaction example first")
         if args.profile != "clean":
             require("scripts/GtaModsDevTools.luau" in files, "Deploy tested DevTools before launching")
         require(nightshift == ("plugins/NightshiftPocket.asi" in files), "Incomplete Nightshift deployment")
         hashes = copy_save(source, run / "data" / source.name)
-        env = environment(warm, run, args.frames, args.title_a)
+        env = environment(warm, run, args.frames, args.title_a, scenario, ack)
+        inputs = env.get("LARP_INPUT_SCRIPT")
         exe = runner / "vodka.exe"
         meta = {"schema": "gtamods.play.v1", "started_utc": datetime.now(timezone.utc).isoformat(),
                 "profile": args.profile, "nightshift": nightshift, "source": version(), "adapter": adapter,
                 "console": cfg["launch"]["console"], "resolution": env.get("LARP_RESOLUTION", "auto"),
                 "rt": env.get("LARP_RT"), "captures": args.frames, "hold": args.hold,
                 "frame_gen_compat": "off" if args.hud_dx12 else "auto", "title_a": args.title_a,
+                "scenario": scenario, "ack_marker": ack, "timeout": args.timeout,
+                "input_sha256": digest(Path(inputs)) if inputs else None,
+                "save_sha256": hashlib.sha256(json.dumps(hashes, sort_keys=True).encode()).hexdigest(),
                 "builds": {k: v for k, v in files.items() if k.endswith((".exe", ".dll", ".asi", ".luau", ".ini"))}}
         profiles.save(run / "session.json", meta)
         print(f"Isolated run: {run}", flush=True)
@@ -323,7 +395,8 @@ def review(home, args):
                   "fps": evidence.get("fps"), "readiness": evidence.get("vise"),
                   "original_files_unchanged": result.get("original_files_unchanged"),
                   "elapsed_seconds": result.get("elapsed_seconds"), "reasons": evidence.get("reasons"),
-                  "pixels_verified": False, "gameplay_inputs_verified": False}
+                  "scenario": meta.get("scenario", "startup"), "movement": result.get("movement"),
+                  "pixels_verified": False, "gameplay_inputs_verified": result.get("gameplay_inputs_verified", False)}
         profiles.save(run / "report.json", report)
         print(json.dumps(report, indent=2))
     return 0 if result["status"] == "passed" else 1

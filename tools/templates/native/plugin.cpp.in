@@ -1,0 +1,51 @@
+#include <vise.hpp>
+
+namespace {
+struct Session {
+    vise::Host api;
+    vise_handle_t tick{};
+    unsigned samples{};
+} session;
+
+void VISE_CALL on_tick(void* user, double)
+{
+    auto& current = *static_cast<Session*>(user);
+    // Keep diagnostics bounded even when the real host runs for hours.
+    if (current.samples < 2) {
+        ++current.samples;
+        current.api.log(VISE_LOG_INFO, "[@NAME@] native tick");
+    }
+}
+} // namespace
+
+VISE_PLUGIN_ENTRY(const vise_host_api_v1* host, vise_plugin_info_v1* info)
+{
+    const vise::Host api(host);
+    if (auto status = api.check(); status != VISE_OK)
+        return status;
+    if (session.api)
+        return VISE_ERR_ALREADY_REGISTERED;
+    if (!host->log || !host->unregister_tick || !api.has_capability("script_tick"))
+        return VISE_ERR_NOT_SUPPORTED;
+
+    auto status = vise::fill_info(info, "@NAME@", "0.1.0", "GtaMods");
+    if (status != VISE_OK)
+        return status;
+    session.api = api;
+    status = api.register_tick(on_tick, &session, &session.tick);
+    if (status != VISE_OK) {
+        session = {};
+        return status;
+    }
+    api.log(VISE_LOG_INFO, "[@NAME@] native init");
+    return VISE_OK;
+}
+
+VISE_PLUGIN_SHUTDOWN(const vise_host_api_v1* host)
+{
+    if (!host || host != session.api.get())
+        return;
+    if (session.api.unregister_tick(session.tick) == VISE_OK)
+        session.api.log(VISE_LOG_INFO, "[@NAME@] native shutdown");
+    session = {};
+}

@@ -2,6 +2,8 @@
 local seq = 0
 local hudDraws = 0
 local elapsed = 0
+local diagnosticElapsed = 0
+local diagnosticSeq = 0
 
 -- Only count callbacks here. All native calls and logging belong on the tick.
 if vise.ui and vise.ui.on_hud then
@@ -11,6 +13,7 @@ if vise.ui and vise.ui.on_hud then
 end
 
 local Snapshot = require("gm_snapshot")
+local Diagnostics = require("dev_diagnostics")
 
 local function sample()
     seq += 1
@@ -71,5 +74,11 @@ vise.on_tick(function(dt)
     if elapsed >= 1 then
         elapsed = 0 -- at most one sample even after a stall
         sample()
+    end
+    diagnosticElapsed += dt
+    if diagnosticElapsed >= 5 then
+        diagnosticElapsed = 0
+        diagnosticSeq += 1
+        vise.log(Diagnostics.line(vise, diagnosticSeq))
     end
 end)

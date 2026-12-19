@@ -26,6 +26,8 @@ By default, checkout `GtaMods` uses sibling directory `GtaMods.local`. Set `$env
 | Check Git-visible files, private inventory and links | `python -I -B tools\check_tree.py` |
 | Test all tooling with synthetic inputs, no SDK | `python -I -B -m unittest discover -s tools/tests -q` |
 | Check the read-only player probe and shared module | `python -I -B tools\gtamods.py test DevTools` |
+| Test prompt and input handling | `python -I -B tools\gtamods.py test examples/Interaction` |
+| Test the phone and script preferences | `python -I -B tools\gtamods.py test examples/PhoneNotes` |
 | Check an isolated Luau project | `python -I -B tools\gtamods.py test examples/Hello` |
 | Build, stage and test Nightshift | `python -I -B tools\gtamods.py test` |
 | Look up a game function offline | `python -I -B tools\gtamods.py find PLAYER_PED_ID` |
@@ -59,4 +61,10 @@ When a task needs evidence that the CLI cannot provide, Codex can add the smalle
 
 Run `python -I -B tools\gtamods.py new MyMod` to create a new directory under the checkout. The command refuses to overwrite an existing project. Put runtime scripts in `scripts/`, reusable modules under `scripts/lib/` and tests in `tests/*.test.luau`. Select [shared modules](../shared/README.md) in `shared.txt`. Run `python -I -B tools\gtamods.py test MyMod`. Keep tests and unrequested diagnostics out of the game's watched directory.
 
-Keep game calls in the VISE script tick and use `vise.log` for short, recognizable diagnostics. Configure fake responses inside a test case and check the number of game calls before relying on an inventory change. The VISE [mod testing guide](https://github.com/letilav0/VISE/blob/v0.9.0/docs/mod-testing.md) explains the fake inputs, native responses and assertions. A new native mod needs its own build and staging integration. Only Nightshift currently has that integration in this CLI.
+Keep game calls in the VISE script tick and use `vise.log` for short, recognizable diagnostics. Configure fake responses inside a test case and check the number of game calls before relying on an inventory change. The VISE [mod testing guide](https://github.com/letilav0/VISE/blob/v0.9.0/docs/mod-testing.md) explains the fake inputs, native responses and assertions.
+
+## Additional workflows
+
+- [C++ and hybrid templates](native.md) opt in to CMake, plugin execution in the SDK host, and packaging. Review third-party source before building it. The offline host runs native code.
+- [Movement](movement.md), [renderer checks](scene.md) and [regression comparisons](regression.md) use the explicit private output paths from [isolated playtests](profiles.md).
+- Shared modules declared by several tested mods are deployed once when their hashes match. A conflicting version fails the whole plan before any writes.

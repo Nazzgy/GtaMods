@@ -9,6 +9,7 @@ from gtamods import inspect_log_text
 
 BOOT = "[INFO] vise_core bootstrap started;"
 DEV = "[GtaModsDev] "
+DIAG = "[GtaModsDiag] "
 NS = "Nightshift 0.4 | "
 RELOAD = re.compile(r"\b(?:un|re)load(?:ing|ed)?\b", re.I)
 BUILD = re.compile(r'\bvodka: vodka build version=(?:"([^"]*)")?')
@@ -47,20 +48,64 @@ def _sample(payload):
     return result
 
 
+def _diagnostic(payload):
+    if len(payload.encode("utf-8")) + len(DIAG) > 255:
+        raise ValueError("Oversized diagnostics")
+    data = json.loads(payload)
+    if (not isinstance(data, dict) or type(data.get("schema")) is not int or data["schema"] != 1
+            or data.get("event") != "diag" or data.get("model") != "banshee"):
+        raise ValueError("Unexpected diagnostic")
+    result = {"model": "banshee"}
+    for key in ("native", "ui", "perf", "valid", "loaded"):
+        if key in data or key in ("native", "ui", "perf"):
+            if type(data.get(key)) is not bool:
+                raise ValueError("Invalid flag")
+            result[key] = data[key]
+    for key in ("seq", "errors", "avg_us", "max_us"):
+        if key in data or key in ("seq", "errors"):
+            if type(data.get(key)) is not int or not int(key == "seq") <= data[key] < 2**53:
+                raise ValueError("Invalid counter")
+            result[key] = data[key]
+    for key in ("ped", "vehicle"):
+        if key in data:
+            if not isinstance(data[key], str) or not re.fullmatch("0x[0-9A-F]{16}", data[key]):
+                raise ValueError("Invalid model")
+            result[key] = data[key]
+    if "mps" in data:
+        if type(data["mps"]) not in (int, float) or not 0 <= data["mps"] < 2**53:
+            raise ValueError("Invalid speed")
+        result["mps"] = data["mps"]
+    return result
+
+
 def _vise(text, nightshift, require_hud):
     start = text.rfind(BOOT)
     text = text[start:] if start >= 0 else ""
     records = text.splitlines(keepends=True)
     # Free-form developer fields must not supply startup or player-ready markers.
-    flags = inspect_log_text("".join(r for r in records if not r.startswith((DEV, "[INFO] " + DEV))))
+    flags = inspect_log_text("".join(r for r in records if not r.removeprefix("[INFO] ").startswith((DEV, DIAG))))
     flags.update(malformed=0, read_errors=0, incomplete=False, ended=False, services=None,
-                 fg_safe_mode=False, overlay_installed=False)
+                 fg_safe_mode=False, overlay_installed=False, diagnostics=None, diagnostic_samples=0,
+                 diagnostic_errors=0)
     flags["errors"] += text.count("[FATAL]")
     latest = None
     samples = consecutive = 0
     needs_entry = False
     for record in records:
         line = record.removeprefix("[INFO] ").rstrip("\r\n")
+        if line.startswith(DIAG):
+            try:
+                diag = _diagnostic(line[len(DIAG):])
+            except (ValueError, RecursionError):
+                if record.endswith(("\n", "\r")):
+                    flags["malformed"] += 1
+                else:
+                    flags["incomplete"] = True
+                continue
+            flags["diagnostics"] = diag
+            flags["diagnostic_samples"] += 1
+            flags["diagnostic_errors"] += diag["errors"]
+            continue
         if line.startswith("Frame generation safe mode:"):
             flags["fg_safe_mode"] = True
         if line.startswith("DX12 ImGui overlay installed"):
@@ -86,6 +131,8 @@ def _vise(text, nightshift, require_hud):
                 nightshift and line.startswith(NS + "player and save ready")):
             latest = None
             samples = consecutive = 0
+            flags["diagnostics"] = None
+            flags["diagnostic_samples"] = 0
         if not line.startswith(DEV):
             continue
         try:

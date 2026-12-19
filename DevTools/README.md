@@ -4,7 +4,7 @@
 
 ## Check the probe offline
 
-The probe opts in to [gm_snapshot](../shared/README.md) through [shared.txt](shared.txt). Use the tested stage or package so the module is present in `scripts/lib`.
+The probe opts in to [gm_snapshot](../shared/README.md), [gm_entities](../shared/luau/gm_entities.luau) and [gm_vehicles](../shared/luau/gm_vehicles.luau) through [shared.txt](shared.txt). Use the tested stage or package so the modules are present in `scripts/lib`.
 
 After [dependency setup](../docs/development.md#first-setup), run these commands from the checkout root.
 
@@ -14,6 +14,8 @@ python -I -B tools\tests\test_telemetry.py -q
 ```
 
 The [lifecycle tests](tests/lifecycle.test.luau) cover missing, stale and disappearing player handles. The [sample tests](tests/sample.test.luau) cover field values, read frequency and recovery from an invalid clock. The [Python tests](../tools/tests/test_telemetry.py) feed synthetic logs to the reader. These checks require no game session.
+
+The [entity tests](tests/entities.test.luau) exercise stale handles, invalid model hashes and disappearing vehicles. The [diagnostic tests](tests/diagnostics.test.luau) check the five-second schedule, script identity, profiler availability, rounded timings and the byte limit. The offline runner supplies simulated game data and measures its own script execution.
 
 ## Telemetry schema 1
 
@@ -41,6 +43,31 @@ On each tick the probe accumulates `dt`. When it reaches one second, the probe r
 | `wx` | Previous weather hash, read as an unsigned 32-bit integer from the first output of `GET_CURR_WEATHER_STATE`. It cannot identify the blended sky. |
 
 The probe skips player and world reads when the player check fails. It builds each sample from scratch and skips whole optional fields that would exceed 255 bytes including the marker. Treat missing values as unknown. Zero and `false` are valid readings. The [reader](../tools/local_telemetry.py) also recognizes a boolean `loading` flag, which this probe does not emit.
+
+## Diagnostics schema 1
+
+[dev_diagnostics](scripts/lib/dev_diagnostics.luau) emits a separate record after five accumulated seconds of tick time. Its counter starts at 1 per script instance. A stall produces at most one record. Sampling and diagnostics run independently, so their sequence numbers do not correspond. Both use a 255-byte limit including the marker. Here is a synthetic record.
+
+```text
+[GtaModsDiag] {"schema":1,"event":"diag","seq":1,"errors":0,"native":true,"ui":true,"perf":true,"model":"banshee","valid":true,"loaded":false,"ped":"0x000000000000007B","vehicle":"0x00000000000001C8","mps":10.25,"avg_us":4,"max_us":215}
+```
+
+| Always emitted | Meaning |
+| --- | --- |
+| `schema`, `event`, `seq` | Integer `1`, string `"diag"` and the diagnostic sequence number. |
+| `errors` | Failed entity, vehicle or model reads for this record. An absent player or vehicle can yield zero. |
+| `native`, `ui` | Whether VISE reports the native bridge and the overlay bridge available. |
+| `perf` | Whether `vise.perf.stats()` supplied a script list. The DevTools row can still be absent. |
+| `model` | The fixed test name `banshee` from the VISE 0.9.0 vehicle telemetry example. |
+
+| Optional | Meaning |
+| --- | --- |
+| `valid`, `loaded` | Results of `IS_MODEL_VALID` and, for a valid model, `HAS_MODEL_LOADED` on `vise.mm3_64("banshee")`. These describe that asset only. |
+| `ped`, `vehicle` | Player and current vehicle model hashes from `GET_ENTITY_MODEL`. Each is a lossless string with `0x` followed by 16 uppercase hex digits. Handles stay local to the tick. |
+| `mps` | Current vehicle speed in metres per second, rounded to two decimals. |
+| `avg_us`, `max_us` | Mean and peak tick execution times for the DevTools script, converted from the VISE profiler's `avg_ms` and `max_ms` to whole microseconds. The counters cover the profiler's current accumulation period. The probe never resets them. |
+
+The probe checks handle validity and entity existence before reading a model or speed. An absent player skips vehicle and streaming reads. The streaming checks never request, spawn or release a model. Missing fields are unknown, including any optional field that would overflow the line. Zero and `false` are valid. Script timings cannot establish host FPS, scene readiness or game loading state.
 
 ## Interpret a run
 

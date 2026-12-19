@@ -148,11 +148,7 @@ def stage_shared(mod, scripts):
             out.write(source.read_bytes())
 
 
-def test_mod(home, mod):
-    run_root = external(home / "runs")
-    run_root.mkdir(parents=True, exist_ok=True)
-    work = Path(tempfile.mkdtemp(prefix=mod.name + "-", dir=run_root))
-    print(f"{mod.name} | {work}", flush=True)
+def _test_luau(home, mod, work):
     sdk = home / "vendor" / SDK
     kit = home / "vendor" / BUNDLE
     natives = kit / "profiles/natives.1.0.2.1.json"
@@ -182,20 +178,45 @@ def test_mod(home, mod):
     actual = {Path(f["file"]).resolve() for f in result["files"] if f["passed"] > 0}
     require(expected == actual, f"Test discovery mismatch: {expected ^ actual}")
     print(f'{mod.name} | {result["passed"]} passed, 0 failed | test files: {len(actual)}', flush=True)
+    return result["passed"]
+
+
+def test_mod(home, mod):
+    import local_native
     from local_profiles import inventory, save
-    save(work / "tested.json", {
+    kind = local_native.project_kind(mod) if mod != LAB else None
+    run_root = external(home / "runs")
+    run_root.mkdir(parents=True, exist_ok=True)
+    work = Path(tempfile.mkdtemp(prefix=mod.name + "-", dir=run_root))
+    print(f"{mod.name} | {work}", flush=True)
+    record = {
         "schema": "gtamods.test.v1", "mod": mod.relative_to(ROOT).as_posix(),
-        "passed": result["passed"], "files": inventory(work / "stage"),
-    })
+        "passed": 0,
+    }
+    if kind:
+        plugin = local_native.build_native(home, mod, work)
+        record.update(kind=kind, native_sha256=digest(plugin), passed=1)
+    if kind != "cpp":
+        record["passed"] += _test_luau(home, mod, work)
+    record["files"] = inventory(work / "stage")
+    if kind:
+        from local_package import _members
+        _members(record)
+    save(work / "tested.json", record)
     return work
 
 
 def resolve_mod(name):
+    from local_native import project_kind
     mod = (ROOT / name).resolve()
     require(mod.is_relative_to(ROOT) and mod != ROOT and not mod.is_relative_to(ROOT / "legacy"),
             "Choose a current mod under the checkout")
-    require(any((mod / "scripts").glob("*.luau")) and any((mod / "tests").rglob("*.test.luau")),
-            f"Missing scripts or tests in {mod}")
+    kind = project_kind(mod) if mod != LAB else None
+    if kind:
+        require((mod / "native/CMakeLists.txt").is_file(), f"Missing native project in {mod}")
+    if kind != "cpp":
+        require(any((mod / "scripts").glob("*.luau")) and any((mod / "tests").rglob("*.test.luau")),
+                f"Missing scripts or tests in {mod}")
     return mod
 
 
@@ -274,7 +295,7 @@ def main():
     commands = parser.add_subparsers(dest="action", required=True)
     commands.add_parser("setup", help="Import verified local ZIPs").add_argument("--from-dir", type=Path, required=True)
     commands.add_parser("verify", help="Verify both ZIPs and extracted files")
-    commands.add_parser("test", help="Build and test NightshiftLab, or test a Luau project").add_argument(
+    commands.add_parser("test", help="Build and test NightshiftLab or a Luau, C++ or hybrid project").add_argument(
         "mod", nargs="?", default="NightshiftLab")
     commands.add_parser("find", help="Search the offline native catalog").add_argument("query")
     commands.add_parser("check-log", help="Check startup markers in an existing vise.log").add_argument("path", type=Path)

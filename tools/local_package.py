@@ -77,19 +77,44 @@ to set up VISE. Run `python -I -B tools/gtamods.py test {name}` after each chang
 
 def _members(record):
     names = set(record["files"])
-    if record["mod"] == "NightshiftLab":
+    native = "kind" in record or "native_sha256" in record
+    if record["mod"] == "NightshiftLab" and not native:
         gm.require(names == gm.required_files() and NIGHTSHIFT_FILES <= names and
                    {n for n in names if n.startswith("scripts/")} == NIGHTSHIFT_SCRIPTS,
                    "Unexpected Nightshift stage, review the package file list")
         return NIGHTSHIFT_FILES
 
     validate_names(names)
-    gm.require(any(n.count("/") == 1 for n in names), "Missing Luau entry point")
-    for name in names:
+    scripts = names
+    if native:
+        import local_native
+        parts = record["mod"].split("/")
+        for part in parts[:-1]:
+            _check_name(part)
+        local_native.check_name(parts[-1])
+        plugin = f"plugins/{parts[-1]}.asi"
+        kind = record.get("kind")
+        passed = record.get("passed")
+        digest = record.get("native_sha256")
+        gm.require(kind in local_native.KINDS and type(passed) is int
+                   and (passed == 1 if kind == "cpp" else passed >= 2),
+                   "Missing native or Luau test evidence")
+        empty = hashlib.sha256(b"").hexdigest()
+        gm.require(isinstance(digest, str) and re.fullmatch(r"[a-f0-9]{64}", digest)
+                   and digest != empty and record["files"].get(plugin) == digest,
+                   f"Missing or changed native plugin: {plugin}")
+        scripts = names - {plugin}
+        if kind == "cpp":
+            gm.require(not scripts, "Unexpected files in a C++ stage")
+            return names
+        gm.require(all(record["files"][s] != empty for s in scripts), "Empty hybrid script")
+
+    gm.require(any(n.count("/") == 1 for n in scripts), "Missing Luau entry point")
+    for name in scripts:
         parts = name.lower().split("/")
         gm.require(name.startswith("scripts/") and "tests" not in parts
                    and not name.lower().endswith(".test.luau") and parts[-1] != "ns_seed.luau",
-                   f"Unexpected file in a script-only package: {name}")
+                   f"Unexpected script file: {name}")
     return names
 
 

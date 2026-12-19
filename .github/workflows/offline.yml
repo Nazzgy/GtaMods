@@ -47,5 +47,21 @@ jobs:
       - name: Test DevTools
         run: python -I -B tools/gtamods.py test DevTools
 
+      - name: Test shared module examples
+        run: |
+          python -I -B tools/gtamods.py test examples/Interaction
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python -I -B tools/gtamods.py test examples/PhoneNotes
+
+      - name: Exercise C++ and hybrid templates in the offline host
+        run: |
+          foreach ($kind in 'cpp', 'hybrid') {
+            $project = "CiDemo_$kind"
+            python -I -B tools/gtamods.py new $project --kind $kind
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            python -I -B tools/gtamods.py build $project
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+
       - name: Build and test NightshiftLab
         run: python -I -B tools/gtamods.py test NightshiftLab
