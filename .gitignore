@@ -17,6 +17,7 @@ out/
 __pycache__/
 *.py[cod]
 .venv*/
+graphify-out/
 bin/
 obj/
 /downloads/

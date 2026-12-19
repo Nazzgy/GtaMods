@@ -42,13 +42,21 @@ def _check_name(name):
     validate_names([f"scripts/{name}.luau"])
 
 
-def new_mod(root: Path, name: str) -> Path:
-    """Create one top-level mod without replacing any existing directory or file."""
+def create_directory(root: Path, name: str) -> Path:
+    """Create a fresh project under mods/ for all supported templates."""
     _check_name(name)
-    gm.require(all(p.name.casefold() != name.casefold() for p in root.iterdir()),
+    base = child(root, "mods")
+    base.mkdir(exist_ok=True)
+    gm.require(all(p.name.casefold() != name.casefold() for p in plain(base).iterdir()),
                f"Project path already exists: {name}")
-    project = root / name
+    project = child(base, name)
     project.mkdir()
+    return project
+
+
+def new_mod(root: Path, name: str) -> Path:
+    """Create a Luau project without replacing any existing directory or file."""
+    project = create_directory(root, name)
     (project / "scripts").mkdir()
     (project / "tests").mkdir()
     marker = f"[{name}] Luau OK"
@@ -66,7 +74,7 @@ A VISE 0.9.0 Luau mod for GTA VI 1.0.2.1 offline story mode on Windows x64.
 Edit [the entry script](scripts/{name}.luau) and [the startup test](tests/{name}.test.luau)
 together. Keep reusable modules in `scripts/lib/` and tests outside the runtime scripts.
 
-From the repository root, follow [the development guide](../docs/development.md)
+From the repository root, follow [the development guide](../../docs/development.md)
 to set up VISE. Run `python -I -B tools/gtamods.py test {name}` after each change.
 """,
     }

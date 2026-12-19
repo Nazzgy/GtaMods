@@ -4,7 +4,7 @@ This optional checklist is for Nightshift Lab contributors. For a new mod, use t
 
 Use the [isolated runner workflow](profiles.md) for repeatable automated startup checks without desktop input. The following comparison also supports an existing VISE installation. Check the [evidence register](knowledge.md) before extending a claim beyond its original scenario.
 
-Run live checks only when requested. Use offline story mode, a separate backed-up story save, and one game process. Keep the original game data and user settings intact. Verify the [target build and mod versions](../NightshiftLab/README.md) before launching.
+Run live checks only when requested. Use offline story mode, a separate backed-up story save, and one game process. Keep the original game data and user settings intact. Verify the [target build and mod versions](../mods/NightshiftLab/README.md) before launching.
 
 ## Check files without changing the runner
 
@@ -19,7 +19,7 @@ python -I -B tools\gtamods.py compare "$run\stage" $runner
 
 The comparison reports missing, disabled or different required files using relative paths. It assumes the standard `scripts` and `plugins` folders. It checks the presence of `ns_seed.luau` without comparing its private contents and skips `vise.ini`. A rebuilt native plugin can differ byte-for-byte even for the same source. Review provenance before replacing any file. The tool never installs, enables, copies or deletes runner files.
 
-**Existing VISE installation.** The clean stage sets `enable_overlay = false`. Overwriting an existing configuration can hide another mod's HUD. Keep the current loader, settings, unrelated plugins and private seed. For a requested deployment follow the [installation instructions](../NightshiftLab/README.md#installation) with the game closed. Do not enable the archived panel. A VISE plugin belongs in `plugins`, with the Luau entry in `scripts`. The VODKA native mod switch is separate from VISE.
+**Existing VISE installation.** The clean stage sets `enable_overlay = false`. Overwriting an existing configuration can hide another mod's HUD. Keep the current loader, settings, unrelated plugins and private seed. For a requested deployment follow the [installation instructions](../mods/NightshiftLab/README.md#installation) with the game closed. Do not enable the archived panel. A VISE plugin belongs in `plugins`, with the Luau entry in `scripts`. The VODKA native mod switch is separate from VISE.
 
 ## Inspect a run without Computer Use
 
@@ -29,11 +29,11 @@ python -I -B tools\gtamods.py check-log "$runner\vise.log"
 
 The command reads only the given file and prints marker flags and error counts. It uses the last VISE bootstrap boundary. Check the log timestamp against the launch you intend to examine. A file can contain a successful earlier session. The checker expects VISE 0.9.0, game 1.0.2.1, the Luau plugin, Nightshift Pocket 0.4.1, the Nightshift 0.4 entry message and a ready player/save. Missing markers, an error line or a Nightshift tick failure give a nonzero result. After a script reload or a save change, the checker requires a fresh ready message. If the player is still loading, wait for the story scene and check again.
 
-[Readiness.luau](../NightshiftLab/tools/Readiness.luau) is an optional diagnostic for model availability, route, proximity and native availability. It is intentionally excluded from the clean stage. Do not deploy it unless the current test calls for it.
+[Readiness.luau](../mods/NightshiftLab/tools/Readiness.luau) is an optional diagnostic for model availability, route, proximity and native availability. It is intentionally excluded from the clean stage. Do not deploy it unless the current test calls for it.
 
 ## Gameplay checklist
 
-Use the [specification](../NightshiftLab/SPEC.md) for acceptance. Keep Escape available. If desktop automation is interrupted, stop sending inputs and record completed checks.
+Use the [specification](../mods/NightshiftLab/SPEC.md) for acceptance. Keep Escape available. If desktop automation is interrupted, stop sending inputs and record completed checks.
 
 1. Verify the phone entry, waypoint and garage side entrance. Check that the player can walk immediately after the kit pickup.
 2. Check the timing prompt at the bench. Test collecting a whole brick and splitting a different batch separately. Confirm no second collection, including after reload.

@@ -49,7 +49,7 @@ class PlatformTests(unittest.TestCase):
             (work / "stage/scripts").mkdir(parents=True)
             (work / "stage/scripts/demo.luau").write_bytes(b"example")
             profiles.save(work / "tested.json", {
-                "schema": "gtamods.test.v1", "mod": mod.relative_to(gm.ROOT).as_posix(),
+                "schema": "gtamods.test.v1", "mod": gm.project_id(mod),
                 "passed": 1, "files": profiles.inventory(work / "stage")})
             return work
 
@@ -65,6 +65,21 @@ class PlatformTests(unittest.TestCase):
         with self.assertRaises(SystemExit) as ex:
             self.command("build")
         self.assertEqual(ex.exception.code, 2)
+
+    def test_project_ids_are_stable_across_source_moves(self):
+        for name in ("DevTools", "NightshiftLab"):
+            project = gm.ROOT / "mods" / name
+            for ref in (name, f"mods/{name}", project):
+                with self.subTest(ref=ref):
+                    self.assertEqual(gm.resolve_mod(ref), project)
+                    self.assertEqual(gm.project_id(gm.resolve_mod(ref)), name)
+        self.assertEqual(gm.resolve_mod("NightshiftLab"), gm.LAB)
+        self.assertEqual(gm.project_id(gm.resolve_mod("examples/Hello")), "examples/Hello")
+
+    def test_nested_or_escaping_mod_paths_are_rejected(self):
+        for ref in ("mods/..", "mods/../DevTools", "mods/DevTools/scripts", "tools/DevTools", self.home):
+            with self.subTest(ref=ref), self.assertRaises(ValueError):
+                gm.resolve_mod(ref)
 
     def test_authoring_preview_is_read_only(self):
         self.record()

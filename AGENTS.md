@@ -1,8 +1,16 @@
 # Working in GtaMods
 
+## Code analysis and layout
+
+- **Graphify is required for Codex work on this repository.** Before changing or reviewing code, use the graph for the active checkout to trace dependencies and affected callers. Refresh it after moves or when it predates local edits. Verify conclusions in source and tests, particularly for Luau files with partial extraction. Report a missing or incomplete graph and the resulting limits.
+- **Use REA (Reverse Engineer Anything) as needed.** Use it when a binary, a crash or a difference between shipped builds needs investigation. Identify the exact artifact and version first. Routine source edits and offline checks do not require a REA session. See the [analysis workflow](docs/analysis.md).
+- Put each active project in [`mods/<Name>/`](mods/README.md). Keep small demonstrations in `examples/`, reusable code in `shared/`, and automation in `tools/`. Use the project name in receipts and CLI calls. Preserve runtime-relative paths and leave generated artifacts out of Git.
+
+## Working rules
+
 - Check `git status --short --branch` and the affected mod's README and specification before editing. Keep the current branch unless the user asks to change it. Preserve unrelated work. Do not commit, push or open a PR without an explicit request.
 - Write repository documentation and Git text in English. Answer the user in their language. Keep changes specific to the requested mod or tooling.
-- Prioritize reusable tools, documentation, examples and the shared SDK for Windows x64, offline GTA VI 1.0.2.1, VODKA 0.8.1 and VISE 0.9.0. Treat `legacy/` as archived. The [Nightshift specification](NightshiftLab/SPEC.md) applies only to Nightshift work. Its gameplay checklist is optional for platform development.
+- Prioritize reusable tools, documentation, examples and the shared SDK for Windows x64, offline GTA VI 1.0.2.1, VODKA 0.8.1 and VISE 0.9.0. Treat `legacy/` as archived. The [Nightshift specification](mods/NightshiftLab/SPEC.md) applies only to Nightshift work. Its gameplay checklist is optional for platform development.
 - Keep generated stages, SDKs, binaries, game files, personal inventory, logs, screenshots and saves outside this checkout. Never replace the tracked default seed with a user's imported inventory. The default local home is the checkout's sibling with `.local` appended. Set `GTAMODS_HOME` for another external path.
 - Use [tools/gtamods.py](tools/gtamods.py) from the checkout root. `python -I -B tools\gtamods.py verify` verifies the VISE archives and extracted files. For initial setup follow [development](docs/development.md). The CLI does not need Computer Use.
 - Prefer local CLI checks that work without Computer Use. When the current task needs a missing check or a repeatable diagnostic, extend the local tools yourself and use the result to finish the task. Reuse an existing command where possible. Add a regression test and update the [tooling guide](docs/development.md#extending-the-local-tools). Keep machine-specific helpers and outputs in the external tool home. This does not authorize deployment, gameplay input or publication.
@@ -19,7 +27,7 @@
 
 ## Reproducible checks for Codex
 
-- Start with `python -I -B tools/check_tree.py` and `python -I -B -m unittest discover -s tools/tests -q` for integrated tooling changes. Run `python -I -B tools/gtamods.py test DevTools` after editing [the probe](DevTools/README.md) or [shared modules](shared/README.md). [Offline CI](docs/ci.md) lists the full local sequence.
+- Start with `python -I -B tools/check_tree.py` and `python -I -B -m unittest discover -s tools/tests -q` for integrated tooling changes. Run `python -I -B tools/gtamods.py test DevTools` after editing [the probe](mods/DevTools/README.md) or [shared modules](shared/README.md). [Offline CI](docs/ci.md) lists the full local sequence.
 - Use [isolated profiles](docs/profiles.md) for authorized runtime work. Capture exact paths printed by each command. A build run contains `tested.json` and `stage/`. A live run contains `session.json` and `result.json`. Never infer the active run from a directory timestamp.
 - Preview `deploy` and `rollback` before writing. Change only the selected isolated profile. Respect a pending transaction or a changed local file. Keep normal VODKA and its settings untouched. Use `--close` for an unattended test that should exit and verify the exit code and original-file check. If another game is running, leave it alone.
 - For each new observation update [the evidence register](docs/knowledge.md) with its scope. Keep proposed features separate from tested behavior. Do not equate FPS during loading with gameplay performance, or HUD callbacks with visible pixels.

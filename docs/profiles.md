@@ -75,7 +75,7 @@ For a [controlled walk](movement.md), build and deploy [Interaction](../examples
 
 `session.json` records the source revision, local-edit state, hardware, selected options and hashes. `result.json` captures the decision and shutdown status. `report.json` summarizes the saved result, excluding raw lines, paths, coordinates and save data. A later log read can say `ended` for a successfully closed session. Host FPS statistics include loading and menu intervals and do not establish gameplay performance.
 
-[DevTools](../DevTools/README.md) provides the player and HUD evidence. A renderer capture precedes the final VISE overlay. Check the actual effect of your own mod separately. For a read-only runtime check use `check-log <path-to-vise.log> --scope luau`. It checks VISE, the target version, Luau and errors in the latest session. The default log scope retains the [Nightshift-specific checks](live-verification.md). Those checks apply to live launches only if Nightshift is present.
+[DevTools](../mods/DevTools/README.md) provides the player and HUD evidence. A renderer capture precedes the final VISE overlay. Check the actual effect of your own mod separately. For a read-only runtime check use `check-log <path-to-vise.log> --scope luau`. It checks VISE, the target version, Luau and errors in the latest session. The default log scope retains the [Nightshift-specific checks](live-verification.md). Those checks apply to live launches only if Nightshift is present.
 
 ## Restore an isolated profile
 

@@ -1,5 +1,7 @@
 # Local development and offline tests
 
+Read the [analysis guide](analysis.md) for the required Graphify workflow and when to use REA. See [the mod layout](../mods/README.md) for folder conventions and the difference between source and installed files.
+
 Run these commands from the checkout root in PowerShell. No game installation, desktop control, administrator rights or network access are needed for the offline suite once the two archives and build tools are present.
 
 ## First setup
@@ -60,7 +62,7 @@ The first failure stops the sequence. External program failures keep the program
 | `validate.log` | Strict static checks with the 1.0.2.1 catalog and the ABI adjustments shipped under `tools` in the Runner Bundle. |
 | `test.log`, `luau.json` | Luau runner output and the machine-readable per-case report. The runner checks discovery against the expected test files. |
 
-For a live setup start with the [authoring profile](profiles.md). The [manual Nightshift build](../NightshiftLab/README.md#build-and-stage) and [gameplay checks](live-verification.md) are specific to that project.
+For a live setup start with the [authoring profile](profiles.md). The [manual Nightshift build](../mods/NightshiftLab/README.md#build-and-stage) and [gameplay checks](live-verification.md) are specific to that project.
 
 ## Extending the local tools
 
@@ -74,7 +76,7 @@ When a task needs evidence that the CLI cannot provide, Codex can add the smalle
 
 ## Start a Luau-only mod
 
-Run `python -I -B tools\gtamods.py new MyMod` to create a new directory under the checkout. The command refuses to overwrite an existing project. Put runtime scripts in `scripts/`, reusable modules under `scripts/lib/` and tests in `tests/*.test.luau`. Select [shared modules](../shared/README.md) in `shared.txt`. Run `python -I -B tools\gtamods.py test MyMod`. Keep tests and unrequested diagnostics out of the game's watched directory.
+Run `python -I -B tools\gtamods.py new MyMod` to create `mods/MyMod/`. The command refuses to overwrite an existing project. Put runtime scripts in `scripts/`, reusable modules under `scripts/lib/` and tests in `tests/*.test.luau`. Select [shared modules](../shared/README.md) in `shared.txt`. Run `python -I -B tools\gtamods.py test MyMod`. Keep tests and unrequested diagnostics out of the game's watched directory.
 
 Keep game calls in the VISE script tick and use `vise.log` for short, recognizable diagnostics. Configure fake responses inside a test case and check the number of game calls before relying on an inventory change. The VISE [mod testing guide](https://github.com/letilav0/VISE/blob/v0.9.0/docs/mod-testing.md) explains the fake inputs, native responses and assertions.
 

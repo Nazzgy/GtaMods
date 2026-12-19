@@ -4,16 +4,16 @@
 
 ## Check the probe offline
 
-The probe opts in to [gm_snapshot](../shared/README.md), [gm_entities](../shared/luau/gm_entities.luau) and [gm_vehicles](../shared/luau/gm_vehicles.luau) through [shared.txt](shared.txt). Use the tested stage or package so the modules are present in `scripts/lib`.
+The probe opts in to [gm_snapshot](../../shared/README.md), [gm_entities](../../shared/luau/gm_entities.luau) and [gm_vehicles](../../shared/luau/gm_vehicles.luau) through [shared.txt](shared.txt). Use the tested stage or package so the modules are present in `scripts/lib`.
 
-After [dependency setup](../docs/development.md#first-setup), run these commands from the checkout root.
+After [dependency setup](../../docs/development.md#first-setup), run these commands from the checkout root.
 
 ```powershell
 python -I -B tools\gtamods.py test DevTools
 python -I -B tools\tests\test_telemetry.py -q
 ```
 
-The [lifecycle tests](tests/lifecycle.test.luau) cover missing, stale and disappearing player handles. The [sample tests](tests/sample.test.luau) cover field values, read frequency and recovery from an invalid clock. The [Python tests](../tools/tests/test_telemetry.py) feed synthetic logs to the reader. These checks require no game session.
+The [lifecycle tests](tests/lifecycle.test.luau) cover missing, stale and disappearing player handles. The [sample tests](tests/sample.test.luau) cover field values, read frequency and recovery from an invalid clock. The [Python tests](../../tools/tests/test_telemetry.py) feed synthetic logs to the reader. These checks require no game session.
 
 The [entity tests](tests/entities.test.luau) exercise stale handles, invalid model hashes and disappearing vehicles. The [diagnostic tests](tests/diagnostics.test.luau) check the five-second schedule, script identity, profiler availability, rounded timings and the byte limit. The offline runner supplies simulated game data and measures its own script execution.
 
@@ -42,7 +42,7 @@ On each tick the probe accumulates `dt`. When it reaches one second, the probe r
 | `clock` | Game time as `[hour,minute]` in the ranges 0–23 and 0–59. |
 | `wx` | Previous weather hash, read as an unsigned 32-bit integer from the first output of `GET_CURR_WEATHER_STATE`. It cannot identify the blended sky. |
 
-The probe skips player and world reads when the player check fails. It builds each sample from scratch and skips whole optional fields that would exceed 255 bytes including the marker. Treat missing values as unknown. Zero and `false` are valid readings. The [reader](../tools/local_telemetry.py) also recognizes a boolean `loading` flag, which this probe does not emit.
+The probe skips player and world reads when the player check fails. It builds each sample from scratch and skips whole optional fields that would exceed 255 bytes including the marker. Treat missing values as unknown. Zero and `false` are valid readings. The [reader](../../tools/local_telemetry.py) also recognizes a boolean `loading` flag, which this probe does not emit.
 
 ## Diagnostics schema 1
 
@@ -71,7 +71,7 @@ The probe checks handle validity and entity existence before reading a model or 
 
 ## Interpret a run
 
-For an [authorized isolated session](../docs/live-verification.md), use the exact playtest directory printed by `launch` as `$run`.
+For an [authorized isolated session](../../docs/live-verification.md), use the exact playtest directory printed by `launch` as `$run`.
 
 ```powershell
 python -I -B tools\gtamods.py monitor "$run"
@@ -82,4 +82,4 @@ python -I -B tools\gtamods.py report "$run"
 
 For a profile with DevTools, the reader checks the latest VISE and VODKA startups, host FPS and three consecutive player samples with increasing HUD counts. A gap in `seq`, a stalled counter or player loss breaks the streak. With Nightshift deployed, the reader also requires the companion plugin, entry script and a fresh player/save ready marker before counting samples. A malformed complete record fails the check. Individual read failures accumulate in `vise.read_errors` and can coexist with a pass.
 
-The [launcher](../tools/local_play.py) separately checks process survival and sample progress during the hold interval. With Nightshift it also checks the latest phone, five contacts, wallet and map flags. The clean profile checks VODKA alone. HUD callbacks cannot establish visible pixels, accepted input or a playable scene. See the [evidence register](../docs/knowledge.md#evidence-register) for the limits of each check.
+The [launcher](../../tools/local_play.py) separately checks process survival and sample progress during the hold interval. With Nightshift it also checks the latest phone, five contacts, wallet and map flags. The clean profile checks VODKA alone. HUD callbacks cannot establish visible pixels, accepted input or a playable scene. See the [evidence register](../../docs/knowledge.md#evidence-register) for the limits of each check.

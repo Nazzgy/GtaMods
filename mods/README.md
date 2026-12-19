@@ -1,0 +1,35 @@
+# Mod projects
+
+Each active mod lives in its own directory. Work from the repository root when invoking the CLI.
+
+| Project | Role |
+| --- | --- |
+| [DevTools](DevTools/README.md) | Read-only instrumentation for isolated test sessions |
+| [Nightshift Lab](NightshiftLab/README.md) | Optional native and Luau integration project |
+
+## Create a project
+
+```powershell
+python -I -B tools/gtamods.py new MyMod
+python -I -B tools/gtamods.py test MyMod
+```
+
+Pass `--kind cpp` or `--kind hybrid` to `new` for a native plugin. The name is a single directory name. The generator creates the following files as appropriate to the selected template.
+
+```text
+mods/MyMod/
+  README.md
+  scripts/MyMod.luau
+  scripts/lib/             optional private Lua modules
+  tests/MyMod.test.luau
+  shared.txt               optional shared module list
+  native/CMakeLists.txt    C++ or hybrid
+  native/plugin.cpp        C++ or hybrid
+  gtamods.json             C++ or hybrid opt-in
+```
+
+The CLI accepts `MyMod` and `mods/MyMod`. The project ID remains `MyMod` in JSON output and `tested.json`. Pre-move test receipts keep their original names. Rebuild whenever the tested source has changed. Refer to examples by their explicit path such as `examples/Hello`. See the [development guide](../docs/development.md) and [native templates](../docs/native.md).
+
+## Installation layout
+
+The repository's `mods/` is a collection of source projects. VODKA also has a folder named `mods` for standalone native libraries. Never copy the repository folder into the game. Use a tested stage or package to put the required files in VISE's `scripts/` and `plugins/` directories. The project folder name is not an extra layer inside the ZIP. Keep generated outputs, SDK archives and private profiles outside Git. See [profiles and packaging](../docs/profiles.md).

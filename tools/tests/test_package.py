@@ -43,11 +43,12 @@ class PackageTests(unittest.TestCase):
 
     def test_create_mod_and_preserve_existing_work(self):
         mod = pkg.new_mod(self.home, "Demo_2-X")
-        self.assertEqual(mod, self.home / "Demo_2-X")
+        self.assertEqual(mod, self.home / "mods/Demo_2-X")
         script = mod / "scripts/Demo_2-X.luau"
         self.assertIn('[Demo_2-X] Luau OK', script.read_text())
         self.assertIn('T.log_count("[Demo_2-X] Luau OK")', (mod / "tests/Demo_2-X.test.luau").read_text())
         self.assertIn("test Demo_2-X", (mod / "README.md").read_text())
+        self.assertIn("../../docs/development.md", (mod / "README.md").read_text())
         script.write_bytes(b"local edits")
         for name in ("Demo_2-X", "demo_2-x"):
             with self.assertRaises(ValueError):

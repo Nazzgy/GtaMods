@@ -27,6 +27,7 @@ class NativeTests(unittest.TestCase):
         for kind in ("cpp", "hybrid"):
             name = "Sample_2-" + kind
             project = native.new_project(self.root, name, kind)
+            self.assertEqual(project, self.root / "mods" / name)
             self.assertEqual(native.project_kind(project), kind)
             source = (project / "native/plugin.cpp").read_text()
             cmake = (project / "native/CMakeLists.txt").read_text()
@@ -36,6 +37,7 @@ class NativeTests(unittest.TestCase):
             self.assertIn("vise::sdk_cpp", cmake)
             self.assertIn(f'OUTPUT_NAME "{name}"', cmake)
             self.assertIn(f"test {name}", (project / "README.md").read_text())
+            self.assertIn("../../docs/native.md", (project / "README.md").read_text())
             self.assertEqual((project / f"scripts/{name}.luau").is_file(), kind == "hybrid")
             self.assertEqual((project / f"tests/{name}.test.luau").is_file(), kind == "hybrid")
 
@@ -56,7 +58,7 @@ class NativeTests(unittest.TestCase):
         self.assertEqual(source.read_bytes(), b"edited")
 
     def test_marker_required_before_cmake(self):
-        project = self.root / "Demo"
+        project = self.root / "mods/Demo"
         (project / "native").mkdir(parents=True)
         (project / "native/CMakeLists.txt").write_text("project(Demo)")
         self.assertIsNone(native.project_kind(project))
@@ -167,6 +169,7 @@ class NativeTests(unittest.TestCase):
                 record = profiles.load(run / "tested.json")
                 plugin = f"plugins/{name}.asi"
                 self.assertEqual(record["kind"], kind)
+                self.assertEqual(record["mod"], name)
                 self.assertEqual(record["passed"], count)
                 self.assertEqual(record["native_sha256"], gm.digest(run / "stage" / plugin))
                 with zipfile.ZipFile(package.package(self.home, run)) as archive:

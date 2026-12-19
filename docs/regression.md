@@ -28,7 +28,7 @@ Only `stable` sets `passed` to true. A command usage error returns 2. Check `rea
 
 Both runs must finish their hold, report VODKA startup with host intervals, preserve the original profile and close normally with exit code zero. Requested captures require a final frame record. A walk requires a passing movement check. The comparison trusts the saved observations and does not reopen captures or independently verify gameplay.
 
-For [DevTools](../DevTools/README.md#interpret-a-run), the tool checks VISE startup, script and telemetry errors, the current player, three consecutive samples and HUD activity. Nightshift also requires Pocket, the entry script, player/save readiness, phone, five contacts, wallet and map.
+For [DevTools](../mods/DevTools/README.md#interpret-a-run), the tool checks VISE startup, script and telemetry errors, the current player, three consecutive samples and HUD activity. Nightshift also requires Pocket, the entry script, player/save readiness, phone, five contacts, wallet and map.
 
 The `delta` fields show candidate counts minus baseline counts. Newly failing diagnostic reads or a missing diagnostic stream also count as regressions. Match the marker mode when comparing walks. A drop of at least half in total samples, consecutive samples or HUD callbacks with otherwise healthy evidence warrants another run. Counts can vary with startup timing, so this threshold is a diagnostic heuristic. Elapsed time includes loading. These checks do not measure gameplay FPS, verify visible UI or establish a performance gain.
 

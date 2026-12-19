@@ -12,8 +12,8 @@ import check_tree
 
 
 CHECK = Path(__file__).resolve().parents[1] / "check_tree.py"
-SEED = "NightshiftLab/scripts/lib/ns_seed.luau"
-LICENSE = "NightshiftLab/native/KEROSENE-LICENSE.txt"
+SEED = "mods/NightshiftLab/scripts/lib/ns_seed.luau"
+LICENSE = "mods/NightshiftLab/native/KEROSENE-LICENSE.txt"
 STOCK = (
     "-- Local deployment may replace this seed with the verified v0.1 inventory.\n"
     "-- Never migrate old mod dollars into the story wallet.\n"
@@ -54,17 +54,27 @@ class TreeTests(unittest.TestCase):
     def test_allowed_sources_ignored_files_and_crlf(self):
         self.write(SEED, STOCK.replace("\n", "\r\n"))
         for name in ("local.log", "private/dump.rpf", "tools/local_profiles.py",
-                     "NightshiftLab/tools/stage.py", "docs/profiles.md", "examples/demo.json"):
+                     "mods/NightshiftLab/tools/stage.py", "docs/profiles.md", "examples/demo.json",
+                     "mods/Demo/scripts/demo.luau", "mods/Native/gtamods.json", "examples/Hello/scripts/a.luau"):
             self.write(name)
         self.check(0)
 
     def test_workspace_alias_preserves_child_checks(self):
         # Exercise unequal textual paths even when 8.3 names are disabled.
-        alias = self.root / "NightshiftLab" / ".."
+        alias = self.root / "mods" / ".."
         with patch.object(Path, "cwd", return_value=alias):
             self.assertEqual(check_tree.read(SEED), STOCK.encode())
             with self.assertRaises(ValueError):
                 check_tree.read("../other.txt")
+
+    def test_root_mods_and_generated_graphs_are_rejected(self):
+        names = ("Demo/scripts/main.luau", "Plugin/native/CMakeLists.txt",
+                 "Hybrid/gtamods.json", "graphify-out/graph.json")
+        for name in names:
+            self.write(name)
+        output = self.check(1)
+        for name in names:
+            self.assertIn(name, output)
 
     def test_nonignored_and_force_added_artifacts(self):
         self.write("forced.log")
@@ -94,7 +104,7 @@ class TreeTests(unittest.TestCase):
 
     def test_inline_links_are_relative_and_examples_are_ignored(self):
         self.write("a file.py")
-        links = ("[file](../a%20file.py#here) [folder](../NightshiftLab/) [site](https://example.org)\n"
+        links = ("[file](../a%20file.py#here) [folder](../mods/NightshiftLab/) [site](https://example.org)\n"
                  "`[example](missing)`\n```md\n[example](missing)\n```\n")
         self.write("docs/guide.md", links)
         self.check(0)

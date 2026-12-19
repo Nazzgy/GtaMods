@@ -61,7 +61,7 @@ The mod checks the inventory and wallet before reporting a completed transfer. T
 
 Use CMake 3.21 or newer, Visual Studio with the x64 C++ tools and Windows SDK, and Python 3.10 or newer. Download the Windows x64 **Developer SDK** and **Runner Bundle** ZIPs from the [VISE 0.9.0 release](https://github.com/letilav0/VISE/releases/tag/v0.9.0). Extract both outside the repository. Keep the original runner ZIP for staging.
 
-Run the following in PowerShell from the `NightshiftLab` folder. Adjust the dependency directory to match your setup. The SDK archive contains a directory named `VISE-Offline-Luau-0.1.0-windows-x64`.
+Run the following in PowerShell from the `mods/NightshiftLab` folder. Adjust the dependency directory to match your setup. The SDK archive contains a directory named `VISE-Offline-Luau-0.1.0-windows-x64`.
 
 ```powershell
 $deps = 'C:\Dev\VISE'

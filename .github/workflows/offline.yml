@@ -62,4 +62,4 @@ jobs:
           }
 
       - name: Check the NightshiftLab integration offline
-        run: python -I -B tools/gtamods.py test NightshiftLab
+        run: python -I -B tools/gtamods.py test mods/NightshiftLab

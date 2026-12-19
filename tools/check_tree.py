@@ -9,14 +9,14 @@ import sys
 from urllib.parse import unquote
 
 
-SEED = "NightshiftLab/scripts/lib/ns_seed.luau"
-LICENSE = "NightshiftLab/native/KEROSENE-LICENSE.txt"
+SEED = "mods/NightshiftLab/scripts/lib/ns_seed.luau"
+LICENSE = "mods/NightshiftLab/native/KEROSENE-LICENSE.txt"
 DEFAULT_SEED_SHA256 = "0420de7685b38b7aefbea46c896236627a4b8a172bcd2d87c4f9d55d165e0019"
 EXTENSIONS = set("""
     .dll .pdb .obj .lib .asi .exe .disabled .zip .7z .rar .log .sav .dmp .etl .pix3
     .rpf .xvd .dxil .dgtex .ttpf .zdr .ztd .zft .ztyp .zmap
 """.split())
-LOCAL_DIRS = {".data", ".local", "saves", "screenshots", "shader-replace", "stage", "logs"}
+LOCAL_DIRS = {".data", ".local", "saves", "screenshots", "shader-replace", "stage", "logs", "graphify-out"}
 LOCAL_ROOTS = {"downloads", "vendor", "private", "runs", "profiles", "build", "out", "sdk"}
 LOCAL_FILES = {"profile.json", "launcher-config.json", "vise.ini", "vise-bundle.json"}
 
@@ -87,8 +87,13 @@ def issues(names):
     visible = {name for name in names if Path(name).is_file()}
     visible.update(str(parent) for name in tuple(visible) for parent in PurePosixPath(name).parents)
     for name in sorted(names):
+        parts = PurePosixPath(name.casefold()).parts
         if local_artifact(name):
             yield name, "keep generated or private files outside Git"
+        elif ((len(parts) == 2 and parts[1] == "gtamods.json") or
+              (len(parts) == 3 and parts[1] == "scripts" and parts[2].endswith(".luau")) or
+              (len(parts) == 3 and parts[1:] == ("native", "cmakelists.txt"))):
+            yield name, "put mod projects under mods/<name>/"
         elif name.lower().endswith(".md") and name in visible:
             try:
                 for problem in broken_links(name, visible):

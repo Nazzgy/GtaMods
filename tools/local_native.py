@@ -37,10 +37,7 @@ def new_project(root: Path, name: str, kind: str) -> Path:
     if kind == "hybrid":
         project = local_package.new_mod(root, name)
     else:
-        gm.require(all(p.name.casefold() != name.casefold() for p in root.iterdir()),
-                   f"Project path already exists: {name}")
-        project = root / name
-        project.mkdir()
+        project = local_package.create_directory(root, name)
     native = project / "native"
     native.mkdir()
     for file in ("CMakeLists.txt", "plugin.cpp"):
@@ -52,7 +49,7 @@ def new_project(root: Path, name: str, kind: str) -> Path:
         out.write(f"""
 The [C++20 plugin](native/plugin.cpp) logs startup, two ticks and shutdown.
 It targets VISE 0.9.0, GTA VI 1.0.2.1 offline story mode and Windows x64.
-See [native development](../docs/native.md) for prerequisites and test limits.
+See [native development](../../docs/native.md) for prerequisites and test limits.
 Run `python -I -B tools/gtamods.py test {name}` from the repository root.
 """)
     save(project / "gtamods.json", {"schema": SCHEMA, "kind": kind})

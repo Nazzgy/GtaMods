@@ -18,7 +18,7 @@ if __name__ == "__main__":
     sys.modules["gtamods"] = sys.modules[__name__]
 
 ROOT = Path(__file__).resolve().parents[1]
-LAB = ROOT / "NightshiftLab"
+LAB = ROOT / "mods" / "NightshiftLab"
 PLATFORM_PROJECTS = ("examples/Hello", "DevTools", "examples/Interaction", "examples/PhoneNotes")
 SDK = "VISE-Offline-Luau-0.1.0-windows-x64"
 BUNDLE = "VISE-Runner-Bundle-0.9.0-windows-x64"
@@ -182,6 +182,14 @@ def _test_luau(home, mod, work):
     return result["passed"]
 
 
+def project_id(mod):
+    """Keep receipt IDs, JSON keys and existing packages independent of the source layout."""
+    relative = mod.relative_to(ROOT)
+    if len(relative.parts) == 2 and relative.parts[0] == "mods":
+        return relative.name
+    return relative.as_posix()
+
+
 def test_mod(home, mod):
     import local_native
     from local_profiles import inventory, save
@@ -191,7 +199,7 @@ def test_mod(home, mod):
     work = Path(tempfile.mkdtemp(prefix=mod.name + "-", dir=run_root))
     print(f"{mod.name} | {work}", flush=True)
     record = {
-        "schema": "gtamods.test.v1", "mod": mod.relative_to(ROOT).as_posix(),
+        "schema": "gtamods.test.v1", "mod": project_id(mod),
         "passed": 0,
     }
     if kind:
@@ -209,9 +217,16 @@ def test_mod(home, mod):
 
 def resolve_mod(name):
     from local_native import project_kind
-    mod = (ROOT / name).resolve()
-    require(mod.is_relative_to(ROOT) and mod != ROOT and not mod.is_relative_to(ROOT / "legacy"),
-            "Choose a current mod under the checkout")
+    from local_profiles import child
+    path = Path(name)
+    if path.is_absolute():
+        path = path.relative_to(ROOT)
+    if len(path.parts) == 1:
+        path = Path("mods") / path
+    require(len(path.parts) == 2 and path.parts[0] in ("mods", "examples")
+            and ".." not in path.parts and not path.anchor,
+            "Choose a mod name, mods/<name> or examples/<name>")
+    mod = child(ROOT, *path.parts).resolve()
     kind = project_kind(mod) if mod != LAB else None
     if kind:
         require((mod / "native/CMakeLists.txt").is_file(), f"Missing native project in {mod}")

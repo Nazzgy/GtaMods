@@ -1,6 +1,6 @@
 # Isolated walk check
 
-Use this check only for an authorized offline story-mode session with [a disposable profile](profiles.md) and [DevTools](../DevTools/README.md) deployed. First confirm that this save and title sequence reliably reach a stationary player on foot, on a clear path, well before 100 seconds. Keep the controller and keyboard idle. Leave other game sessions closed.
+Use this check only for an authorized offline story-mode session with [a disposable profile](profiles.md) and [DevTools](../mods/DevTools/README.md) deployed. First confirm that this save and title sequence reliably reach a stationary player on foot, on a clear path, well before 100 seconds. Keep the controller and keyboard idle. Leave other game sessions closed.
 
 ```powershell
 python -I -B tools\gtamods.py launch development --scenario walk --title-a --hud-dx12 --frames --close --timeout 200 --hold 20

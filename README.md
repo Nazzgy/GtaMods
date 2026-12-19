@@ -18,7 +18,13 @@ if ($LASTEXITCODE -ne 0) { throw 'Build failed' }
 python -I -B tools\gtamods.py package $result.projects.MyMod.run
 ```
 
-Edit `MyMod/scripts/MyMod.luau` and `MyMod/tests/MyMod.test.luau` together, then repeat the build and package steps. Keep game data, SDKs, packages and private profiles outside the repository. See [Codex instructions](AGENTS.md) for unattended work.
+Edit `mods/MyMod/scripts/MyMod.luau` and `mods/MyMod/tests/MyMod.test.luau` together, then repeat the build and package steps. Keep game data, SDKs, packages and private profiles outside the repository. See [Codex instructions](AGENTS.md) for unattended work.
+
+## Repository layout
+
+Active projects live under [mods/](mods/README.md), including [DevTools](mods/DevTools/README.md) and [Nightshift Lab](mods/NightshiftLab/README.md). The generator puts Luau, C++ and hybrid projects in the same place. `build MyMod` and `build mods/MyMod` refer to the same project. Keep the `examples/` prefix for example projects.
+
+For Codex development, **Graphify is required** to trace source relationships. **REA is used as needed** when a question depends on a binary or crash. Follow the [analysis guide](docs/analysis.md). These are development tools and are not shipped with mods.
 
 ## Development tools
 
@@ -27,7 +33,7 @@ Edit `MyMod/scripts/MyMod.luau` and `MyMod/tests/MyMod.test.luau` together, then
 | Goal | Start here |
 | --- | --- |
 | Create a mod with a test | `python -I -B tools/gtamods.py new MyMod` and [shared Luau modules](shared/README.md) |
-| Inspect player and world state | [DevTools and telemetry](DevTools/README.md) |
+| Inspect player and world state | [DevTools and telemetry](mods/DevTools/README.md) |
 | Test without installing into the normal game | [Profiles, deployment, rollback, playtests and ZIPs](docs/profiles.md) |
 | Check what is known to work | [Evidence register](docs/knowledge.md) and [offline CI](docs/ci.md) |
 | Create a C++ or hybrid plugin | [Native development](docs/native.md) |
@@ -39,8 +45,8 @@ Start with [Hello](examples/Hello/scripts/hello_vodka.luau) for a minimal script
 
 ## Nightshift Lab
 
-[Nightshift Lab](NightshiftLab/README.md) is the first part of a single-player GTA VI mod about building a criminal empire. In version 0.4.2, you run one starter lab inside the Abandoned Garage near VCIA. Make batches by hand and invest your earnings in equipment, storage and a crew.
+[Nightshift Lab](mods/NightshiftLab/README.md) is the first part of a single-player GTA VI mod about building a criminal empire. In version 0.4.2, you run one starter lab inside the Abandoned Garage near VCIA. Make batches by hand and invest your earnings in equipment, storage and a crew.
 
-The [drug operation roadmap](https://github.com/Nazzgy/GtaMods/issues/2) includes buying higher-tier labs in different types of buildings. The [longer-term plans](NightshiftLab/README.md#where-the-mod-is-headed) include hitman contracts, nightclub ownership and gang wars over territory.
+The [drug operation roadmap](https://github.com/Nazzgy/GtaMods/issues/2) includes buying higher-tier labs in different types of buildings. The [longer-term plans](mods/NightshiftLab/README.md#where-the-mod-is-headed) include hitman contracts, nightclub ownership and gang wars over territory.
 
-Nightshift Lab is an optional integration project with a companion native plugin. Use `python -I -B tools/gtamods.py test NightshiftLab` for its dedicated checks. Its [gameplay specification](NightshiftLab/SPEC.md) and [acceptance checklist](docs/live-verification.md) apply only to that mod. The standalone panel in `legacy/NightshiftLab-0.1` is archived. Leave its DLL disabled.
+Nightshift Lab is an optional integration project with a companion native plugin. Use `python -I -B tools/gtamods.py test NightshiftLab` for its dedicated checks. Its [gameplay specification](mods/NightshiftLab/SPEC.md) and [acceptance checklist](docs/live-verification.md) apply only to that mod. The standalone panel in `legacy/NightshiftLab-0.1` is archived. Leave its DLL disabled.
