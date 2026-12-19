@@ -13,6 +13,7 @@ DIAG = "[GtaModsDiag] "
 NS = "Nightshift 0.4 | "
 RELOAD = re.compile(r"\b(?:un|re)load(?:ing|ed)?\b", re.I)
 BUILD = re.compile(r'\bvodka: vodka build version=(?:"([^"]*)")?')
+INPUT = re.compile(r"\binput script: played on pad slot 0,.*\bsteps=(\d{1,5})\b")
 FPS = re.compile(r"\blarp_gpu::host: (\d{1,5}(?:\.\d{1,8})?) fps\b")
 CRASH = re.compile(r"\b(?:panicked|unhandled exception|access violation|DXGI_ERROR_DEVICE_\w+|crashed)\b", re.I)
 
@@ -35,11 +36,18 @@ def _sample(payload):
     def number(x):
         return type(x) in (float, int) and abs(x) < 2**53
 
-    for key in ("ms", "ticks", "heading", "hp", "int", "wx"):
+    for key in ("ms", "ticks"):
+        if key in data:
+            if type(data[key]) is not int or not 0 <= data[key] < 2**53:
+                raise ValueError
+            result[key] = data[key]
+    for key in ("heading", "hp", "int", "wx"):
         if number(data.get(key)):
             result[key] = data[key]
     for key in ("loading", "car", "native"):
-        if type(data.get(key)) is bool:
+        if key in data:
+            if type(data[key]) is not bool:
+                raise ValueError
             result[key] = data[key]
     for key, size in (("pos", 3), ("clock", 2)):
         value = data.get(key)
@@ -79,27 +87,32 @@ def _diagnostic(payload):
 
 
 def _vise(text, nightshift, require_hud):
-    start = text.rfind(BOOT)
-    text = text[start:] if start >= 0 else ""
+    starts = [match.start() for match in re.finditer("^" + re.escape(BOOT), text, re.M)]
+    text = text[starts[-1]:] if starts else ""
     records = text.splitlines(keepends=True)
     # Free-form developer fields must not supply startup or player-ready markers.
     flags = inspect_log_text("".join(r for r in records if not r.removeprefix("[INFO] ").startswith((DEV, DIAG))))
     flags.update(malformed=0, read_errors=0, incomplete=False, ended=False, services=None,
                  fg_safe_mode=False, overlay_installed=False, diagnostics=None, diagnostic_samples=0,
-                 diagnostic_errors=0)
+                 diagnostic_errors=0, boots=len(starts), instance=0)
     latest = None
     samples = consecutive = 0
     needs_entry = False
     for record in records:
         line = record.removeprefix("[INFO] ").rstrip("\r\n")
+        # A writer may have flushed a JSON object before its line terminator.
+        if line.startswith((DEV.rstrip(), DIAG.rstrip())):
+            if not record.endswith(("\n", "\r")):
+                flags["incomplete"] = True
+                continue
+            if not line.startswith((DEV, DIAG)):
+                flags["malformed"] += 1
+                continue
         if line.startswith(DIAG):
             try:
                 diag = _diagnostic(line[len(DIAG):])
             except (ValueError, RecursionError):
-                if record.endswith(("\n", "\r")):
-                    flags["malformed"] += 1
-                else:
-                    flags["incomplete"] = True
+                flags["malformed"] += 1
                 continue
             flags["diagnostics"] = diag
             flags["diagnostic_samples"] += 1
@@ -128,6 +141,7 @@ def _vise(text, nightshift, require_hud):
             needs_entry = False
         if (reloaded or line.startswith(("unloaded plugin ", "loaded plugin ")) or
                 nightshift and line.startswith(NS + "player and save ready")):
+            flags["instance"] += 1
             latest = None
             samples = consecutive = 0
             flags["diagnostics"] = None
@@ -137,15 +151,12 @@ def _vise(text, nightshift, require_hud):
         try:
             sample = _sample(line[len(DEV):])
         except (ValueError, RecursionError):
-            # A writer can still be appending the final line.
-            if record.endswith(("\n", "\r")):
-                flags["malformed"] += 1
-            else:
-                flags["incomplete"] = True
+            flags["malformed"] += 1
             consecutive = 0
             continue
         flags["read_errors"] += sample["errors"]
         if latest and sample["seq"] <= latest["seq"]:
+            flags["instance"] += 1
             samples = 0
         if (not latest or sample["seq"] != latest["seq"] + 1
                 or require_hud and sample["hud_draws"] <= latest["hud_draws"]):
@@ -160,13 +171,16 @@ def _vise(text, nightshift, require_hud):
 
 
 def _vodka(lines):
-    flags = dict(started=False, version=False, errors=0, crashed=False, ended=False)
+    flags = dict(started=False, version=False, errors=0, crashed=False, ended=False, boots=0, input_steps=None)
     values = []
     for line in lines:
         if build := BUILD.search(line):
             flags.update(started=build[1] is not None, version=build[1] == "0.8.1",
-                         errors=0, crashed=False, ended=False)
+                         errors=0, crashed=False, ended=False, boots=flags["boots"] + 1, input_steps=None)
             values.clear()
+        if flags["started"] and line.endswith(("\n", "\r")) and (played := INPUT.search(line)):
+            # A launch must have a single unambiguous plan.
+            flags["input_steps"] = int(played[1]) if flags["input_steps"] is None else 0
         if re.search(r"^(?:\S+Z\s+)?\s*\[?(?:ERROR|FATAL)\b", line):
             flags["errors"] += 1
         if CRASH.search(line):
@@ -177,6 +191,11 @@ def _vodka(lines):
             values.append(float(match[1]))
     return flags, dict(count=len(values), min=min(values, default=None), max=max(values, default=None),
                        mean=round(fmean(values), 2) if values else None, latest=values[-1] if values else None)
+
+
+def read_vodka(vodka: Path):
+    with vodka.open(encoding="utf-8-sig", errors="replace") as stream:
+        return _vodka(stream)
 
 
 def analyze(vise: Path, vodka: Path, *, nightshift: bool = True, require_hud: bool = True) -> dict:
@@ -190,8 +209,7 @@ def analyze(vise: Path, vodka: Path, *, nightshift: bool = True, require_hud: bo
         text = ""
     v, latest, samples, consecutive = _vise(text, nightshift, require_hud)
     try:
-        with vodka.open(encoding="utf-8-sig", errors="replace") as stream:
-            host, fps = _vodka(stream)
+        host, fps = read_vodka(vodka)
     except OSError as exc:
         if not isinstance(exc, FileNotFoundError):
             waiting.append("Cannot read VODKA log")
@@ -215,7 +233,10 @@ def analyze(vise: Path, vodka: Path, *, nightshift: bool = True, require_hud: bo
                          ("malformed", "Malformed telemetry records")):
         if v[key]:
             failures.append(f"{message} ({v[key]})")
-    v["passed"] = not missing and not (v["errors"] or v["tick_errors"] or v["malformed"] or v["ended"])
+    if v["incomplete"]:
+        waiting.append("Waiting for a complete telemetry record")
+    v["passed"] = not missing and not (v["errors"] or v["tick_errors"] or v["malformed"] or v["ended"]
+                                       or v["incomplete"])
     if host["crashed"] or host["errors"]:
         failures.append("VODKA crash or error recorded")
     if consecutive < 3:

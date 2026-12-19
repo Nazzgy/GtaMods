@@ -38,6 +38,10 @@ python -I -B tools/gtamods.py package $demo
 | Task | Command |
 | --- | --- |
 | Check Git-visible files, private inventory and links | `python -I -B tools\check_tree.py` |
+| Check only the Luau dependencies | `python -I -B tools\gtamods.py doctor --mode luau` |
+| Compile a C++20 x64 probe and check CTest | `python -I -B tools\gtamods.py doctor --mode native` |
+| Verify VODKA, game build and existing profile contents | `python -I -B tools\gtamods.py doctor --mode live` |
+| List projects selected from `mods/` | `python -I -B tools\gtamods.py discover --json` |
 | Test all tooling with synthetic inputs, no SDK | `python -I -B -m unittest discover -s tools/tests -q` |
 | Check the read-only player probe and shared module | `python -I -B tools\gtamods.py test DevTools` |
 | Test prompt and input handling | `python -I -B tools\gtamods.py test examples/Interaction` |
@@ -75,6 +79,8 @@ When a task needs evidence that the CLI cannot provide, Codex can add the smalle
 5. **Leave a reproducible procedure.** Update CLI help and the relevant guide with the invocation, outputs and limits. Use the improved tool on the original task and report what it established. If the remaining question requires a live observation, record that gap separately.
 
 ## Start a Luau-only mod
+
+Choose the version, author, libraries and public assets in [`gtamods.json`](manifests.md). The default entry wildcard covers only top-level Luau files. List local modules individually. The offline host supplies only the test harness. Packaging validates a clean extraction against the same tests. For PowerShell automation, keep stdout separate from diagnostic output and check `$LASTEXITCODE` before using each result.
 
 Run `python -I -B tools\gtamods.py new MyMod` to create `mods/MyMod/`. The command refuses to overwrite an existing project. Put runtime scripts in `scripts/`, reusable modules under `scripts/lib/` and tests in `tests/*.test.luau`. Select [shared modules](../shared/README.md) in `shared.txt`. Run `python -I -B tools\gtamods.py test MyMod`. Keep tests and unrequested diagnostics out of the game's watched directory.
 

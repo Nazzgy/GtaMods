@@ -20,34 +20,39 @@ def receipt(home, run):
     return stage, record
 
 
+class Sources(dict):
+    """The union of paths to install, plus each consumer's complete inventory."""
+
+    def __init__(self):
+        super().__init__()
+        self.owners = {}
+        self.manifests = {}
+
+
 def sources(home, runs):
-    files, hashes = {}, {}
+    import local_package
+    from local_manifest import LICENSES
+
+    files, hashes = Sources(), {}
     for run in runs:
         stage, record = receipt(home, run)
-        lab = record["mod"] == "NightshiftLab"
-        native = record.get("kind") in ("cpp", "hybrid")
-        if not lab:
-            import local_package
-            if not native:
-                gm.require(all(p.startswith("scripts/") for p in record["files"]),
-                           "Unexpected file in a script-only stage")
-            local_package._members(record)
-        else:
-            gm.require(not native, "Unexpected native stage")
-        names = gm.required_files() if lab else record["files"].keys()
-        gm.require(set(names) == set(record["files"]), "Unexpected stage inventory")
-        for rel in names:
-            if not (native or (rel.startswith("scripts/") and rel.endswith(".luau")) or
-                    (lab and rel in ("licenses/KEROSENE-LICENSE.txt", "plugins/NightshiftPocket.asi"))):
-                gm.require(lab, "Unexpected file in a script-only stage")
-                continue
+        project = record["mod"]
+        gm.require(project not in files.owners, f"Duplicate project: {project}")
+        if project != "NightshiftLab" and "kind" not in record:
+            gm.require(all(p.startswith("scripts/") or p in LICENSES for p in record["files"]),
+                       "Unexpected file in a script-only stage")
+        # Profile baseline already owns the VISE and Luau licenses.
+        names = local_package._members(record) - LICENSES
+        if "manifest" in record:
+            files.manifests[project] = record["manifest"]
+        files.owners[project] = {rel: record["files"][rel] for rel in sorted(names)}
+        for rel, digest in files.owners[project].items():
             if rel in files:
-                # Two consumers can deliberately import the same shared helper.
-                gm.require(rel.startswith("scripts/lib/gm_") and hashes[rel] == record["files"][rel],
+                gm.require(rel.startswith("scripts/lib/") and hashes[rel] == digest,
                            f"Two stages provide conflicting files: {rel}")
                 continue
             files[rel] = stage / rel
-            hashes[rel] = record["files"][rel]
+            hashes[rel] = digest
     return files, hashes
 
 
@@ -56,7 +61,7 @@ def _profile(home, args):
 
 
 def _doctor(home, args):
-    profiles.doctor(home, args.vodka_zip)
+    profiles.doctor(home, args.vodka_zip, mode=args.mode)
 
 
 def _change(home, args):
@@ -70,7 +75,8 @@ def _change(home, args):
         reserved = profiles.load(profile / "profile.json")["files"]
         gm.require(not set(map(str.casefold, reserved)).intersection(map(str.casefold, chosen)),
                    "Cannot replace profile baseline files")
-        report = local_deploy.deploy(profile, chosen, apply=args.apply, hashes=hashes)
+        report = local_deploy.deploy(profile, chosen, apply=args.apply, hashes=hashes,
+                                     adopt_legacy=args.adopt_legacy)
     else:
         report = local_deploy.rollback(profile, apply=args.apply)
     print(json.dumps(report, indent=2))
@@ -103,11 +109,13 @@ def _project(home, args):
     import local_package
     if args.action == "new" and args.kind != "luau":
         from local_native import new_project
-        print(new_project(gm.ROOT, args.name, args.kind))
+        print(new_project(gm.ROOT, args.name, args.kind, args.author, args.version))
     elif args.action == "new":
-        print(local_package.new_mod(gm.ROOT, args.name))
+        print(local_package.new_mod(gm.ROOT, args.name, args.author, args.version))
     else:
-        print(local_package.package(home, args.run))
+        with redirect_stdout(sys.stderr):
+            archive = local_package.package(home, args.run)
+        print(archive)
 
 
 def _evidence(home, args):
@@ -137,6 +145,8 @@ def register(commands):
     new = command("new", _project, "Create a Luau, native C++ or hybrid project")
     new.add_argument("name")
     new.add_argument("--kind", choices=("luau", "cpp", "hybrid"), default="luau")
+    new.add_argument("--author", default="GtaMods contributors")
+    new.add_argument("--version", default="0.1.0")
     regression = command("regress", _evidence, "Compare results from two isolated sessions")
     regression.add_argument("baseline", type=Path)
     regression.add_argument("candidate", type=Path)
@@ -145,6 +155,7 @@ def register(commands):
     scene.add_argument("--reference", type=Path, help="Known good renderer PNG for this scene")
     command("package", _project, "Create a ZIP from a verified test run").add_argument("run", type=Path)
     doctor = command("doctor", _doctor, "Verify development dependencies, saved VODKA configuration and game build")
+    doctor.add_argument("--mode", choices=("luau", "native", "live"), default="live")
     init = command("profile", _profile, "Create or check an isolated profile from VODKA 0.8.1")
     init.add_argument("profile", choices=profiles.NAMES)
     for cmd in (doctor, init):
@@ -161,6 +172,8 @@ def register(commands):
         cmd.add_argument("profile", choices=tuple(name for name in profiles.NAMES if name != "clean"))
         cmd.add_argument("--apply", action="store_true", help="Write the previewed profile changes")
     deploy.add_argument("run", nargs="+", type=Path, help="Run directories printed by test or build")
+    deploy.add_argument("--adopt-legacy", action="store_true",
+                        help="Claim a complete matching deployment made before ownership was recorded")
     launch = command("launch", _live, "Start a disposable copy with copied saves. Uses the GPU.")
     launch.add_argument("profile", choices=profiles.NAMES)
     launch.add_argument("--timeout", type=int, default=180, help="Seconds allowed for readiness")

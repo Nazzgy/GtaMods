@@ -16,24 +16,33 @@ EXTENSIONS = set("""
     .dll .pdb .obj .lib .asi .exe .disabled .zip .7z .rar .log .sav .dmp .etl .pix3
     .rpf .xvd .dxil .dgtex .ttpf .zdr .ztd .zft .ztyp .zmap
 """.split())
-LOCAL_DIRS = {".data", ".local", "saves", "screenshots", "shader-replace", "stage", "logs", "graphify-out"}
-LOCAL_ROOTS = {"downloads", "vendor", "private", "runs", "profiles", "build", "out", "sdk"}
-LOCAL_FILES = {"profile.json", "launcher-config.json", "vise.ini", "vise-bundle.json"}
+LOCAL_DIRS = {
+    ".data", "saves", "screenshots", "shader-replace", "stage", "logs", "graphify-out",
+    "private", "runs", "profiles",
+}
+LOCAL_ROOTS = {"downloads", "vendor", "build", "out", "sdk"}
+LOCAL_FILES = {
+    "profile.json", "launcher-config.json", "vise.ini", "vise-bundle.json", "tested.json",
+    "session.json", "result.json", "report.json", "settings.ini", "bindings.ini", "title-input.txt",
+}
 
 
 def default_seed(data: bytes) -> bool:
     return hashlib.sha256(data.replace(b"\r\n", b"\n")).hexdigest() == DEFAULT_SEED_SHA256
 
 
-def local_artifact(name):
-    path = PurePosixPath(name.casefold())
+def local_artifact(name: str) -> bool:
+    """Identify local output in either a checkout or a runtime-relative path."""
+    path = PurePosixPath(name.replace("\\", "/").casefold())
+    parts = path.parts
     return (path.suffix in EXTENSIONS or path.name in LOCAL_FILES
-            or path.parts[0] in LOCAL_ROOTS or LOCAL_DIRS.intersection(path.parts[:-1])
-            or path.match(".vise-*-manifest.json") or path.match("nightshiftlab.local.*")
-            or path.match("profiles/*.json") or path.match("*.log.[0-9]*")
+            or parts[0] in LOCAL_ROOTS or not LOCAL_DIRS.isdisjoint(parts[:-1])
+            or path.match(".vise-*-manifest.json") or path.match("*.local.*")
+            or path.match("frame-*.png") or path.match("*.log.[0-9]*")
+            or any(part == "data" and parts[i + 2] == "storage" for i, part in enumerate(parts[:-2]))
             or (path.name == "ns_seed.luau" and name != SEED)
             or any(part.startswith(("vise-offline-luau-", "vise-runner-bundle-"))
-                   or part.endswith(("-stage", ".local")) for part in path.parts[:-1]))
+                   or part.endswith(("-stage", ".local")) for part in parts[:-1]))
 
 
 def git(*args):

@@ -16,6 +16,10 @@ import local_profiles as profiles
 
 class PackageTests(unittest.TestCase):
     def setUp(self):
+        # Exercise the ZIP writer with synthetic receipts. Host replay has its own suite.
+        for stub in (patch.object(gm, "dependencies"), patch("local_archive.verify")):
+            stub.start()
+            self.addCleanup(stub.stop)
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.home = Path(tmp.name).resolve()

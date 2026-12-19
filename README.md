@@ -20,6 +20,8 @@ python -I -B tools\gtamods.py package $result.projects.MyMod.run
 
 Edit `mods/MyMod/scripts/MyMod.luau` and `mods/MyMod/tests/MyMod.test.luau` together, then repeat the build and package steps. Keep game data, SDKs, packages and private profiles outside the repository. See [Codex instructions](AGENTS.md) for unattended work.
 
+Set the author and version in [the project manifest](docs/manifests.md). Declare any libraries and assets there before building. Packaging reruns the tests against a fresh extraction. Use `doctor --mode luau` for a script-only setup, `doctor --mode native` to check compilation and `doctor --mode live` to verify the configured installation and isolated profiles. [Migrate older deployments](docs/profiles.md#migrate-an-older-profile) before launching or updating an existing mod profile.
+
 ## Repository layout
 
 Active projects live under [mods/](mods/README.md), including [DevTools](mods/DevTools/README.md) and [Nightshift Lab](mods/NightshiftLab/README.md). The generator puts Luau, C++ and hybrid projects in the same place. `build MyMod` and `build mods/MyMod` refer to the same project. Keep the `examples/` prefix for example projects.
@@ -33,6 +35,7 @@ For Codex development, **Graphify is required** to trace source relationships. *
 | Goal | Start here |
 | --- | --- |
 | Create a mod with a test | `python -I -B tools/gtamods.py new MyMod` and [shared Luau modules](shared/README.md) |
+| Configure dependencies, resources and ZIP contents | [Project manifests](docs/manifests.md) |
 | Inspect player and world state | [DevTools and telemetry](mods/DevTools/README.md) |
 | Test without installing into the normal game | [Profiles, deployment, rollback, playtests and ZIPs](docs/profiles.md) |
 | Check what is known to work | [Evidence register](docs/knowledge.md) and [offline CI](docs/ci.md) |

@@ -20,10 +20,10 @@ jobs:
           persist-credentials: false
 
       - name: Check repository hygiene
-        run: python -I -B tools/check_tree.py
+        run: python -I -B -X utf8 tools/check_tree.py
 
       - name: Run tooling tests
-        run: python -I -B -m unittest discover -s tools/tests -q
+        run: python -I -B -X utf8 -m unittest discover -s tools/tests -q
 
       - name: Download VISE 0.9.0 for Windows x64
         shell: pwsh
@@ -36,30 +36,47 @@ jobs:
           foreach ($archive in $archives) {
             Invoke-WebRequest -Uri "$release/$archive" -OutFile (Join-Path $env:RUNNER_TEMP $archive)
           }
-          "GTAMODS_HOME=$env:RUNNER_TEMP\GtaMods" >> $env:GITHUB_ENV
+          "GTAMODS_HOME=$env:RUNNER_TEMP\GM" >> $env:GITHUB_ENV
 
       - name: Verify and extract the pinned archives
-        run: python -I -B tools/gtamods.py setup --from-dir "$env:RUNNER_TEMP"
+        run: python -I -B -X utf8 tools/gtamods.py setup --from-dir "$env:RUNNER_TEMP"
 
-      - name: Test the platform and package a standalone Luau mod
+      - name: Build each project and test its extracted ZIP
+        shell: pwsh
+        env:
+          TRUST_NATIVE: ${{ github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') }}
         run: |
-          $checks = python -I -B tools/gtamods.py test --json | ConvertFrom-Json
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          $demo = $checks.projects.'examples/Hello'.run
-          if (!$demo) { throw 'Missing Hello run' }
-          python -I -B tools/gtamods.py package $demo
-
-      - name: Exercise C++ and hybrid templates in the offline host
-        run: |
-          foreach ($kind in 'cpp', 'hybrid') {
-            $project = "CiDemo_$kind"
-            python -I -B tools/gtamods.py new $project --kind $kind
-            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-            $result = python -I -B tools/gtamods.py build $project --json | ConvertFrom-Json
-            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-            python -I -B tools/gtamods.py package $result.projects.$project.run
+          $trusted = $env:TRUST_NATIVE -eq 'true'
+          $templates = @('luau')
+          if ($trusted) { $templates += @('cpp', 'hybrid') }
+          foreach ($kind in $templates) {
+            python -I -B -X utf8 tools/gtamods.py new "CiDemo_${kind}_$env:GITHUB_RUN_ID" --kind $kind
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           }
 
-      - name: Check the NightshiftLab integration offline
-        run: python -I -B tools/gtamods.py test mods/NightshiftLab
+          $catalog = python -I -B -X utf8 tools/gtamods.py discover --json
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $examples = @('examples/Hello', 'examples/Interaction', 'examples/PhoneNotes')
+          $projects = $examples + @($catalog | ConvertFrom-Json)
+          foreach ($project in $projects) {
+            $directory = if ($project -in $examples) { $project } else { "mods/$project" }
+            if (!$trusted) {
+              $marker = "$directory/gtamods.json"
+              $native = $project -eq 'NightshiftLab' -or (Test-Path -LiteralPath "$directory/native")
+              if (Test-Path -LiteralPath $marker) {
+                $kind = (Get-Content -Raw -LiteralPath $marker | ConvertFrom-Json).kind
+                $native = $native -or $kind -cne 'luau'
+              }
+              if ($native) {
+                Write-Host "Deferring native project $project until a trusted main run"
+                continue
+              }
+            }
+
+            $result = python -I -B -X utf8 tools/gtamods.py build $project --json
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            $run = ($result | ConvertFrom-Json -AsHashtable).projects[$project].run
+            if (!$run) { throw "Missing tested run for $project" }
+            python -I -B -X utf8 tools/gtamods.py package "$run"
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }

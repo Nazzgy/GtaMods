@@ -5,7 +5,6 @@ import hashlib
 import json
 import os
 from pathlib import Path
-import re
 import shutil
 import subprocess
 import tempfile
@@ -15,7 +14,7 @@ from gtamods import ROOT, dependencies, digest, require
 import local_deploy
 import local_movement
 import local_profiles as profiles
-from local_telemetry import analyze
+from local_telemetry import analyze, read_vodka
 
 
 def read_plan(settings, cfg, launcher):
@@ -108,6 +107,21 @@ def copy_runner(profile, destination):
     require(profiles.inventory(destination) == expected, "Profile changed during copy")
     local_deploy.check_pending(profile)
     return expected
+
+
+def deployment_provenance(profile, files, ack):
+    """Bind the required scripts and mod plugins to the verified runner copy."""
+    projects = local_deploy.deployed_projects(profile)
+    required = {"DevTools": "scripts/GtaModsDevTools.luau"}
+    if ack:
+        required["examples/Interaction"] = "scripts/Interaction.luau"
+    for name, entry in required.items():
+        owned = projects.get(name, {})
+        require(entry in owned and owned.items() <= files.items(),
+                f"Deploy tested {name} with verified ownership before launching")
+    plugins = local_deploy.deployed_plugins(profile)
+    require(plugins.items() <= files.items(), "Deployed plugins changed during copy")
+    return plugins
 
 
 def version():
@@ -203,33 +217,17 @@ def check_walk(run, elapsed, metadata, evidence, offsets):
     offset = min(list(offsets.values())[-10:])
     if abs(elapsed * 1000 - ms - offset) > 4000:
         return failed("VISE sample clock stalled or changed")
-    host = (run / "vodka.log").read_text(encoding="utf-8-sig", errors="replace")
+    host = evidence.get("vodka")
+    if host is None:
+        try:
+            host, _ = read_vodka(run / "vodka.log")
+        except OSError:
+            return failed("Cannot read the runner input plan")
     ack = metadata["ack_marker"]
     steps = 1 + local_movement.STICK_STEPS + int(bool(ack) and ack != "axis")
-    if not re.search(r"input script: played on pad slot 0,.*\bsteps=" + str(steps) + r"\b", host):
+    if not host["version"] or host["ended"] or host["errors"] or host["crashed"] or host["input_steps"] != steps:
         return failed("The runner did not confirm the expected input plan")
-    vise = run / "runner/vise.log"
-    result = local_movement.evaluate(vise, clock_offset_ms=offset)
-    if ack and result["passed"]:
-        text = vise.read_text(encoding="utf-8-sig", errors="replace")
-        axis = ack == "axis"
-        action = "Axis" if axis else "R3"
-        observed = re.findall(r"^\[INFO\] \[Interaction\] " + action + r" acknowledged ms=(\d{1,12})\s*$", text, re.M)
-        event = int(observed[0]) + offset if len(observed) == 1 else None
-        outcome = text.count("[Interaction] Marker acknowledged") == 1
-        if axis:
-            significant = re.findall(r"^\[INFO\] \[Interaction\] Axis significant ms=(\d{1,12})\s*$", text, re.M)
-            held = int(observed[0]) - int(significant[0]) if event and len(significant) == 1 else None
-            ok = event is not None and 104500 <= event <= 107500 and held is not None and 200 <= held <= 1700 and outcome
-        else:
-            ok = event is not None and 100000 <= event <= 102500 and outcome
-        result["interaction"] = {"passed": ok, "action": action, "events": len(observed), "time_ms": event,
-                                 "acknowledged_once": outcome}
-        if axis:
-            result["interaction"]["held_ms"] = held
-        if not ok:
-            result.update(status="failed", passed=False, reasons=["No unique in-window marker acknowledgment"])
-    return result
+    return local_movement.evaluate(run / "runner/vise.log", clock_offset_ms=offset, ack_marker=ack)
 
 
 def poll_seconds(metadata, age):
@@ -240,27 +238,48 @@ def poll_seconds(metadata, age):
 
 def await_ready(run, proc, metadata, args):
     started = time.monotonic()
+    clean = metadata["profile"] == "clean"
+    freshness = 12 if clean else 4
     stable = first_counter = None
-    last_progress = started
-    last = last_message = None
+    last_progress = last_poll = started
+    last = last_message = last_instance = last_ms = None
     initial_files = initial_frame = movement = None
     offsets = {}
     previous_frames = final_frame = None
     while True:
         now = time.monotonic()
         evidence = observe(run, metadata)
+        latest = evidence.get("latest") or {}
+        counter = evidence["fps"]["count"] if clean else latest.get("seq")
+        ms = latest.get("ms")
+        instance = (evidence.get("vodka", {}).get("boots"),)
+        if not clean:
+            vise = evidence.get("vise", {})
+            # A reload or a lost readiness streak can be hidden between polls,
+            # even if the latest sequence number already exceeds the old one.
+            streak_start = counter - evidence.get("consecutive", counter) if counter is not None else None
+            instance += (vise.get("boots"), vise.get("instance"), streak_start)
+        changed = (last_instance is not None and instance != last_instance or
+                   last is not None and counter is not None and counter < last)
+        if last_ms is not None and ms is not None:
+            same_sample = counter == last and ms == last_ms
+            advanced = counter != last and 0 < ms - last_ms <= freshness * 1000
+            changed = changed or not (same_sample or advanced)
+        gap = now - last_poll > freshness or counter != last and now - last_progress > freshness
+        if changed or gap:
+            offsets.clear()
+        if changed or gap or not evidence["passed"]:
+            stable = None
+            previous_frames = final_frame = None
+            initial_files = initial_frame = None
+        if changed or counter != last:
+            last_progress = now
+        last_poll, last, last_ms, last_instance = now, counter, ms, instance
         if metadata.get("scenario") == "walk":
             movement = check_walk(run, now - started, metadata, evidence, offsets)
         if initial_files is not None and not initial_frame:
             initial_frame = final_capture(run / "frames", initial_files)
-        counter = (evidence["latest"] or {}).get("seq") if metadata["profile"] != "clean" else evidence["fps"]["count"]
-        if counter != last:
-            last_progress, last = now, counter
-        if not evidence["passed"]:
-            stable = None
-            previous_frames = None
-            initial_files = initial_frame = None
-        else:
+        if evidence["passed"]:
             if stable is None:
                 stable = now
                 first_counter = counter
@@ -277,11 +296,10 @@ def await_ready(run, proc, metadata, args):
         elif now - started >= args.timeout:
             status = "timeout"
         elif stable is not None:
-            freshness = 12 if metadata["profile"] == "clean" else 4
             if now - last_progress > freshness:
                 evidence["reasons"].append("Telemetry stopped progressing")
                 status = "failed"
-            elif now - stable >= args.hold and (not args.hold or first_counter != counter):
+            elif now - stable >= args.hold and (not args.hold or counter > first_counter):
                 if movement and not movement["passed"]:
                     evidence["reasons"].extend(movement["reasons"])
                 elif not args.frames:
@@ -315,6 +333,21 @@ def await_ready(run, proc, metadata, args):
         time.sleep(poll_seconds(metadata, now - started))
 
 
+def final_log_check(current, evidence):
+    """Keep the live readiness snapshot separate from shutdown evidence."""
+    status, reasons = current["status"], current["reasons"]
+    if status in ("passed", "ended"):
+        for source in ("vodka", "vise"):
+            boots = evidence.get(source, {}).get("boots")
+            if boots is not None and current.get(source, {}).get("boots") != boots:
+                return {"status": "failed", "reasons": ["Launch logs changed or disappeared"]}
+        if current.get("vise", {}).get("incomplete"):
+            return {"status": "failed", "reasons": ["Incomplete telemetry at shutdown"]}
+        if status == "ended":
+            reasons = ["Session ended"]
+    return {"status": status, "reasons": reasons}
+
+
 def launch(home, args):
     require(5 <= args.timeout <= 1800 and 0 <= args.hold < args.timeout, "Invalid timeout or hold interval")
     scenario = getattr(args, "scenario", "startup")
@@ -344,9 +377,7 @@ def launch(home, args):
                            encoding="ascii")
             files["vise.ini"] = digest(ini)
         nightshift = "scripts/NightshiftLab.luau" in files
-        require(not ack or "scripts/Interaction.luau" in files, "Deploy the Interaction example first")
-        if args.profile != "clean":
-            require("scripts/GtaModsDevTools.luau" in files, "Deploy tested DevTools before launching")
+        plugins = {} if args.profile == "clean" else deployment_provenance(profile, files, ack)
         require(nightshift == ("plugins/NightshiftPocket.asi" in files), "Incomplete Nightshift deployment")
         hashes = copy_save(source, run / "data" / source.name)
         env = environment(warm, run, args.frames, args.title_a, scenario, ack)
@@ -359,6 +390,7 @@ def launch(home, args):
                 "frame_gen_compat": "off" if args.hud_dx12 else "auto", "title_a": args.title_a,
                 "scenario": scenario, "ack_marker": ack, "timeout": args.timeout,
                 "input_sha256": digest(Path(inputs)) if inputs else None,
+                "deployed_plugins": plugins,
                 "save_sha256": hashlib.sha256(json.dumps(hashes, sort_keys=True).encode()).hexdigest(),
                 "builds": {k: v for k, v in files.items() if k.endswith((".exe", ".dll", ".asi", ".luau", ".ini"))}}
         profiles.save(run / "session.json", meta)
@@ -378,6 +410,11 @@ def launch(home, args):
                 print(f"Could not request shutdown: {err}", flush=True)
             result["exit_code"] = proc.poll()
             result["original_files_unchanged"] = verify_originals(source, hashes)
+            if result["exit_code"] is not None:
+                final = final_log_check(observe(run, meta), result.get("evidence", {}))
+                result["final_logs"] = final
+                if final["status"] == "failed" or (final["status"] == "waiting" and result["status"] == "passed"):
+                    result["status"] = "failed"
             if (not result["original_files_unchanged"] or result["exit_code"] not in (0, None) or
                     args.close and (result["shutdown"] != "closed" or result["exit_code"] != 0)):
                 result["status"] = "failed"
@@ -396,7 +433,12 @@ def review(home, args):
     require(meta["schema"] == "gtamods.play.v1", "Unknown session")
     result = profiles.load(run / "result.json")
     if args.action == "monitor":
-        print(json.dumps({"snapshot": result["status"], "current_logs": observe(run, meta)}, indent=2))
+        current = observe(run, meta)
+        print(json.dumps({"snapshot": result["status"], "current_logs": current}, indent=2))
+        checked = final_log_check(current, result.get("evidence", {}))
+        closed = result.get("shutdown") == "closed" and result.get("exit_code") == 0
+        if checked["status"] != "passed" and not (closed and checked["status"] == "ended"):
+            return 1
     else:
         evidence = result.get("evidence", {})
         report = {"profile": meta["profile"], "source": meta["source"], "adapter": meta["adapter"],
@@ -404,6 +446,7 @@ def review(home, args):
                   "frame_gen_compat": meta.get("frame_gen_compat", "auto"),
                   "title_a": meta.get("title_a", False),
                   "status": result["status"], "shutdown": result.get("shutdown"), "exit_code": result.get("exit_code"),
+                  "final_logs": result.get("final_logs"),
                   "final_frame": result.get("final_frame"),
                   "hud_callbacks": (evidence.get("latest") or {}).get("hud_draws"),
                   "nightshift": meta["nightshift"], "samples": evidence.get("samples"),

@@ -10,17 +10,32 @@ local key = Input.new("E", 0.3)
 local stick = Input.new(vise.joaat("INPUT_LOOK_BEHIND"), 0.3)
 local axis = Axis.new()
 local moveUD = vise.joaat("INPUT_MOVE_UD")
+local radius = 3
 local marker, nearby, acknowledged = nil, false, false
 local candidate, stable = nil, 0
-local loggedNearby, loggedAxis = false, false
+local loggedNearby = false
+local axisStart
 local elapsed = 0
 local nextReport, peak, reads, failures = 5, 0, 0, 0
 
-local function report(event)
+local function uptime()
     local ok, stats = pcall(vise.stats)
     local ms = ok and type(stats) == "table" and stats.uptime_ms
-    if type(ms) ~= "number" or not (ms >= 0 and ms < math.huge) then return false end
-    vise.log(string.format("[Interaction] %s ms=%d", event, math.floor(ms)))
+    if type(ms) ~= "number" or not (ms >= 0 and ms < math.huge) then return nil end
+    return math.floor(ms)
+end
+
+local function report(event, heldMs)
+    local ms = uptime()
+    if not ms then return false end
+    local line = string.format("[Interaction] %s ms=%d", event, ms)
+    if heldMs then
+        if not axisStart or axisStart > ms then return false end
+        -- VISE uptime and the simulated tick deltas can advance differently.
+        vise.log(string.format("[Interaction] Axis significant ms=%d", axisStart))
+        line ..= string.format(" held_ms=%d", heldMs)
+    end
+    vise.log(line)
     return true
 end
 
@@ -40,7 +55,7 @@ end
 local function sample()
     local ok, state = pcall(Snapshot.read, vise.native)
     if not ok then state = {} end
-    if not state.player then marker = nil end
+    if state.playerAbsent then marker, acknowledged = nil, false end
     if not marker then
         if not Interaction.eligible(state, state.pos, 0) then
             candidate, stable = nil, 0
@@ -54,9 +69,13 @@ local function sample()
             end
         end
     end
-    nearby = Interaction.eligible(state, marker, 3)
+    nearby = Interaction.eligible(state, marker, radius)
     if not nearby then
-        acknowledged = false
+        -- An unknown reading disables input but does not end a visit.
+        local distance = Interaction.distance(state.pos, marker)
+        if state.inVehicle == true or (distance and distance > radius) then
+            acknowledged = false
+        end
         prompt:clear()
     elseif not acknowledged then
         if not loggedNearby then loggedNearby = report("Marker nearby") end
@@ -91,14 +110,18 @@ vise.on_tick(function(dt)
         report(string.format("Range=%s axis_reads=%d failed=%d peak=%.3f", tostring(nearby), reads, failures, peak))
         nextReport, peak, reads, failures = 5, 0, 0, 0
     end
-    local heldAxis, significant = axis:poll(value, dt)
-    if significant and not loggedAxis then loggedAxis = report("Axis significant") end
+    local heldAxis, started, heldMs = axis:poll(value, dt)
+    if started then axisStart = uptime() end
     if not pressedE and not pressedR3 and not heldAxis then return end
 
     -- Confirm the player is still in range before acknowledging.
     if not sampled then sample() end
     if not nearby then return end
-    if not pressedE and not report(if pressedR3 then "R3 acknowledged" else "Axis acknowledged") then return end
+    if not pressedE then
+        if pressedR3 then
+            if not report("R3 acknowledged") then return end
+        elseif not report("Axis acknowledged", heldMs) then return end
+    end
     acknowledged = true
     prompt:show("Marker acknowledged", 1)
     vise.log("[Interaction] Marker acknowledged")

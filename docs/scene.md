@@ -18,6 +18,8 @@ The command reads local files and prints a JSON summary. It leaves the original 
 
 The run must have capture enabled, passed telemetry, a passed result and unchanged original profile files. The check uses the exact `final_frame` in `result.json` and an earlier `initial_frame`. Older results without the initial field can use a single earlier candidate after excluding VODKA's automatic power-of-two captures. The report labels this case `initial_source: inferred`. Missing or ambiguous evidence fails the check. A timeout stays a timeout even when earlier images exist.
 
+The [launcher](profiles.md#run-and-inspect) requests a fresh pair when the readiness hold restarts. Earlier captures can remain on disk. The scene check reads the saved result and can pass while the game is still open. Check [shutdown evidence](../mods/DevTools/README.md#interpret-a-run) separately before claiming a clean exit.
+
 The reader accepts the unfiltered, non-interlaced 8-bit RGB PNG layout used by VODKA 0.8.1. It checks chunk checksums, dimensions, compressed data and the final PNG marker. Each file is limited to 40 MiB, 8,192 pixels per axis and 9,437,184 pixels in total. Cropped, edited or re-encoded images can fail the format check.
 
 For each frame the reader averages the red, green and blue values over a 16 by 9 grid and divides them by 255. It reports only aggregate statistics. All thresholds are heuristics.

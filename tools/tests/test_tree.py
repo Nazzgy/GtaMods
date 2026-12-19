@@ -35,7 +35,7 @@ class TreeTests(unittest.TestCase):
         self.git("add", ".")
 
     def git(self, *args):
-        subprocess.run(["git", *args], cwd=self.root, env=self.env, capture_output=True, check=True)
+        return subprocess.run(["git", *args], cwd=self.root, env=self.env, capture_output=True, check=True).stdout
 
     def write(self, name, data="PRIVATE_DATA"):
         path = self.root / name
@@ -87,6 +87,46 @@ class TreeTests(unittest.TestCase):
         output = self.check(1)
         for name in (*names, "forced.log"):
             self.assertIn(name, output)
+
+    def test_private_exports_ignored_by_git_and_rejected_even_when_forced(self):
+        private = (
+            "frame-41.png", "mods/Demo/export/frame-final.png", "mods/Demo/session.json",
+            "mods/Demo/export/result.json", "mods/Demo/export/report.json", "mods/Demo/tested.json",
+            "mods/Demo/settings.ini", "mods/Demo/bindings.ini", "mods/Demo/title-input.txt",
+            "mods/Demo/data/12ab34cd/storage/nested/item", "data/00000000/storage/record",
+            "mods/Demo/profiles/authoring/runner/scripts/main.luau", "mods/Demo/profile.json",
+            "mods/Demo/private/inventory.json", "mods/Demo/runs/sample/notes.txt",
+            "mods/Demo/scripts/lib/NightshiftLab.local.luau", "mods/Demo/scripts/lib/example.local.luau",
+            "mods/Demo/scripts/lib/ns_seed.luau",
+        )
+        public = ("docs/images/menu.png", "mods/Demo/docs/controls.png",
+                  "mods/Demo/scripts/assets/MyMod/settings.json", "mods/Demo/data/items.json")
+        for name in private + public:
+            self.write(name)
+        # A missing ignore rule must still fail the check on untracked files.
+        output = self.check(1)
+        for name in private:
+            self.assertIn(name, output)
+
+        self.write(".gitignore", (CHECK.parents[1] / ".gitignore").read_text(encoding="utf-8"))
+        ignored = self.git("check-ignore", "--no-index", "--", SEED, *private).decode().splitlines()
+        self.assertEqual(set(ignored), set(private))
+        self.git("add", ".")
+        indexed = set(self.git("ls-files", "-z").decode().split("\0")) - {""}
+        self.assertEqual(indexed, {SEED, LICENSE, ".gitignore", *public})
+        self.check(0)
+
+        self.git("add", "--force", "--", *private)
+        output = self.check(1)
+        for name in private:
+            self.assertIn(name, output)
+
+    def test_runtime_paths_are_case_insensitive(self):
+        for name in ("scripts/lib/NightshiftLab.local.luau", "scripts/lib/ns_seed.luau",
+                     "FRAME-42.PNG", "mod/Session.Json", r"Demo\Data\A1B2C3D4\Storage\item"):
+            self.assertTrue(check_tree.local_artifact(name), name)
+        self.assertFalse(check_tree.local_artifact("scripts/assets/MyMod/settings.json"))
+        self.assertFalse(check_tree.local_artifact(SEED))
 
     def test_seed_in_worktree_and_index(self):
         self.write(SEED, STOCK + "-- PRIVATE_DATA")

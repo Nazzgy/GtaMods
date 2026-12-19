@@ -23,9 +23,9 @@ T.test("invalid samples, missing input and a tick gap disarm the axis", function
         a:poll(0, 0.1)
         a:poll(1, 0.1)
         a:poll(1, 0.2)
-        local accepted, significant = a:poll(value, dt)
+        local accepted, started = a:poll(value, dt)
         T.equal(accepted, false)
-        T.equal(significant, false)
+        T.equal(started, false)
         for _ = 1, 5 do T.equal(a:poll(1, 0.1), false) end
     end
     for _, value in ipairs({1.01, -1.01, 0 / 0, math.huge, "1"}) do interrupted(value, 0.1) end
@@ -36,13 +36,20 @@ end)
 T.test("a reversal or subthreshold reading interrupts a hold", function()
     local a = Axis.new()
     a:poll(0, 0)
-    for _, value in ipairs({1, 1, -1, -1, -0.29, -1, -1}) do
-        T.equal(a:poll(value, 0.2), false)
+    for i, value in ipairs({1, 1, -1, -1, -0.29, -1, -1}) do
+        local accepted, started, heldMs = a:poll(value, 0.2)
+        T.equal(accepted, false)
+        T.equal(started, i == 1 or i == 3 or i == 6)
+        T.equal(heldMs, nil)
     end
+    local accepted, _, heldMs = a:poll(-1, 0.125)
+    T.equal(accepted, true)
+    T.equal(heldMs, 325)
 end)
 
 local control = "PAD::GET_CONTROL_NORMAL"
 local axis = "[Interaction] Axis acknowledged ms="
+local start = "[Interaction] Axis significant ms="
 local marker = "[Interaction] Marker acknowledged"
 local function move(value)
     T.fake(control, "f32", value)
@@ -59,11 +66,26 @@ T.test("a deliberate game action acknowledges once without a position change", f
     T.equal(T.log_count(axis), 0)
     move(0)
     T.wait(80)
+    move(0.65)
+    T.wait(180)
+    T.equal(T.log_count(start), 0)
+    local before = math.floor(vise.stats().uptime_ms)
     move(-0.65)
     T.wait(200)
+    local after = math.floor(vise.stats().uptime_ms)
     T.equal(T.log_count(marker), 0)
     T.wait(600)
     T.equal(T.log_count(axis), 1)
+    T.equal(T.log_count(start), 1)
+    T.equal(T.log_count(" held_ms=3"), 1)
+    local current = false
+    for ms = before, after do
+        if T.log_count(start .. tostring(ms)) == 1 then
+            current = true
+            break
+        end
+    end
+    T.truthy(current, "start belongs to the final, uninterrupted direction")
     T.equal(T.log_count(marker), 1)
     T.equal(T.log_count("[Interaction] R3 acknowledged"), 0)
 end)
@@ -81,5 +103,17 @@ T.test("out of range at confirmation rejects a second action and bounds diagnost
     T.equal(T.log_count(axis), 1)
     T.equal(T.log_count(marker), 1)
     T.equal(T.log_count("[Interaction] Marker nearby ms="), 1)
-    T.equal(T.log_count("[Interaction] Axis significant ms="), 1)
+    T.equal(T.log_count(start), 1)
+end)
+
+T.test("a later visit reports a new pair for the successful gesture", function()
+    move(0)
+    T.fake("ENTITY::GET_ENTITY_COORDS", "v3", 1, 2, 3)
+    T.wait(300)
+    move(0.8)
+    T.wait(500)
+    T.equal(T.log_count(start), 2)
+    T.equal(T.log_count(axis), 2)
+    T.equal(T.log_count(" held_ms=3"), 2)
+    T.equal(T.log_count(marker), 2)
 end)

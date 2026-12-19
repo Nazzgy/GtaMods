@@ -27,6 +27,9 @@
 
 ## Reproducible checks for Codex
 
+- Read [the manifest guide](docs/manifests.md) before adding scripts or assets. Keep `gtamods.json` aligned with the sources. Check `discover --json` for new projects. Run `package` on the exact successful build to repeat verification on the extracted ZIP. Review native code first because packaging executes the SDK host again.
+- Select `doctor --mode luau`, `native` or `live` for the task. Profile integrity and verified deployment ownership are separate checks. Follow [legacy migration](docs/profiles.md#migrate-an-older-profile) on old journals. Never infer ownership from a filename or discard existing history.
+
 - Start with `python -I -B tools/check_tree.py` and `python -I -B -m unittest discover -s tools/tests -q` for integrated tooling changes. Run `python -I -B tools/gtamods.py test DevTools` after editing [the probe](mods/DevTools/README.md) or [shared modules](shared/README.md). [Offline CI](docs/ci.md) lists the full local sequence.
 - Use [isolated profiles](docs/profiles.md) for authorized runtime work. Capture exact paths printed by each command. A build run contains `tested.json` and `stage/`. A live run contains `session.json` and `result.json`. Never infer the active run from a directory timestamp.
 - Preview `deploy` and `rollback` before writing. Change only the selected isolated profile. Respect a pending transaction or a changed local file. Keep normal VODKA and its settings untouched. Use `--close` for an unattended test that should exit and verify the exit code and original-file check. If another game is running, leave it alone.

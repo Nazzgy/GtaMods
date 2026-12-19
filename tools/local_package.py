@@ -7,9 +7,10 @@ import zipfile
 
 import foundation_cli
 import gtamods as gm
+import local_manifest
 from check_tree import default_seed, local_artifact
 from local_deploy import SEED, validate_names
-from local_profiles import child, plain
+from local_profiles import child, plain, save
 
 
 NIGHTSHIFT_SCRIPTS = {
@@ -37,7 +38,8 @@ default seed only on a fresh install. Keep any imported inventory private.
 def _check_name(name):
     gm.require(re.fullmatch(r"[A-Za-z][A-Za-z0-9_-]{0,63}", name),
                "Choose a name starting with a letter, using up to 64 ASCII letters, digits, _ or -")
-    gm.require(name.lower() not in ("legacy", "ns_seed", "bin", "obj") and
+    gm.require(name.lower() not in ("legacy", "ns_seed", "bin", "obj", "gtamodsdevtools",
+                                    "vise_test", "vise-luau", "nightshiftpocket") and
                not local_artifact(f"{name}/scripts/entry.luau"), f"Reserved project name: {name}")
     validate_names([f"scripts/{name}.luau"])
 
@@ -45,6 +47,8 @@ def _check_name(name):
 def create_directory(root: Path, name: str) -> Path:
     """Create a fresh project under mods/ for all supported templates."""
     _check_name(name)
+    gm.require(name.lower() not in ("devtools", "nightshiftlab", "interaction"),
+               f"Reserved project name: {name}")
     base = child(root, "mods")
     base.mkdir(exist_ok=True)
     gm.require(all(p.name.casefold() != name.casefold() for p in plain(base).iterdir()),
@@ -54,9 +58,12 @@ def create_directory(root: Path, name: str) -> Path:
     return project
 
 
-def new_mod(root: Path, name: str) -> Path:
+def new_mod(root: Path, name: str, author="GtaMods contributors", version="0.1.0") -> Path:
     """Create a Luau project without replacing any existing directory or file."""
+    manifest = local_manifest.template(name, "luau", author, version)
+    local_manifest.validate(manifest, name)
     project = create_directory(root, name)
+    save(project / "gtamods.json", manifest)
     (project / "scripts").mkdir()
     (project / "tests").mkdir()
     marker = f"[{name}] Luau OK"
@@ -73,6 +80,7 @@ end)
 A VISE 0.9.0 Luau mod for GTA VI 1.0.2.1 offline story mode on Windows x64.
 Edit [the entry script](scripts/{name}.luau) and [the startup test](tests/{name}.test.luau)
 together. Keep reusable modules in `scripts/lib/` and tests outside the runtime scripts.
+List libraries and assets in [gtamods.json](gtamods.json). See [file rules](../../docs/manifests.md).
 
 From the repository root, follow [the development guide](../../docs/development.md)
 to set up VISE. Run `python -I -B tools/gtamods.py test {name}` after each change.
@@ -87,6 +95,14 @@ to set up VISE. Run `python -I -B tools/gtamods.py test {name}` after each chang
 def _members(record):
     names = set(record["files"])
     native = "kind" in record or "native_sha256" in record
+    manifest = record.get("manifest")
+    lab = record["mod"] == "NightshiftLab" and not native
+    if manifest is not None:
+        local_manifest.validate(manifest, record["mod"].split("/")[-1])
+        gm.require(manifest["kind"] == ("hybrid" if lab else record.get("kind", "luau"))
+                   and set(manifest["files"]) == (NIGHTSHIFT_FILES if lab else names)
+                   and local_manifest.dependency_files(manifest["dependencies"]) <= names,
+                   "Manifest and tested files disagree")
     if record["mod"] == "NightshiftLab" and not native:
         gm.require(names == gm.required_files() and NIGHTSHIFT_FILES <= names and
                    {n for n in names if n.startswith("scripts/")} == NIGHTSHIFT_SCRIPTS,
@@ -118,12 +134,12 @@ def _members(record):
             return names
         gm.require(all(record["files"][s] != empty for s in scripts), "Empty hybrid script")
 
-    gm.require(any(n.count("/") == 1 for n in scripts), "Missing Luau entry point")
+    if manifest and manifest["dependencies"]["vise"]:
+        scripts = scripts - local_manifest.LICENSES
+    gm.require(any(n.startswith("scripts/") and n.count("/") == 1 and n.endswith(".luau")
+                   for n in scripts), "Missing Luau entry point")
     for name in scripts:
-        parts = name.lower().split("/")
-        gm.require(name.startswith("scripts/") and "tests" not in parts
-                   and not name.lower().endswith(".test.luau") and parts[-1] != "ns_seed.luau",
-                   f"Unexpected script file: {name}")
+        local_manifest.check_runtime(record["mod"], name, manifest is not None)
     return names
 
 
@@ -156,6 +172,9 @@ def package(home: Path, run: Path) -> Path:
             archive.writestr(_entry("INSTALL.txt"), INSTALL)
 
     data = buffer.getvalue()
+    import local_archive
+    gm.dependencies(home)
+    local_archive.verify(home, data, record, members)
     folder = child(home, "packages")
     folder.mkdir(exist_ok=True)
     target = child(plain(folder), f"{parts[-1]}-{hashlib.sha256(data).hexdigest()[:16]}.zip")

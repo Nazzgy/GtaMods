@@ -1,4 +1,5 @@
 """Create independent VODKA test runners from a pinned release and local runtimes."""
+from contextlib import redirect_stdout
 import csv
 import json
 import os
@@ -6,10 +7,11 @@ from pathlib import Path
 import shutil
 import stat
 import subprocess
+import sys
 import tempfile
 import zipfile
 
-from gtamods import BUNDLE, ROOT, SDK, cmake_tools, dependencies, digest, external, require
+from gtamods import BUNDLE, ROOT, SDK, cmake_tools, dependencies, digest, require
 
 NAMES = ("clean", "authoring", "development", "regression")
 PROFILE_SCHEMA = "gtamods.profile.v1"
@@ -131,41 +133,114 @@ def archive(home, source=None):
         require(digest(source) == ARCHIVE_SHA, "Unexpected VODKA archive hash")
         with source.open("rb") as src, target.open("xb") as out:
             shutil.copyfileobj(src, out)
-    require(target.is_file() and digest(target) == ARCHIVE_SHA,
+    require(target.is_file() and digest(plain(target)) == ARCHIVE_SHA,
             f"Provide the original VODKA v0.8.1 vodka-win64.zip via --vodka-zip or {target}")
     return target
 
 
-def check_profile(home, name):
+def check_profile(home, name, *, verify_deployments=False):
+    """Keep the baseline check available for rollback, including a pending transaction."""
     require(name in NAMES, "Unknown profile")
-    profile = child(home, "profiles", name)
+    folder = plain(child(home, "profiles"))
+    profile = plain(child(folder, name))
     info = load(plain(child(profile, "profile.json")))
-    require(info["schema"] == PROFILE_SCHEMA and info["name"] == name, "Profile identity mismatch")
+    require(isinstance(info, dict) and info.get("schema") == PROFILE_SCHEMA and info.get("name") == name,
+            "Profile identity mismatch")
+    files = info.get("files")
+    require(isinstance(files, dict) and files.get("vodka.exe") == RUNNER_SHA, "Invalid profile baseline")
     runner = plain(child(profile, "runner"))
-    require(digest(plain(runner / "vodka.exe")) == RUNNER_SHA, "Changed test runner")
-    for rel, expected in info["files"].items():
+    if verify_deployments:
+        import local_deploy
+        deployed = local_deploy.expected_changes(profile)
+        require(not set(map(str.casefold, files)).intersection(map(str.casefold, deployed)),
+                "Deployment conflicts with profile baseline")
+        actual = inventory(runner)
+        expected = files | deployed
+        for rel, checksum in expected.items():
+            require(actual.get(rel) == checksum, f"Missing or modified profile file: {rel}")
+        require(actual.keys() == expected.keys(), "Unexpected files in profile")
+        local_deploy.check_pending(profile)
+        return profile
+    for rel, expected in files.items():
         file = child(runner, rel)
         require(digest(plain(file)) == expected, f"Changed baseline file: {rel}")
     return profile
 
 
-def doctor(home, source):
-    dependencies(home)
+def _native_tools(home):
+    """Exercise the same x64 Visual Studio generator used for plugins, without building any mod."""
+    from local_windows import native_build
+
+    cmake, ctest = cmake_tools()
+    with tempfile.TemporaryDirectory(dir=home) as tmp, native_build(Path(tmp)) as build:
+        root = build / "src"
+        root.mkdir()
+        (root / "CMakeLists.txt").write_text("""cmake_minimum_required(VERSION 3.24)
+project(Probe LANGUAGES CXX)
+if(NOT MSVC OR NOT CMAKE_VS_PLATFORM_NAME STREQUAL "x64")
+    message(FATAL_ERROR "Use Visual Studio with MSVC for Windows x64")
+endif()
+add_executable(probe probe.cpp)
+target_compile_features(probe PRIVATE cxx_std_20)
+""", encoding="ascii")
+        (root / "probe.cpp").write_text("#include <windows.h>\nint main() { return 0; }\n", encoding="ascii")
+        for command in ([ctest, "--version"], [cmake, "-S", "src", "-B", ".", "-A", "x64"],
+                        [cmake, "--build", ".", "--config", "Release"]):
+            subprocess.run(command, cwd=build, check=True, stdout=sys.stderr)
+        probe = child(build, "Release", "probe.exe")
+        require(probe.is_file() and plain(probe).stat().st_size, "Native compiler produced no valid probe")
+    return {"cmake": cmake.name, "ctest": ctest.name, "compiler": "MSVC x64"}
+
+
+def _live_checks(home, source):
+    import local_deploy
     _, cfg, launcher = configuration(home)
     saves = save_source(cfg)
-    cmake, ctest = cmake_tools()
     if source:
-        require(digest(source) == ARCHIVE_SHA, "VODKA ZIP mismatch")
+        require(digest(plain(source)) == ARCHIVE_SHA, "VODKA ZIP mismatch")
     else:
         archive(home)
     for dep in RUNTIMES[:2]:
-        require((launcher.parent / dep).is_file(), f"Missing runtime: {dep}")
-    print(json.dumps({"vodka": "0.8.1", "vise": "0.9.0", "game": "1.0.2.1",
-                      "console": cfg["launch"]["console"], "resolution": cfg["launch"]["resolution"],
-                      "saves": sum(1 for _ in tree(saves / "saves")),
-                      "cmake": cmake.name, "ctest": ctest.name, "sdk": (home / "vendor" / SDK).is_dir(),
-                      "free_gib": round(shutil.disk_usage(home).free / 2**30, 2),
-                      "profiles": [n for n in NAMES if (home / "profiles" / n).exists()]}, indent=2))
+        require(plain(launcher.parent / dep).is_file(), f"Missing runtime: {dep}")
+    status = dict.fromkeys(NAMES, "missing")
+    ownership = {}
+    errors = {}
+    folder = child(home, "profiles")
+    try:
+        found = set(plain(folder).iterdir())
+    except FileNotFoundError:
+        found = set()  # The first doctor run can precede profile creation.
+    for name in NAMES:
+        if folder / name not in found:
+            continue
+        try:
+            profile = check_profile(home, name, verify_deployments=True)
+            ownership[name] = local_deploy.ownership_status(profile)
+        except (OSError, ValueError, KeyError, TypeError) as exc:
+            status[name] = "invalid"
+            errors[name] = str(exc)
+        else:
+            status[name] = "verified"
+    return {"vodka": "0.8.1", "game": "1.0.2.1",
+            "console": cfg["launch"]["console"], "resolution": cfg["launch"]["resolution"],
+            "saves": sum(1 for _ in tree(saves / "saves")),
+            "profiles": [name for name in NAMES if status[name] == "verified"],
+            "profile_status": status, "profile_errors": errors, "ownership": ownership}
+
+
+def doctor(home, source=None, mode="live"):
+    require(mode in ("luau", "native", "live"), "Unknown doctor mode")
+    require(mode == "live" or source is None, "--vodka-zip is only used in live mode")
+    with redirect_stdout(sys.stderr):
+        dependencies(home)
+    report = {"mode": mode, "vise": "0.9.0", "sdk": (home / "vendor" / SDK).is_dir(),
+              "free_gib": round(shutil.disk_usage(home).free / 2**30, 2)}
+    if mode == "native":
+        report.update(_native_tools(home))
+    elif mode == "live":
+        report.update(_live_checks(home, source))
+    print(json.dumps(report, indent=2))
+    require(not report.get("profile_errors"), "Invalid profiles. See profile_errors for details.")
 
 
 def create(home, name, source=None):
@@ -175,7 +250,7 @@ def create(home, name, source=None):
     release = archive(home, source)
     dest = child(home, "profiles", name)
     if dest.exists():
-        print(f"Verified existing profile: {check_profile(home, name)}")
+        print(f"Verified existing profile: {check_profile(home, name, verify_deployments=True)}")
         return
     require(shutil.disk_usage(home).free > 2**30, "Insufficient free space on the profile volume")
     dest.parent.mkdir(parents=True, exist_ok=True)

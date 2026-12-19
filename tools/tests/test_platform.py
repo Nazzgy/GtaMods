@@ -104,6 +104,21 @@ class PlatformTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "changed since testing"):
             self.command("compare", self.stage, self.runner)
 
+    def test_compare_reports_only_obsolete_files_owned_by_this_project(self):
+        import local_deploy
+        runner = self.home / "profiles/authoring/runner"
+        runner.mkdir(parents=True)
+        (runner / "vodka.exe").touch()
+        profiles.save(runner.parent / "profile.json", {"name": "authoring"})
+        self.record()
+        old = self.record("scripts/Old.luau")
+        files, hashes = cli.sources(self.home, [self.run])
+        local_deploy.deploy(runner.parent, files, hashes=hashes, apply=True)
+        old.unlink()
+        self.record()
+        result = gm.compare_stage(self.stage, runner, self.home)
+        self.assertEqual(result, {"issues": {"scripts/Old.luau": "obsolete"}, "checked": 2})
+
     def test_deploy_and_package_apply_the_same_exclusions(self):
         self.record()
         for name in ("scripts/one.test.luau", "scripts/tests/helper.luau", "scripts/lib/ns_seed.luau"):

@@ -84,7 +84,7 @@ class NativeTests(unittest.TestCase):
                 self.assertIn(f"-DVISE_SDK={sdk}", command)
             elif log.name == "build.log":
                 self.assertIn("Release", command)
-                output = self.work / "build/Release"
+                output = Path(command[2]) / "Release"
                 output.mkdir()
                 (output / "Demo.asi").write_bytes(b"module")
             elif log.name == "native.log":
@@ -154,15 +154,10 @@ class NativeTests(unittest.TestCase):
         return plugin
 
     def test_native_receipts_and_package(self):
-        def fake_luau(home, project, work):
-            script = work / "stage/scripts/Both.luau"
-            script.parent.mkdir()
-            script.write_bytes(b"return true")
-            return 3
-
         with patch.object(gm, "ROOT", self.root), \
                 patch.object(native, "build_native", side_effect=self._passed_host), \
-                patch.object(gm, "_test_luau", side_effect=fake_luau) as luau:
+                patch.object(gm, "dependencies"), patch("local_archive.verify") as verify, \
+                patch.object(gm, "check_luau", return_value=3) as luau:
             for name, kind, count in (("Demo", "cpp", 1), ("Both", "hybrid", 4)):
                 project = native.new_project(self.root, name, kind)
                 run = gm.test_mod(self.home, project)
@@ -177,36 +172,38 @@ class NativeTests(unittest.TestCase):
                     self.assertEqual(set(archive.namelist()), expected)
                     self.assertEqual(archive.read(plugin), b"tested")
         luau.assert_called_once()
+        self.assertEqual(verify.call_count, 2)
 
     def test_failure_after_host_leaves_no_receipt(self):
         def alter_plugin(home, project, work):
-            script = work / "stage/scripts/Both.luau"
-            script.parent.mkdir()
-            script.write_bytes(b"return true")
             (work / "stage/plugins/Both.asi").write_bytes(b"changed")
             return 1
 
         project = native.new_project(self.root, "Both", "hybrid")
         with patch.object(gm, "ROOT", self.root), \
                 patch.object(native, "build_native", side_effect=self._passed_host):
-            with patch.object(gm, "_test_luau", side_effect=SystemExit(3)), self.assertRaises(SystemExit):
+            with patch.object(gm, "check_luau", side_effect=SystemExit(3)), self.assertRaises(SystemExit):
                 gm.test_mod(self.home, project)
-            with patch.object(gm, "_test_luau", side_effect=alter_plugin), self.assertRaises(ValueError):
+            with patch.object(gm, "check_luau", side_effect=alter_plugin), self.assertRaises(ValueError):
                 gm.test_mod(self.home, project)
         self.assertEqual(list(self.home.rglob("tested.json")), [])
 
     def test_unmarked_luau_does_not_run_cmake(self):
         project = package.new_mod(self.root, "Demo")
-        (project / "native").mkdir()
-        (project / "native/CMakeLists.txt").write_text("project(Demo)")
+        (project / "gtamods.json").unlink()
         with patch.object(gm, "ROOT", self.root), patch.object(native, "build_native") as build, \
-                patch.object(gm, "_test_luau", return_value=2), \
-                patch.object(profiles, "inventory", return_value={"scripts/Demo.luau": "stub"}):
+                patch.object(gm, "check_luau", return_value=2):
             run = gm.test_mod(self.home, gm.resolve_mod("Demo"))
+            (project / "native").mkdir()
+            (project / "native/CMakeLists.txt").write_text("project(Demo)")
+            with self.assertRaisesRegex(ValueError, "Native sources require"):
+                gm.resolve_mod("Demo")
         build.assert_not_called()
-        self.assertEqual(profiles.load(run / "tested.json"), {
-            "schema": "gtamods.test.v1", "mod": "Demo", "passed": 2, "files": {"scripts/Demo.luau": "stub"},
-        })
+        record = profiles.load(run / "tested.json")
+        self.assertEqual(record["manifest"]["kind"], "luau")
+        self.assertEqual(record["manifest"]["files"], ["scripts/Demo.luau"])
+        self.assertEqual(record["files"], profiles.inventory(run / "stage"))
+        self.assertEqual(record["passed"], 2)
 
 
 if __name__ == "__main__":

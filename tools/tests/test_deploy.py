@@ -2,6 +2,7 @@
 import hashlib
 import json
 from pathlib import Path
+import subprocess
 import sys
 import tempfile
 from types import SimpleNamespace
@@ -215,6 +216,162 @@ class DeploymentTests(unittest.TestCase):
         ld.rollback(self.profile, apply=True)
         ld.check_pending(self.profile)
         self.assertEqual(snapshot(self.runner), original)
+
+    def test_editor_save_during_fsync_survives_deploy_and_rollback(self):
+        target = put(self.runner / SCRIPT, b"old")
+        for rollback in (False, True):
+            with self.subTest(rollback=rollback):
+                if rollback:
+                    ld.deploy(self.profile, {SCRIPT: self.src}, apply=True)
+                calls, fsync = 0, ld.os.fsync
+
+                def save(fd):
+                    nonlocal calls
+                    calls += 1
+                    fsync(fd)
+                    if calls == (1 if rollback else 2):  # Deployment also syncs its journal.
+                        target.write_bytes(b"editor")
+
+                with patch.object(ld.os, "fsync", save), self.assertRaisesRegex(ValueError, "Changed"):
+                    if rollback:
+                        ld.rollback(self.profile, apply=True)
+                    else:
+                        ld.deploy(self.profile, {SCRIPT: self.src}, apply=True)
+                self.assertEqual(target.read_bytes(), b"editor")
+                with self.assertRaisesRegex(ValueError, "Changed"):
+                    ld.rollback(self.profile, apply=True)
+                self.assertEqual(target.read_bytes(), b"editor")
+                target.write_bytes(b"new" if rollback else b"old")
+                ld.rollback(self.profile, apply=True)
+                self.assertEqual(target.read_bytes(), b"old")
+
+    def test_editor_creating_destination_during_publish_is_never_replaced(self):
+        target = self.runner / SCRIPT
+        move = ld._move_new
+
+        def editor(source, dest):
+            if dest == target:
+                target.write_bytes(b"editor")
+            move(source, dest)
+
+        for original in (None, b"old"):
+            with self.subTest(original=original):
+                if original:
+                    put(target, original)
+                with patch.object(ld, "_move_new", editor), self.assertRaisesRegex(ValueError, "Changed"):
+                    ld.deploy(self.profile, {SCRIPT: self.src}, apply=True)
+                self.assertEqual(target.read_bytes(), b"editor")
+                with self.assertRaisesRegex(ValueError, "Changed"):
+                    ld.rollback(self.profile, apply=True)
+                self.assertEqual(target.read_bytes(), b"editor")
+                target.unlink()  # The editor's change has been reviewed and moved aside.
+                ld.rollback(self.profile, apply=True)
+                self.assertEqual(target.read_bytes() if target.exists() else None, original)
+
+    def test_editor_save_at_rollback_deletion(self):
+        target = self.runner / SCRIPT
+        ld.deploy(self.profile, {SCRIPT: self.src}, apply=True)
+        move = ld._move_new
+
+        def editor(source, dest):
+            if source == target:
+                target.write_bytes(b"editor")
+            move(source, dest)
+
+        with patch.object(ld, "_move_new", editor), self.assertRaisesRegex(ValueError, "Changed"):
+            ld.rollback(self.profile, apply=True)
+        self.assertEqual(target.read_bytes(), b"editor")
+        with self.assertRaisesRegex(ValueError, "Changed"):
+            ld.rollback(self.profile, apply=True)
+        self.assertEqual(target.read_bytes(), b"editor")
+
+    def test_conflict_with_identical_proposed_bytes_is_not_auto_undone(self):
+        target = put(self.runner / SCRIPT, b"old")
+        move = ld._move_new
+
+        def editor(source, dest):
+            if source == target:
+                target.write_bytes(self.src.read_bytes())
+            move(source, dest)
+
+        with patch.object(ld, "_move_new", editor), self.assertRaisesRegex(ValueError, "Changed"):
+            ld.deploy(self.profile, {SCRIPT: self.src}, apply=True)
+        self.assertEqual(target.read_bytes(), b"new")
+        with self.assertRaisesRegex(ValueError, "Incomplete"):
+            ld.check_pending(self.profile)
+
+    def test_invalid_journal_shape_blocks_diagnostics_and_rollback(self):
+        self.logs.mkdir()
+        for data in ([], {"files": []}, {"files": {SCRIPT: {}}, "created_dirs": []},
+                     {"files": {}, "owners": {"Alpha": []}, "projects": ["Alpha"], "created_dirs": []}):
+            with self.subTest(data=data):
+                raw = json.dumps(data).encode()
+                log = put(self.logs / f"00000001-{ld._digest(raw)}.json", raw)
+                with self.assertRaises(ValueError):
+                    ld.expected_changes(self.profile)
+                with self.assertRaises(ValueError):
+                    ld.rollback(self.profile, apply=True)
+                self.assertEqual(log.read_bytes(), raw)
+                log.unlink()
+
+    def test_hard_exit_before_and_after_publishing_recovers_in_both_directions(self):
+        # Stop just this synthetic helper without running Python cleanup handlers.
+        interrupt = """
+import os
+from pathlib import Path
+import sys
+sys.path.insert(0, sys.argv[1])
+import local_deploy as ld
+profile, src = Path(sys.argv[2]), Path(sys.argv[3])
+target = profile / "runner/scripts/example.luau"
+move = ld._move_new
+
+def crash(source, dest):
+    move(source, dest)
+    if (dest == target if sys.argv[5] == "published" else source == target):
+        os._exit(47)
+
+ld._move_new = crash
+if sys.argv[4] == "undo":
+    ld.rollback(profile, apply=True)
+else:
+    ld.deploy(profile, {"scripts/example.luau": src}, apply=True)
+"""
+        target = put(self.runner / SCRIPT, b"old")
+        original = snapshot(self.runner)
+        for action in ("install", "undo"):
+            for phase in ("displaced", "published"):
+                with self.subTest(action=action, phase=phase):
+                    if action == "undo":
+                        ld.deploy(self.profile, {SCRIPT: self.src}, apply=True)
+                    child = subprocess.run([sys.executable, "-I", "-B", "-c", interrupt,
+                                            str(Path(ld.__file__).parent), self.profile, self.src, action, phase],
+                                           timeout=20)
+                    self.assertEqual(child.returncode, 47)
+                    self.assertEqual(target.exists(), phase == "published")
+                    self.assertTrue(ld._held(self.logs, SCRIPT).is_file())
+                    broken = snapshot(self.profile)
+                    with self.assertRaisesRegex(ValueError, "Incomplete"):
+                        ld.check_pending(self.profile)
+                    self.assertTrue(ld.rollback(self.profile)["recovering"])
+                    self.assertEqual(snapshot(self.profile), broken)
+                    ld.rollback(self.profile, apply=True)
+                    ld.check_pending(self.profile)
+                    self.assertEqual(snapshot(self.runner), original)
+                    self.assertFalse(ld._held(self.logs, SCRIPT).exists())
+
+    def test_unknown_displaced_bytes_survive_interruption(self):
+        target = put(self.runner / SCRIPT, b"old")
+        ld.deploy(self.profile, {SCRIPT: self.src}, apply=True)
+        log = next(self.logs.iterdir())
+        log.rename(log.with_suffix(".pending"))
+        held = target.rename(ld._held(self.logs, SCRIPT))
+        held.write_bytes(b"editor")
+        before = snapshot(self.profile)
+        for apply in (False, True):
+            with self.assertRaisesRegex(ValueError, "Preserve and inspect"):
+                ld.rollback(self.profile, apply=apply)
+            self.assertEqual(snapshot(self.profile), before)
 
     def test_busy_or_damaged_profile(self):
         with ld._locked(self.profile), self.assertRaisesRegex(ValueError, "busy"):

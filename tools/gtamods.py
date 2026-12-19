@@ -4,7 +4,6 @@ import hashlib
 import json
 import os
 from pathlib import Path
-import re
 import runpy
 import shutil
 import subprocess
@@ -28,7 +27,7 @@ PACKAGES = {
         ("73152866cdb28d1845d303e8c92a604b04324360e3615a33dac24361ce1b7007", SDK),
     RUNNER_ZIP: ("267dc614118ade7307a99246eaee01c975920d6eba5134f08eb2efddff7bce6d", BUNDLE),
 }
-PY = [sys.executable, "-I", "-B"]
+PY = [sys.executable, "-I", "-B", "-X", "utf8"]
 
 
 def require(condition, message):
@@ -112,12 +111,18 @@ def run(command, log):
 
 
 def build_stage(home, work):
+    from local_windows import native_build
+    with native_build(work) as build:
+        return _build_stage(home, work, build)
+
+
+def _build_stage(home, work, build):
     cmake, ctest = cmake_tools()
     sdk = home / "vendor" / SDK
-    build = work / "build"
     run([cmake, "-S", LAB / "native", "-B", build, "-A", "x64", "-DBUILD_TESTING=ON",
          f"-DVISE_SDK={sdk}", f"-DVISE_INCLUDE={sdk / 'include'}"], work / "configure.log")
-    run([cmake, "--build", build, "--config", "Release", "--parallel", "2"], work / "build.log")
+    # Match the template build. Additional MSBuild workers can stall in isolated Windows sessions.
+    run([cmake, "--build", build, "--config", "Release", "--parallel", "1"], work / "build.log")
     run([ctest, "--test-dir", build, "-C", "Release", "--output-on-failure", "--no-tests=error"],
         work / "ctest.log")
     print("NightshiftPocket | CTest passed", flush=True)
@@ -132,46 +137,33 @@ def build_stage(home, work):
     return stage / "scripts"
 
 
-def stage_shared(mod, scripts):
-    manifest = mod / "shared.txt"
-    if not manifest.exists():
-        return
-    from local_profiles import plain, child
-    for line in plain(manifest).read_text(encoding="utf-8-sig").splitlines():
-        name = line.strip()
-        if not name or name.startswith("#"):
-            continue
-        require(re.fullmatch(r"gm_[a-z0-9_]+", name), f"Invalid shared module name: {name}")
-        source = plain(child(ROOT, "shared", "luau", name + ".luau"))
-        target = scripts / "lib" / source.name
-        target.parent.mkdir(parents=True, exist_ok=True)
-        with target.open("xb") as out:
-            out.write(source.read_bytes())
-
-
-def _test_luau(home, mod, work):
+def check_luau(home, mod, work):
+    """Run the same minimal host on a build stage and a fresh ZIP extraction."""
+    from local_profiles import inventory
     sdk = home / "vendor" / SDK
     kit = home / "vendor" / BUNDLE
     natives = kit / "profiles/natives.1.0.2.1.json"
-    if mod == LAB:
-        scripts = build_stage(home, work)
-    else:
-        from local_profiles import tree
-        scripts = work / "stage" / "scripts"
-        for src in tree(mod / "scripts"):
-            if src.suffix == ".luau":
-                target = scripts / src.relative_to(mod / "scripts")
-                target.parent.mkdir(parents=True, exist_ok=True)
-                shutil.copyfile(src, target)
-        stage_shared(mod, scripts)
-    run([*PY, kit / "tools/validate-luau-scripts.py", "--natives", natives,
+    stage = work / "stage"
+    scripts = stage / "scripts"
+    # The VISE validator only checks missing imports when this directory exists.
+    (scripts / "lib").mkdir(exist_ok=True)
+    before = inventory(stage)
+    support = work / "harness"
+    support.mkdir()
+    shutil.copyfile(kit / "scripts/lib/vise_test.luau", support / "vise_test.luau")
+    from local_manifest import check_imports
+    validator = kit / "tools/validate-luau-scripts.py"
+    check_imports(scripts, validator)
+    run([*PY, validator, "--natives", natives,
          "--patches", kit / "tools/ragetools-pr-patches.json", "--strict", "--check", scripts],
         work / "validate.log")
     print((work / "validate.log").read_text(encoding="utf-8", errors="replace").strip(), flush=True)
+    require(inventory(stage) == before, "Staged files changed during validation")
     report = work / "luau.json"
     run([sdk / "bin/vise-mod-test.exe", scripts, "--tests", mod / "tests",
-         "--lib", kit / "scripts/lib", "--natives", natives, "--plugin", kit / "plugins/vise-luau.asi",
+         "--lib", support, "--natives", natives, "--plugin", kit / "plugins/vise-luau.asi",
          "--seconds", "6", "--json", report], work / "test.log")
+    require(inventory(stage) == before, "Staged files changed during the host test")
     result = json.loads(report.read_text(encoding="utf-8-sig"))
     require(result["schema"] == "vise.mod_test_report.v1" and result["failed"] == 0
             and result["passed"] > 0, f"Missing or failed Luau tests: {report}")
@@ -191,32 +183,39 @@ def project_id(mod):
 
 
 def test_mod(home, mod):
+    import local_manifest
     import local_native
+    from local_package import _members
     from local_profiles import inventory, save
+    validate_project(mod)
     kind = local_native.project_kind(mod) if mod != LAB else None
+    manifest = (local_manifest.nightshift() if mod == LAB
+                else local_manifest.resolve(mod, kind or "luau"))
     run_root = external(home / "runs")
     run_root.mkdir(parents=True, exist_ok=True)
     work = Path(tempfile.mkdtemp(prefix=mod.name + "-", dir=run_root))
     print(f"{mod.name} | {work}", flush=True)
-    record = {
-        "schema": "gtamods.test.v1", "mod": project_id(mod),
-        "passed": 0,
-    }
+    record = {"schema": "gtamods.test.v1", "mod": project_id(mod), "manifest": manifest, "passed": 0}
     if kind:
         plugin = local_native.build_native(home, mod, work)
         record.update(kind=kind, native_sha256=digest(plugin), passed=1)
+    stage = work / "stage"
+    if mod == LAB:
+        build_stage(home, work)
+    else:
+        local_manifest.stage(home, mod, stage, manifest)
+    record["files"] = inventory(stage)
     if kind != "cpp":
-        record["passed"] += _test_luau(home, mod, work)
-    record["files"] = inventory(work / "stage")
-    if mod != LAB:
-        from local_package import _members
-        _members(record)
+        record["tests"] = inventory(mod / "tests")
+        record["passed"] += check_luau(home, mod, work)
+        require(inventory(mod / "tests") == record["tests"], "Test files changed during the run")
+    _members(record)
+    require(inventory(stage) == record["files"], "Staged files changed during testing")
     save(work / "tested.json", record)
     return work
 
 
 def resolve_mod(name):
-    from local_native import project_kind
     from local_profiles import child
     path = Path(name)
     if path.is_absolute():
@@ -227,13 +226,20 @@ def resolve_mod(name):
             and ".." not in path.parts and not path.anchor,
             "Choose a mod name, mods/<name> or examples/<name>")
     mod = child(ROOT, *path.parts).resolve()
+    validate_project(mod)
+    return mod
+
+
+def validate_project(mod: Path):
+    from local_native import project_kind
     kind = project_kind(mod) if mod != LAB else None
-    if kind:
+    require(mod == LAB or kind or not (mod / "native").exists(),
+            f"Native sources require a C++ or hybrid project manifest: {mod}")
+    if kind or mod == LAB:
         require((mod / "native/CMakeLists.txt").is_file(), f"Missing native project in {mod}")
     if kind != "cpp":
         require(any((mod / "scripts").glob("*.luau")) and any((mod / "tests").rglob("*.test.luau")),
                 f"Missing scripts or tests in {mod}")
-    return mod
 
 
 def required_files():
@@ -254,7 +260,8 @@ def stage_files(stage):
 
 
 def compare_stage(stage, target, home=None):
-    """Compare required files only. Do not copy, print private content or replace config."""
+    """Include obsolete paths only when the managed runner has ownership history."""
+    obsolete = set()
     require((target / "vodka.exe").is_file(), "Expected the folder containing vodka.exe")
     require(not stage.samefile(target), "The staging tree and runner must be different")
     if home is not None and (stage.parent / "tested.json").exists():
@@ -263,12 +270,17 @@ def compare_stage(stage, target, home=None):
         verified, record = receipt(home, stage.parent)
         require(verified.samefile(stage), "Select the stage belonging to this test run")
         names = stage_files(stage) if record["mod"] == "NightshiftLab" else sorted(_members(record))
+        profile = target.resolve().parent
+        if target.name == "runner" and profile.parent == home / "profiles":
+            from local_deploy import deployed_projects
+            active = deployed_projects(profile).get(record["mod"], {})
+            obsolete = active.keys() - set(names)
     else:
         # Support the standalone Nightshift staging script, which predates receipts.
         require((stage / "plugins/NightshiftPocket.asi").is_file(), "Expected a tested stage directory")
         names = stage_files(stage)
-    issues = {}
-    checked = 0
+    issues = {name: "obsolete" for name in sorted(obsolete)}
+    checked = len(obsolete)
     for name in names:
         original, rel = stage / name, Path(name)
         live = target / rel
@@ -320,6 +332,8 @@ def main():
     commands = parser.add_subparsers(dest="action", required=True)
     commands.add_parser("setup", help="Import verified local ZIPs").add_argument("--from-dir", type=Path, required=True)
     commands.add_parser("verify", help="Verify both ZIPs and extracted files")
+    commands.add_parser("discover", help="List projects in mods/ without running them").add_argument(
+        "--json", action="store_true", help="Return a JSON list of project names")
     commands.add_parser("find", help="Search the offline native catalog").add_argument("query")
     logs = commands.add_parser("check-log", help="Check a VISE startup log without launching a game")
     logs.add_argument("path", type=Path)
@@ -331,6 +345,11 @@ def main():
     import foundation_cli
     foundation_cli.register(commands)
     args = parser.parse_args()
+    if args.action == "discover":
+        from local_discovery import discover
+        names = discover(ROOT)
+        print(json.dumps(names) if args.json else "\n".join(names))
+        return 0
     home = external(os.environ.get("GTAMODS_HOME", ROOT.with_name(ROOT.name + ".local")))
     if args.action == "compare":
         info = compare_stage(args.stage.resolve(strict=True), args.runner, home)
@@ -355,6 +374,8 @@ def main():
 
 
 if __name__ == "__main__":
+    from local_windows import configure_stdio
+    configure_stdio()
     try:
         sys.exit(main())
     except (OSError, ValueError, KeyError, zipfile.BadZipFile, subprocess.CalledProcessError) as err:

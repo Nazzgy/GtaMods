@@ -42,7 +42,7 @@ On each tick the probe accumulates `dt`. When it reaches one second, the probe r
 | `clock` | Game time as `[hour,minute]` in the ranges 0–23 and 0–59. |
 | `wx` | Previous weather hash, read as an unsigned 32-bit integer from the first output of `GET_CURR_WEATHER_STATE`. It cannot identify the blended sky. |
 
-The probe skips player and world reads when the player check fails. It builds each sample from scratch and skips whole optional fields that would exceed 255 bytes including the marker. Treat missing values as unknown. Zero and `false` are valid readings. The [reader](../../tools/local_telemetry.py) also recognizes a boolean `loading` flag, which this probe does not emit.
+The probe skips player and world reads when the player check fails. It builds each sample from scratch and skips whole optional fields that would exceed 255 bytes including the marker. Treat missing values as unknown. Zero and `false` are valid readings for their respective types. The [reader](../../tools/local_telemetry.py) also recognizes a boolean `loading` flag, which this probe does not emit. When present, `loading`, `native` and `car` must be JSON booleans. The reader requires nonnegative integers for `ms` and `ticks`.
 
 ## Diagnostics schema 1
 
@@ -78,8 +78,10 @@ python -I -B tools\gtamods.py monitor "$run"
 python -I -B tools\gtamods.py report "$run"
 ```
 
-`monitor` reads current logs alongside the saved result. `report` summarizes the saved result. Keep the run private, including coordinates, raw logs and any captures.
+`monitor` reads current logs alongside the saved result. It returns zero only when the saved check passed and the current logs pass or show a normal end after a confirmed close with exit code zero. `report` summarizes the saved result without rereading the logs. Keep the run private, including coordinates, raw logs and any captures.
 
-For a profile with DevTools, the reader checks the latest VISE and VODKA startups, host FPS and three consecutive player samples with increasing HUD counts. A gap in `seq`, a stalled counter or player loss breaks the streak. With Nightshift deployed, the reader also requires the companion plugin, entry script and a fresh player/save ready marker before counting samples. A malformed complete record fails the check. Individual read failures accumulate in `vise.read_errors` and can coexist with a pass.
+For a profile with DevTools, the reader checks the latest VISE and VODKA startups, host FPS and three consecutive player samples with increasing HUD counts. A gap in `seq`, a stalled counter or player loss breaks the streak. With Nightshift deployed, the reader also requires the companion plugin, entry script and a fresh player/save ready marker before counting samples. An unterminated sample or diagnostic waits for a line ending, even when its JSON parses. A malformed complete record fails the check. Individual read failures accumulate in `vise.read_errors` and can coexist with a startup pass.
 
-The [launcher](../../tools/local_play.py) separately checks process survival and sample progress during the hold interval. With Nightshift it also checks the latest phone, five contacts, wallet and map flags. The clean profile checks VODKA alone. HUD callbacks cannot establish visible pixels, accepted input or a playable scene. See the [evidence register](../../docs/knowledge.md#evidence-register) for the limits of each check.
+The [launcher](../../tools/local_play.py) checks process survival and sample progress during the hold. A restart, broken readiness streak, clock discontinuity or polling gap over four seconds resets the hold and any requested [frame pair](../../docs/scene.md). A stalled stream can fail the run. With Nightshift the launcher also checks the latest phone, five contacts, wallet and map flags. The clean profile checks VODKA alone and uses a twelve-second gap limit.
+
+In `result.json`, `evidence` records readiness. When the launcher observes process exit it rereads the logs and saves `final_logs`. A later error, changed startup count or unfinished telemetry record can fail the run even after a successful hold. Use the overall `status` for the decision. HUD callbacks cannot establish visible pixels, accepted input or a playable scene. See the [evidence register](../../docs/knowledge.md#evidence-register) for the limits of each check.

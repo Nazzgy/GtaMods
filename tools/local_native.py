@@ -2,8 +2,10 @@
 from pathlib import Path
 
 import gtamods as gm
+import local_manifest
 import local_package
 from local_profiles import child, load, plain, save
+from local_windows import native_build
 
 
 SCHEMA = "gtamods.project.v1"
@@ -24,6 +26,12 @@ def project_kind(mod: Path) -> str | None:
     except FileNotFoundError:
         return None
     data = load(marker)
+    if isinstance(data, dict) and data.get("schema") == local_manifest.SCHEMA:
+        local_manifest.validate(data, mod.name)
+        if data["kind"] == "luau":
+            return None
+        check_name(mod.name)
+        return data["kind"]
     gm.require(isinstance(data, dict) and set(data) == {"schema", "kind"}
                and data["schema"] == SCHEMA and data["kind"] in KINDS,
                f"Invalid native project marker: {marker}")
@@ -31,11 +39,13 @@ def project_kind(mod: Path) -> str | None:
     return data["kind"]
 
 
-def new_project(root: Path, name: str, kind: str) -> Path:
+def new_project(root: Path, name: str, kind: str, author="GtaMods contributors", version="0.1.0") -> Path:
     gm.require(kind in KINDS, f"Unknown native project kind: {kind}")
     check_name(name)
+    manifest = local_manifest.template(name, kind, author, version)
+    local_manifest.validate(manifest, name)
     if kind == "hybrid":
-        project = local_package.new_mod(root, name)
+        project = local_package.new_mod(root, name, author, version)
     else:
         project = local_package.create_directory(root, name)
     native = project / "native"
@@ -52,7 +62,7 @@ It targets VISE 0.9.0, GTA VI 1.0.2.1 offline story mode and Windows x64.
 See [native development](../../docs/native.md) for prerequisites and test limits.
 Run `python -I -B tools/gtamods.py test {name}` from the repository root.
 """)
-    save(project / "gtamods.json", {"schema": SCHEMA, "kind": kind})
+    save(project / "gtamods.json", manifest)
     return project
 
 
@@ -63,21 +73,20 @@ def build_native(home: Path, mod: Path, work: Path) -> Path:
     plain(child(native, "CMakeLists.txt"))
     sdk = home / "vendor" / gm.SDK
     work = gm.external(work)
-    build = work / "build"
-    build.mkdir()
     cmake, _ = gm.cmake_tools()
-    gm.run([cmake, "-S", native, "-B", build, "-A", "x64", f"-DVISE_SDK={sdk}"],
-           work / "configure.log")
-    gm.run([cmake, "--build", build, "--config", "Release", "--parallel", "1"], work / "build.log")
+    with native_build(work) as build:
+        gm.run([cmake, "-S", native, "-B", build, "-A", "x64", f"-DVISE_SDK={sdk}"],
+               work / "configure.log")
+        gm.run([cmake, "--build", build, "--config", "Release", "--parallel", "1"], work / "build.log")
 
-    filename = mod.name + ".asi"
-    binary = plain(child(build, "Release", filename))
-    gm.require(binary.stat().st_size, f"Empty native plugin: {binary}")
-    plugins = child(work, "stage", "plugins")
-    plugins.mkdir(parents=True)
-    staged = plugins / filename
-    with staged.open("xb") as out:
-        out.write(binary.read_bytes())
+        filename = mod.name + ".asi"
+        binary = plain(child(build, "Release", filename))
+        gm.require(binary.stat().st_size, f"Empty native plugin: {binary}")
+        plugins = child(work, "stage", "plugins")
+        plugins.mkdir(parents=True)
+        staged = plugins / filename
+        with staged.open("xb") as out:
+            out.write(binary.read_bytes())
     expected = gm.digest(staged)
     log = work / "native.log"
     gm.run([sdk / "bin/vise-sdk-host.exe", staged], log)

@@ -1,0 +1,20 @@
+{
+  "schema": "gtamods.project.v2",
+  "name": "PhoneNotes",
+  "kind": "luau",
+  "version": "0.1.0",
+  "author": "GtaMods contributors",
+  "compatibility": {
+    "game": "1.0.2.1",
+    "vodka": "0.8.1",
+    "vise": "0.9.0"
+  },
+  "dependencies": {
+    "shared": [],
+    "vise": []
+  },
+  "files": [
+    "scripts/PhoneNotes.luau",
+    "scripts/lib/phone_notes_app.luau"
+  ]
+}

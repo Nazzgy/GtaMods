@@ -29,6 +29,8 @@ python -I -B tools\gtamods.py check-log "$runner\vise.log"
 
 The command reads only the given file and prints marker flags and error counts. It uses the last VISE bootstrap boundary. Check the log timestamp against the launch you intend to examine. A file can contain a successful earlier session. The checker expects VISE 0.9.0, game 1.0.2.1, the Luau plugin, Nightshift Pocket 0.4.1, the Nightshift 0.4 entry message and a ready player/save. Missing markers, an error line or a Nightshift tick failure give a nonzero result. After a script reload or a save change, the checker requires a fresh ready message. If the player is still loading, wait for the story scene and check again.
 
+For an [isolated launch](profiles.md#run-and-inspect), use [`monitor` and `report`](../mods/DevTools/README.md#interpret-a-run) with the exact run directory. The single-file check cannot verify a continuous hold, process exit or original save hashes. For unattended acceptance require a passed result, `shutdown = closed`, exit code zero, unchanged original files and a `final_logs` status of `passed` or `ended`. A readiness snapshot alone cannot rule out shutdown errors.
+
 [Readiness.luau](../mods/NightshiftLab/tools/Readiness.luau) is an optional diagnostic for model availability, route, proximity and native availability. It is intentionally excluded from the clean stage. Do not deploy it unless the current test calls for it.
 
 ## Gameplay checklist

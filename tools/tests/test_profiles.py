@@ -18,6 +18,7 @@ import foundation_cli as cli
 import gtamods as gm
 import local_play as play
 import local_profiles as profiles
+import local_windows
 
 
 def put(path, data=b"fixture"):
@@ -27,6 +28,16 @@ def put(path, data=b"fixture"):
 
 
 class ProfileGuardTests(unittest.TestCase):
+    def test_cli_selects_doctor_mode_and_defaults_to_live(self):
+        parser = argparse.ArgumentParser()
+        cli.register(parser.add_subparsers(dest="action", required=True))
+        home = Path("fixture")
+        for mode in ("luau", "native", "live", None):
+            with self.subTest(mode=mode), patch.object(profiles, "doctor") as doctor:
+                args = parser.parse_args(["doctor", "--mode", mode] if mode else ["doctor"])
+                args.handler(home, args)
+                doctor.assert_called_once_with(home, None, mode=mode or "live")
+
     def test_idle_requires_a_readable_game_free_process_list(self):
         windows = SimpleNamespace(name="nt", environ={"SystemRoot": "fixture"})
         with patch.object(profiles, "os", windows), patch.object(profiles.subprocess, "run") as tasklist:
@@ -71,7 +82,8 @@ class ProfileTests(unittest.TestCase):
         self.settings = self.root / "app.skuza.vodka"
         self.settings.mkdir()
         paths = dict(larpExe=exe, dataDir=self.source.parent, gameDir=self.game.parent, cacheDir=self.cache)
-        self.cfg = {"paths": {k: str(v) for k, v in paths.items()}, "launch": {"console": "fixture"}}
+        self.cfg = {"paths": {k: str(v) for k, v in paths.items()},
+                    "launch": {"console": "fixture", "resolution": "fixture"}}
         profiles.save(self.settings / "launcher-config.json", self.cfg)
         kit = self.home / "vendor" / gm.BUNDLE
         for rel in profiles.VISE:
@@ -99,6 +111,131 @@ class ProfileTests(unittest.TestCase):
             profiles.create(self.home, name)
         return profiles.check_profile(self.home, name)
 
+    def test_luau_doctor_only_needs_verified_vise(self):
+        with (patch.object(profiles, "dependencies", side_effect=lambda _: print("verified")) as verify,
+              patch.object(profiles, "configuration", side_effect=AssertionError("launcher")),
+              patch.object(profiles, "cmake_tools", side_effect=AssertionError("compiler")),
+              redirect_stdout(StringIO()) as output, redirect_stderr(StringIO())):
+            profiles.doctor(self.home, mode="luau")
+            verify.assert_called_once_with(self.home)
+            report = json.loads(output.getvalue())
+            self.assertEqual(report["mode"], "luau")
+            self.assertNotIn("game", report)
+            self.assertNotIn("cmake", report)
+            with self.assertRaisesRegex(ValueError, "only used in live"):
+                profiles.doctor(self.home, self.game, mode="luau")
+
+    def test_native_doctor_builds_an_isolated_probe_and_requires_output(self):
+        commands = []
+
+        def build(command, cwd, check, stdout):
+            self.assertTrue(check)
+            self.assertEqual(cwd.parent, self.home)
+            commands.append(command)
+            if "--build" in command:
+                self.assertIn("windows.h", (cwd / "src/probe.cpp").read_text())
+                self.assertIn("cxx_std_20", (cwd / "src/CMakeLists.txt").read_text())
+                put(cwd / "Release/probe.exe")
+
+        cmake, ctest = Path("cmake.exe"), Path("ctest.exe")
+        before = set(self.home.iterdir())
+        with (patch.object(profiles, "dependencies"),
+              patch.dict(os.environ, GTAMODS_BUILD_ROOT=str(self.home)),
+              patch.object(local_windows, "BUILD_PATH_BUDGET", 1024),
+              patch.object(profiles, "configuration", side_effect=AssertionError("launcher")),
+              patch.object(profiles, "cmake_tools", return_value=(cmake, ctest)),
+              patch.object(profiles.subprocess, "run", side_effect=build) as run,
+              redirect_stdout(StringIO()) as output):
+            profiles.doctor(self.home, mode="native")
+            self.assertEqual(json.loads(output.getvalue())["compiler"], "MSVC x64")
+            self.assertEqual(commands[0], [ctest, "--version"])
+            self.assertEqual(commands[1][-2:], ["-A", "x64"])
+            self.assertEqual(commands[2][0], cmake)
+            run.side_effect = None
+            with self.assertRaisesRegex(ValueError, "no valid probe"):
+                profiles.doctor(self.home, mode="native")
+        self.assertEqual(set(self.home.iterdir()), before)
+
+    def live_report(self, *, invalid=False):
+        archive = self.home / "downloads" / profiles.ARCHIVE
+        with (patch.object(profiles, "ARCHIVE_SHA", gm.digest(archive)),
+              patch.object(profiles, "dependencies"),
+              patch.object(profiles, "cmake_tools", side_effect=AssertionError("compiler")),
+              redirect_stdout(StringIO()) as output,
+              self.assertRaisesRegex(ValueError, "Invalid profiles") if invalid else nullcontext()):
+            profiles.doctor(self.home, None)
+        return json.loads(output.getvalue())
+
+    def test_live_doctor_verifies_legacy_deployments_and_rejects_drift(self):
+        clean = self.create("clean")
+        profile = self.create("authoring")
+        name = "scripts/example.luau"
+        script = put(profile / "runner" / name)
+        # A committed journal from before ownership metadata was introduced.
+        journal = {"files": {name: {"before": None, "after": gm.digest(script)}}, "created_dirs": ["scripts"]}
+        tmp = put(profile / "deployments/record", json.dumps(journal).encode())
+        tmp.rename(tmp.with_name(f"00000001-{gm.digest(tmp)}.json"))
+        before = profiles.inventory(self.home)
+        report = self.live_report()
+        self.assertEqual(report["mode"], "live")
+        self.assertEqual(report["profiles"], ["clean", "authoring"])
+        self.assertEqual(report["ownership"], {"clean": "baseline", "authoring": "legacy"})
+        self.assertEqual(report["profile_status"]["development"], "missing")
+        self.assertEqual(profiles.inventory(self.home), before)
+        script.write_bytes(b"edited")
+        report = self.live_report(invalid=True)
+        self.assertEqual(report["profiles"], ["clean"])
+        self.assertEqual(report["profile_status"]["authoring"], "invalid")
+        self.assertIn(name, report["profile_errors"]["authoring"])
+        script.unlink()
+        self.assertIn("authoring", self.live_report(invalid=True)["profile_errors"])
+        put(script)
+        put(profile / "runner/plugins/untracked.asi")
+        (clean / "runner/vodka.exe").write_bytes(b"wrong build")
+        report = self.live_report(invalid=True)
+        self.assertEqual(report["profiles"], [])
+        self.assertIn("vodka.exe", report["profile_errors"]["clean"])
+        self.assertIn("Unexpected", report["profile_errors"]["authoring"])
+
+    def test_live_doctor_rejects_pending_deployment_but_allows_recovery(self):
+        profile = self.create("development")
+        play.local_deploy.deploy(profile, {"scripts/example.luau": put(self.run / "mod")}, apply=True)
+        journal, = (profile / "deployments").glob("*.json")
+        pending = journal.rename(journal.with_suffix(".pending"))
+        report = self.live_report(invalid=True)
+        self.assertIn("rollback", report["profile_errors"]["development"].lower())
+        self.assertEqual(profiles.check_profile(self.home, "development"), profile)
+        self.assertTrue(pending.is_file())
+
+    def test_live_doctor_rejects_alias_even_with_identical_bytes(self):
+        profile = self.create("regression")
+        target = profile / "runner/vise.ini"
+        try:
+            (self.root / "alias").hardlink_to(target)
+        except PermissionError:
+            # Some Windows app containers forbid hard links even inside the fixture.
+            real = Path.lstat
+
+            def aliased(path):
+                info = real(path)
+                return SimpleNamespace(st_mode=info.st_mode, st_nlink=2) if path == target else info
+
+            self.start(patch.object(Path, "lstat", aliased))
+        report = self.live_report(invalid=True)
+        self.assertEqual(report["profile_status"]["regression"], "invalid")
+
+    def test_live_doctor_before_profile_creation_never_imports_the_archive(self):
+        source = put(self.root / "vodka.zip")
+        for rel in profiles.RUNTIMES[:2]:
+            put(self.original / rel)
+        with (patch.object(profiles, "ARCHIVE_SHA", gm.digest(source)),
+              patch.object(profiles, "dependencies"), redirect_stdout(StringIO()) as output):
+            profiles.doctor(self.home, source, mode="live")
+        report = json.loads(output.getvalue())
+        self.assertEqual(report["profile_status"], dict.fromkeys(profiles.NAMES, "missing"))
+        self.assertFalse((self.home / "downloads").exists())
+        self.assertFalse((self.home / "profiles").exists())
+
     def test_isolated_clean_and_vise_profiles(self):
         put(self.original / "vise.ini", b"personal")
         put(self.original / "scripts/unrelated.luau")
@@ -111,9 +248,12 @@ class ProfileTests(unittest.TestCase):
         (dev / "vise.ini").write_bytes(b"edited")
         self.assertEqual((self.original / "vise.ini").read_bytes(), b"personal")
         self.assertEqual((regression / "vise.ini").read_text(encoding="ascii"), profiles.INI)
-        with self.assertRaisesRegex(ValueError, "Changed baseline"):
+        with self.assertRaisesRegex(ValueError, "Missing or modified profile file"):
             self.create("development")
         self.assertEqual((dev / "vise.ini").read_bytes(), b"edited")
+        put(regression / "scripts/untracked.luau")
+        with self.assertRaisesRegex(ValueError, "Unexpected files"):
+            self.create("regression")
 
     def test_configuration_rejects_overlaps_and_build_drift(self):
         self.assertEqual(profiles.configuration(self.home), (self.settings, self.cfg, self.launcher))
@@ -292,7 +432,9 @@ class ProfileTests(unittest.TestCase):
         src = put(run / "stage" / name, b"tested")
         profiles.save(run / "tested.json", dict(schema="gtamods.test.v1", mod="DevTools", passed=1,
                                                 files={name: gm.digest(src)}))
-        args = SimpleNamespace(action="deploy", profile="development", run=[run], apply=True)
+        parser = argparse.ArgumentParser()
+        cli.register(parser.add_subparsers(dest="action", required=True))
+        args = parser.parse_args(["deploy", "development", str(run), "--apply"])
         src.write_bytes(b"untested")
         with patch.object(profiles, "idle"), self.assertRaisesRegex(ValueError, "changed since testing"):
             cli._change(self.home, args)
@@ -308,6 +450,7 @@ class ProfileTests(unittest.TestCase):
             cli._change(self.home, args)
         dest = self.run / "runner"
         self.assertEqual(play.copy_runner(profile, dest)[name], gm.digest(src))
+        self.assertEqual(self.live_report()["ownership"]["development"], "recorded")
         (dest / name).write_bytes(b"edited in game")
         self.assertEqual((profile / "runner" / name).read_bytes(), b"tested")
         put(profile / "runner/plugins/untracked.asi")

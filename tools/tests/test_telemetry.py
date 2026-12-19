@@ -67,6 +67,27 @@ class TelemetryTests(unittest.TestCase):
         self.assertEqual(self.check_logs(partial)["status"], "waiting")
         self.assertEqual(self.check_logs(partial + "\n")["status"], "failed")
 
+    def test_partial_diagnostics_never_certify_readiness(self):
+        diag = ('[INFO] [GtaModsDiag] {"event":"diag","schema":1,"seq":1,"model":"banshee",'
+                '"errors":0,"native":true,"ui":false,"perf":true}')
+        for line in (diag[:25], diag, sample(4).rstrip()):
+            result = self.check_logs(LAB + THREE + line)
+            self.assertEqual(result["status"], "waiting")
+            self.assertTrue(result["vise"]["incomplete"])
+            self.assertFalse(result["vise"]["passed"])
+        self.assertTrue(self.check_logs(LAB + THREE + diag + "\n")["passed"])
+        self.assertEqual(self.check_logs(LAB + THREE + diag[:25] + "\n")["status"], "failed")
+        self.assertEqual(self.check_logs(LAB + THREE + "[INFO] [GtaModsDiag]\n")["status"], "failed")
+
+    def test_optional_status_and_clock_fields_are_typed_when_present(self):
+        for key in ("native", "car", "loading", "ticks", "ms"):
+            bad = (0, 1, None, "false") if key in ("native", "car", "loading") else (False, None, -1, 0.1)
+            for value in bad:
+                with self.subTest(key=key, value=value):
+                    result = self.check_logs(LAB + THREE + sample(4, **{key: value}))
+                    self.assertEqual(result["status"], "failed")
+                    self.assertEqual(result["vise"]["malformed"], 1)
+
     def test_required_versions_and_plugins(self):
         for marker in ("0.9.0", "1.0.2.1", "vise-luau.asi", "Pocket 0.4.1", "script loaded"):
             with self.subTest(marker=marker):

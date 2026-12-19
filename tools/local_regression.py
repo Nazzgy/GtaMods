@@ -4,6 +4,7 @@ import math
 from pathlib import Path
 import re
 
+import local_native
 import local_profiles as profiles
 
 
@@ -58,13 +59,25 @@ def _session(meta):
 
     builds = meta["builds"]
     _check(isinstance(builds, dict) and "vodka.exe" in builds and all(map(_digest, builds.values())))
+    _check(len(set(map(str.casefold, builds))) == len(builds), "Ambiguous build paths")
     _check((LAB in builds) == (POCKET in builds) == meta["nightshift"])
     _check((PROBE in builds) != clean and not (clean and meta["nightshift"]))
     if not clean:
         _check({"vise.ini", "vise_core.dll", "plugins/vise-luau.asi"} <= builds.keys())
-    # Only the deployed mod files are allowed to change between runs.
+    plugins = meta.get("deployed_plugins", {})
+    _check(isinstance(plugins, dict) and not (clean and plugins), "Invalid plugin deployment record")
+    for path, sha in plugins.items():
+        _check(path in builds and builds[path] == sha, "Plugin deployment does not match recorded build")
+        _check(path.startswith("plugins/") and path.endswith(".asi"), "Invalid deployed plugin path")
+        if path != POCKET:
+            try:
+                local_native.check_name(path.removeprefix("plugins/").removesuffix(".asi"))
+            except ValueError:
+                raise _Incomplete("Invalid or reserved deployed plugin name") from None
+
+    # Keep every native hash until both sessions establish the same deployment.
     host = {name: sha for name, sha in builds.items()
-            if name != POCKET and not (name.startswith("scripts/") and name.endswith(".luau"))}
+            if not (name.startswith("scripts/") and name.endswith(".luau"))}
     return started, host
 
 
@@ -85,6 +98,11 @@ def _observe(meta, result):
         failures.append("Launch " + result["status"])
     if result["shutdown"] != "closed" or code != 0:
         failures.append("Shutdown or exit failed")
+    if "final_logs" in result:
+        final = result["final_logs"]["status"]
+        _check(final in ("passed", "ended", "failed", "waiting"), "Invalid final log check")
+        if final not in ("passed", "ended"):
+            failures.append("Final log check failed")
     if not _flag(result["original_files_unchanged"]):
         failures.append("Original profile changed")
     if not evidence["passed"]:
@@ -175,6 +193,12 @@ def compare_runs(baseline: Path, candidate: Path) -> dict:
         mismatches.append("Different interaction checks")
     if (old["profile"] == "clean") != (new["profile"] == "clean"):
         mismatches.append("Different profile types")
+    if "deployed_plugins" in old and "deployed_plugins" in new:
+        if old["deployed_plugins"].keys() != new["deployed_plugins"].keys():
+            mismatches.append("Different native plugin ownership")
+        else:
+            for path in old["deployed_plugins"]:
+                del host[path], runtime[path]
     if host != runtime:
         mismatches.append("Different runner, runtime or configuration")
     if mismatches:

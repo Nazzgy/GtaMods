@@ -1,0 +1,39 @@
+{
+  "schema": "gtamods.project.v2",
+  "name": "NightshiftLab",
+  "kind": "hybrid",
+  "version": "0.4.2",
+  "author": "GtaMods contributors",
+  "compatibility": {
+    "game": "1.0.2.1",
+    "vodka": "0.8.1",
+    "vise": "0.9.0"
+  },
+  "dependencies": {
+    "shared": [],
+    "vise": [
+      "vise_helpers",
+      "prompt_helpers",
+      "world_nav"
+    ]
+  },
+  "files": [
+    "plugins/NightshiftPocket.asi",
+    "licenses/KEROSENE-LICENSE.txt",
+    "scripts/NightshiftLab.luau",
+    "scripts/lib/ns_bag.luau",
+    "scripts/lib/ns_case.luau",
+    "scripts/lib/ns_collection.luau",
+    "scripts/lib/ns_flow.luau",
+    "scripts/lib/ns_garage.luau",
+    "scripts/lib/ns_motion.luau",
+    "scripts/lib/ns_phone.luau",
+    "scripts/lib/ns_pocket.luau",
+    "scripts/lib/ns_prompt.luau",
+    "scripts/lib/ns_props.luau",
+    "scripts/lib/ns_seed.luau",
+    "scripts/lib/ns_store.luau",
+    "scripts/lib/ns_trade.luau",
+    "scripts/lib/ns_wallet.luau"
+  ]
+}

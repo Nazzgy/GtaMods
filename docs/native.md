@@ -5,6 +5,23 @@ Install Visual Studio with MSVC for x64, the Windows SDK and CMake 3.24 or newer
 with support for your Visual Studio version. The commands below run offline in
 PowerShell at the repository root.
 
+## Windows paths
+
+The CLI keeps CMake files in the run's `build/` directory when the path is
+short. For long paths it uses a unique folder in the system temporary
+directory to leave room for MSBuild FileTracker. It removes that folder
+after staging or on failure. Logs and staged files stay in the run under
+`GTAMODS_HOME`.
+
+If the temporary path is also long or the build reports `FTK1011`, set
+`GTAMODS_BUILD_ROOT` to an existing short, writable folder outside the
+checkout. The CLI creates a fresh temporary subdirectory there for each
+native build. Long SDK or source paths may still require a shorter
+`GTAMODS_HOME` or checkout path.
+
+The CLI writes redirected output and errors in UTF-8 so PowerShell 7 can
+capture paths containing characters outside the Windows code page.
+
 ## Create and test a plugin
 
 ```powershell
@@ -38,9 +55,11 @@ Use Graphify to trace the build and host path. If plugin identity, loading or a 
 
 Only test trusted sources. Both CMake and the resulting native plugin execute
 locally with your user permissions. The generated `gtamods.json` declares
-schema `gtamods.project.v1` and kind `cpp` or `hybrid`. This file opts the
+schema [`gtamods.project.v2`](manifests.md) and kind `cpp` or `hybrid`. This file opts the
 project into the native build. A `CMakeLists.txt` alone does not. Nightshift
 keeps its own [build and staging procedure](../mods/NightshiftLab/README.md#build-and-stage).
+
+The generated manifest lists `plugins/<name>.asi`. A hybrid also lists Luau files. After a successful build, `package` extracts the ZIP and runs the SDK host again against that plugin. Keep the original sources and tests available.
 
 Use the fresh run directory printed by `test` or `build`. Check `configure.log`
 and `build.log` for the x64 Release build. The SDK host loads the copy in

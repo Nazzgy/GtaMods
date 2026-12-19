@@ -67,16 +67,20 @@ class ToolTests(unittest.TestCase):
             gm.external(gm.ROOT / "subdir" / ".." / "downloads")
 
     def test_only_declared_shared_modules_and_no_overwrites(self):
+        import local_manifest
         stage = self.root / "stage"
         manifest = self.root / "shared.txt"
         manifest.write_text("../private")
         with self.assertRaises(ValueError):
-            gm.stage_shared(self.root, stage)
+            local_manifest.shared_names(self.root)
         manifest.write_text("gm_snapshot\n")
-        gm.stage_shared(self.root, stage)
-        self.assertTrue((stage / "lib/gm_snapshot.luau").is_file())
+        data = local_manifest.template("Demo", "luau")
+        data["dependencies"]["shared"] = local_manifest.shared_names(self.root)
+        data["files"] = sorted(local_manifest.dependency_files(data["dependencies"]))
+        local_manifest.stage(self.root, self.root, stage, data)
+        self.assertTrue((stage / "scripts/lib/gm_snapshot.luau").is_file())
         with self.assertRaises(FileExistsError):
-            gm.stage_shared(self.root, stage)
+            local_manifest.stage(self.root, self.root, stage, data)
 
     def test_reject_legacy_and_parent(self):
         for name in ("..", "legacy/NightshiftLab-0.1", "."):

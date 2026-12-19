@@ -18,6 +18,10 @@ The platform covers the offline CLI, templates, shared modules, developer profil
 
 ### DevTools and session readiness
 
+**Offline follow-up to the [environment audit](https://github.com/Nazzgy/GtaMods/issues/1).** Hello, DevTools, Interaction and PhoneNotes passed 56 VISE checks in their stages and again after extraction. Generated Luau, native and hybrid projects reproduced their ZIPs from the same runs. A Luau fixture used the declared `math_helpers` library and a JSON resource. A fresh authoring baseline passed integrity checks. Two actual tested stages installed and rolled back in a synthetic runner. No game was launched for these checks.
+
+The five packaging and deployment cases and six log simulations from the audit of `a8bcd4f` no longer reproduced. [Manifest checks](../tools/tests/test_manifest.py), [ownership tests](../tools/tests/test_ownership.py) and [runtime checks](../tools/tests/test_runtime_audit.py) cover these paths in CI. A clean shutdown verdict requires observations from the current session. Earlier live observations below predate these changes.
+
 **Verified offline.** An isolated authoring fixture with only the tools, shared modules, DevTools and examples passed 51 tests across the four default projects. New Luau, C++ and hybrid projects built and packaged without the Nightshift source tree. The authoring profile matched all five tested DevTools files, with no gameplay script or companion plugin installed.
 
 The [offline checks](../mods/DevTools/README.md#check-the-probe-offline) exercise the staged Luau probe, [shared snapshot reader](../shared/README.md) and synthetic Python sessions. See [the launch procedure](profiles.md) for the corresponding live checks.

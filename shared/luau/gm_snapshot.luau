@@ -20,7 +20,12 @@ function M.read(native)
 
     local ped = read(pcall(native.call, "PLAYER::PLAYER_PED_ID", "->h"))
     if not ped or not native.handle_valid(ped) then return s end
-    if read(pcall(native.call, "ENTITY::DOES_ENTITY_EXIST", "h->b", ped)) ~= true then return s end
+    -- Only an explicit negative for a valid handle confirms player loss.
+    local checked, exists = pcall(native.call, "ENTITY::DOES_ENTITY_EXIST", "h->b", ped)
+    if read(checked and type(exists) == "boolean", exists) ~= true then
+        if checked and exists == false then s.playerAbsent = true end
+        return s
+    end
     s.player = true
     local ok, x, y, z = pcall(native.call, "ENTITY::GET_ENTITY_COORDS", "h,b->v3", ped, true)
     if read(ok and finite(x) and finite(y) and finite(z), x) then

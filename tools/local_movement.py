@@ -1,6 +1,7 @@
 """Fixed VODKA input and a coordinate-free check of the matching DevTools samples."""
 import math
 from pathlib import Path
+import re
 
 from local_telemetry import BOOT, DEV, NS, RELOAD, _sample
 
@@ -33,7 +34,7 @@ def _interrupted(line, in_window):
                                           NS + "save unavailable", NS + "player and save ready"))
 
 
-def _observations(text, offset):
+def _observations(text, offset, events):
     """Read one launch. Never join evidence across script instances or save changes."""
     boot = False
     last = None
@@ -44,6 +45,8 @@ def _observations(text, offset):
             boot = True
         if not boot:
             continue
+        if line.startswith("[INFO] [Interaction] "):
+            events.append(line.removeprefix("[INFO] [Interaction] "))
         line = line.removeprefix("[INFO] ")
         if not line.startswith(DEV):
             if _interrupted(line, last is not None and last["ms"] + offset >= _PRE):
@@ -84,9 +87,34 @@ def _drift(rows):
     return max(math.dist(rows[0][1], pos) for _, pos in rows)
 
 
-def evaluate(vise: Path, *, clock_offset_ms: int) -> dict:
+def _interaction(events, ack_marker, offset):
+    """Require one timed action followed by one outcome in the same VISE instance."""
+    axis = ack_marker == "axis"
+    action = "Axis" if axis else "R3"
+    actions = [i for i, line in enumerate(events) if line.startswith(("Axis acknowledged", "R3 acknowledged"))]
+    markers = [i for i, line in enumerate(events) if line == "Marker acknowledged"]
+    event = held = None
+    if len(actions) == 1:
+        pattern = action + r" acknowledged ms=(\d{1,12})" + (r" held_ms=(\d{1,12})" if axis else "")
+        if match := re.fullmatch(pattern, events[actions[0]]):
+            event = int(match[1]) + offset
+            if axis:
+                held = int(match[2])
+    ok = event is not None and len(markers) == 1 and markers[0] > actions[0]
+    if axis:
+        # A previous, interrupted attempt can precede this hold by many seconds.
+        ok = ok and 300 <= held <= 1700 and 104500 <= event - held and event <= 107500
+    else:
+        ok = ok and 100000 <= event <= 102500
+    result = dict(passed=ok, action=action, events=len(actions), time_ms=event, acknowledged_once=len(markers) == 1)
+    if axis:
+        result["held_ms"] = held
+    return result
+
+
+def evaluate(vise: Path, *, clock_offset_ms: int, ack_marker=False) -> dict:
     """Check correlation with process time. The launcher checks process and log liveness."""
-    pre, motion, post = [], [], []
+    pre, motion, post, events = [], [], [], []
     result = {}
 
     def finish(status, reason=None):
@@ -103,7 +131,7 @@ def evaluate(vise: Path, *, clock_offset_ms: int) -> dict:
     if text and not text.endswith("\n"):
         return finish("waiting", "Waiting for complete VISE log line")
     try:
-        for age, pos in _observations(text, clock_offset_ms):
+        for age, pos in _observations(text, clock_offset_ms, events):
             if age < _START:
                 pre.append((age, pos))
             elif age < _POST:
@@ -132,4 +160,8 @@ def evaluate(vise: Path, *, clock_offset_ms: int) -> dict:
         return finish("failed", "Player did not settle after stick release")
     if len(post) < 3 or post[-1][0] - post[0][0] < 1800:
         return finish("waiting", "Waiting for stationary post-walk samples")
+    if ack_marker:
+        result["interaction"] = _interaction(events, ack_marker, clock_offset_ms)
+        if not result["interaction"]["passed"]:
+            return finish("failed", "No unique in-window marker acknowledgment")
     return finish("passed")

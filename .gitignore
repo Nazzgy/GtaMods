@@ -11,7 +11,10 @@ out/
 *.disabled
 *.zip
 *.exe
-**/NightshiftLab.local.*
+*.local.*
+*.local/
+ns_seed.luau
+!/mods/NightshiftLab/scripts/lib/ns_seed.luau
 
 # Local test environments, game files and private evidence
 __pycache__/
@@ -22,10 +25,11 @@ bin/
 obj/
 /downloads/
 /vendor/
-/private/
-/runs/
-/stage/
-/.local/
+private/
+runs/
+stage/
+logs/
+profiles/
 *.rpf
 *.xvd
 *.dmp
@@ -45,3 +49,16 @@ obj/
 **/launcher-config.json
 **/vise.ini
 **/.vise-*-manifest.json
+vise-bundle.json
+profile.json
+tested.json
+
+# Exports from isolated runs can be copied into an arbitrary mod folder.
+session.json
+result.json
+report.json
+settings.ini
+bindings.ini
+title-input.txt
+frame-*.png
+**/data/*/storage

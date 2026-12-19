@@ -20,16 +20,19 @@ Pass `--kind cpp` or `--kind hybrid` to `new` for a native plugin. The name is a
 mods/MyMod/
   README.md
   scripts/MyMod.luau
-  scripts/lib/             optional private Lua modules
+  scripts/lib/             declared runtime modules
+  scripts/assets/MyMod/    declared public JSON, PNG, WAV and TTF assets
   tests/MyMod.test.luau
   shared.txt               optional shared module list
   native/CMakeLists.txt    C++ or hybrid
   native/plugin.cpp        C++ or hybrid
-  gtamods.json             C++ or hybrid opt-in
+  gtamods.json             version, author, kind, compatibility, dependencies and files
 ```
 
 The CLI accepts `MyMod` and `mods/MyMod`. The project ID remains `MyMod` in JSON output and `tested.json`. Pre-move test receipts keep their original names. Rebuild whenever the tested source has changed. Refer to examples by their explicit path such as `examples/Hello`. See the [development guide](../docs/development.md) and [native templates](../docs/native.md).
 
 ## Installation layout
+
+Follow [the manifest guide](../docs/manifests.md) to select package members. Run `python -I -B tools/gtamods.py discover --json` to check that the project appears in the CI catalog. Keep unfinished experiments outside `mods/` until they have the required build and test files.
 
 The repository's `mods/` is a collection of source projects. VODKA also has a folder named `mods` for standalone native libraries. Never copy the repository folder into the game. Use a tested stage or package to put the required files in VISE's `scripts/` and `plugins/` directories. The project folder name is not an extra layer inside the ZIP. Keep generated outputs, SDK archives and private profiles outside Git. See [profiles and packaging](../docs/profiles.md).

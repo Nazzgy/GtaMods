@@ -55,14 +55,76 @@ class RegressionTests(unittest.TestCase):
         return report
 
     def test_compare_profiles_and_different_mod_builds(self):
-        new = session(2)
+        old, new = session(1), session(2)
+        pocket = "plugins/NightshiftPocket.asi"
+        old["deployed_plugins"] = {pocket: old["builds"][pocket]}
         new["builds"]["scripts/NightshiftLab.luau"] = "d" * 64
-        new["builds"]["plugins/NightshiftPocket.asi"] = "e" * 64
+        new["builds"][pocket] = "e" * 64
+        new["deployed_plugins"] = {pocket: new["builds"][pocket]}
         candidate = result()
         candidate["evidence"]["fps"]["mean"] = 1
         candidate["evidence"]["latest"]["hud_draws"] = 480
-        report = self.compare("stable", new=new, candidate=candidate)
+        report = self.compare("stable", old=old, new=new, candidate=candidate)
         self.assertEqual(report["delta"]["hud_callbacks"], -20)
+
+    def test_only_the_same_deployed_native_plugin_may_change(self):
+        plugin = "plugins/PRIVATE-Mod_1.asi"
+        old, new = session(1), session(2)
+        for meta, digest in ((old, "a" * 64), (new, "b" * 64)):
+            meta["nightshift"] = False
+            del meta["builds"]["scripts/NightshiftLab.luau"], meta["builds"]["plugins/NightshiftPocket.asi"]
+            meta["builds"][plugin] = digest
+            meta["deployed_plugins"] = {plugin: digest}
+        self.compare("stable", old=old, new=new)
+        for path in ("plugins/vise-luau.asi", "plugins/ThirdParty.asi", "SDL3.dll", "vise.ini"):
+            with self.subTest(path=path):
+                old["builds"][path], new["builds"][path] = "c" * 64, "d" * 64
+                self.compare("incompatible", old=old, new=new)
+                new["builds"][path] = old["builds"][path]
+        new["deployed_plugins"] = {}
+        self.compare("incompatible", old=old, new=new)
+        new["builds"][plugin] = old["builds"][plugin]
+        self.compare("incompatible", old=old, new=new)
+        del new["builds"][plugin]
+        self.compare("incompatible", old=old, new=new)
+
+    def test_legacy_sessions_require_identical_native_hashes(self):
+        pocket = "plugins/NightshiftPocket.asi"
+        old, new = session(1), session(2)
+        self.compare("stable", old=old, new=new)
+        new["builds"][pocket] = "d" * 64
+        self.compare("incompatible", old=old, new=new)
+        new["deployed_plugins"] = {pocket: new["builds"][pocket]}
+        self.compare("incompatible", old=old, new=new)
+        self.compare("incompatible", old=new, new=old)
+        old["builds"][pocket] = new["builds"][pocket]
+        self.compare("stable", old=old, new=new)
+
+    def test_invalid_plugin_evidence_is_inconclusive(self):
+        for path in ("vodka.exe", "vise.ini", "vise_core.dll", "plugins/vise-luau.asi",
+                     "plugins/ViSe-LuAu.asi", "plugins/PRIVATE.dll", "PRIVATE.asi",
+                     "plugins/../PRIVATE.asi", "plugins/sub/PRIVATE.asi", "scripts/PRIVATE.luau"):
+            with self.subTest(path=path):
+                new = session(2)
+                new["builds"].setdefault(path, "c" * 64)
+                new["deployed_plugins"] = {path: new["builds"][path]}
+                self.compare("inconclusive", new=new)
+        for data in ([], None, {"plugins/PRIVATE-Mod.asi": "c" * 64}, {"plugins/NightshiftPocket.asi": "d" * 64}):
+            with self.subTest(data=data):
+                self.compare("inconclusive", new=dict(session(2), deployed_plugins=data))
+        alias = session(2)
+        alias["builds"]["plugins/Mod.asi"] = alias["builds"]["plugins/mod.asi"] = "e" * 64
+        alias["deployed_plugins"] = {"plugins/Mod.asi": "e" * 64}
+        self.compare("inconclusive", new=alias)
+
+    def test_post_exit_log_check_when_recorded(self):
+        for status, expected in (("passed", "stable"), ("ended", "stable"), ("failed", "regression"),
+                                 ("waiting", "regression"), ("PRIVATE", "inconclusive")):
+            with self.subTest(status=status):
+                outcome = dict(result(), final_logs={"status": status, "reasons": ["PRIVATE"]})
+                self.compare(expected, candidate=outcome)
+                if expected == "regression":
+                    self.compare("inconclusive", baseline=outcome)
 
     def test_independent_runs_required(self):
         self.compare("inconclusive", new=session(1))
@@ -118,6 +180,9 @@ class RegressionTests(unittest.TestCase):
         self.compare("incompatible", new=new, candidate=clean)
         clean["evidence"]["fps"]["count"] = 1
         self.compare("regression", old=old, new=new, candidate=clean)
+        new["builds"]["plugins/Mod.asi"] = "c" * 64
+        new["deployed_plugins"] = {"plugins/Mod.asi": "c" * 64}
+        self.compare("inconclusive", old=old, new=new, baseline=clean, candidate=clean)
 
     def test_genuine_failures_and_bad_baseline(self):
         for changes in (dict(status="timeout"), dict(exit_code=1), dict(original_files_unchanged=False),

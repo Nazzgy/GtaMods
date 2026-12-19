@@ -1,18 +1,33 @@
 # Isolated VODKA playtests
 
-These commands target Windows x64, VODKA 0.8.1, VISE 0.9.0 and GTA VI 1.0.2.1 offline story mode. They require a configured Windows launcher and a working local game. Use them for an authorized live check. The [offline suite](development.md) runs independently.
+These commands target Windows x64, VODKA 0.8.1, VISE 0.9.0 and GTA VI 1.0.2.1 offline story mode. Use a configured launcher and a working local game for authorized live checks. The [offline suite](development.md) runs independently.
+
+## Check prerequisites
+
+After [VISE setup](development.md#first-setup), run the check for your task from the repository root. All modes verify the VISE packages and report free disk space. None starts the game.
+
+| Command | Additional checks |
+| --- | --- |
+| `python -I -B tools/gtamods.py doctor --mode luau` | Suitable for script work without Visual Studio or a game installation. |
+| `python -I -B tools/gtamods.py doctor --mode native` | Checks CTest and builds a temporary MSVC x64 C++20 program with CMake and the Windows SDK. The probe is never executed. See [Windows paths](native.md#windows-paths). |
+| `python -I -B tools/gtamods.py doctor --mode live` | Checks the launcher, runner, game, VODKA ZIP, required runtimes, save selection and isolated profiles. This is the default mode. Only this mode accepts `--vodka-zip`. |
 
 ## Prepare a profile
 
-Keep the tool home outside the checkout, VODKA, game, cache and save directories. By default, the sibling `GtaMods.local` holds all generated files. Finish [VISE setup](development.md#first-setup) and obtain the official [Windows release ZIP](https://github.com/skuza-oss/vodka/releases/tag/v0.8.1). Set `$zip` to your copy. Run from the repository root.
+Keep the tool home outside the checkout, VODKA, game, cache and save directories. By default, the sibling `GtaMods.local` holds all generated files. Obtain the official [Windows release ZIP](https://github.com/skuza-oss/vodka/releases/tag/v0.8.1) and set `$zip` to your copy. If several title profiles exist, set `$env:GTAMODS_PROFILE` to the eight-character hexadecimal folder name.
 
 ```powershell
 $zip = "$HOME\Downloads\vodka-win64.zip"
 python -I -B tools\gtamods.py doctor --vodka-zip $zip
+if ($LASTEXITCODE -ne 0) { throw 'Check the live prerequisites and profile_errors' }
 python -I -B tools\gtamods.py profile authoring --vodka-zip $zip
 ```
 
-`doctor` checks the VISE packages, CMake/CTest discovery, runner and launcher hashes, game profile, local runtimes, save selection and disk space. It does not start the game. If several title profiles exist, set `$env:GTAMODS_PROFILE` to the eight-character hexadecimal folder name. The first `profile` command caches the pinned ZIP. Existing profiles are checked in place.
+The first `profile` command caches the pinned ZIP. On an existing profile it checks the full runner against its baseline and committed deployment history. Run `doctor` again after creation or recovery.
+
+The `ownership` field distinguishes a fresh `baseline`, `legacy` journals with file hashes alone and `recorded` project ownership. Use [the migration steps](#migrate-an-older-profile) for a legacy profile. For a managed runner with recorded ownership, `compare` also reports obsolete paths belonging to the selected mod. A standalone folder has no such history.
+
+In the live JSON report, `profile_status` lists each profile as `missing`, `verified` or `invalid`. Missing profiles are normal before creation. Only verified profiles appear in `profiles`. Any invalid profile causes a nonzero exit. See `profile_errors` for unexpected, missing or changed files and [interrupted transactions](#restore-an-isolated-profile). A verified profile can still need [ownership records](#migrate-an-older-profile) before launch.
 
 | Profile | Purpose |
 | --- | --- |
@@ -21,7 +36,7 @@ python -I -B tools\gtamods.py profile authoring --vodka-zip $zip
 | `development` | Separate VISE integration profile. Preserve previously deployed mods when using a new project. |
 | `regression` | Separate VISE profile with independent deployment history. Use for a known working version or rollback checks. |
 
-The launcher can still point at the normal installation. A VISE doctor warning that the test directory differs from the launcher's saved path is expected in that case. Use `launch` below to start the disposable copy. The launcher Play button starts the normal installation.
+Use `launch` below to start the disposable copy. The launcher Play button still starts the normal installation.
 
 ## Build and preview
 
@@ -40,13 +55,47 @@ For your own project, run `build MyMod --json` and set `$mod` from `$result.proj
 python -I -B tools\gtamods.py deploy authoring $dev $mod
 ```
 
-Review additions, replacements and preserved files. The command above only produces a plan. The following command writes to the selected test profile.
+Review the projects, versions and files to create, replace or preserve. Check `ownership_changed` and `manifests_changed` even if all files are unchanged. A new owner or project version can create a transaction without changing the runner. If the plan is correct, close any active game before applying it to the selected test profile.
 
 ```powershell
 python -I -B tools\gtamods.py deploy authoring $dev $mod --apply
 ```
 
-A deployment adds or updates the selected files. Other deployed mods remain present. A journal under `profiles/<name>/deployments` stores prior contents and hashes. An existing private seed is preserved. The runner must match its baseline and deployment history before launch. A manual change outside the journal can therefore block launch. Preserve the changed file for review. Avoid installing other software into a managed profile.
+A deployment adds or updates the selected projects and keeps other projects installed. A journal under `profiles/<name>/deployments` stores previous contents, hashes and project ownership, including owners that reuse unchanged libraries. An existing private seed is preserved. Keep unrelated files out of the managed runner.
+
+- A library under `scripts/lib/` can have several owners only when all copies have the same hash. To change it, rebuild and test **every owner** with identical library bytes, then pass all their run paths in one deployment. A conflicting version fails the plan even if the other owner was deployed earlier.
+- Entry scripts and plugins have one owner. The CLI rejects conflicts with baseline files, unmanaged targets and reserved paths such as `scripts/GtaModsDevTools.luau`. A VISE launch requires the tested DevTools project and matching hashes. Marker checks also require the tested `examples/Interaction` project.
+- If an update drops or renames a file, the plan reports the obsolete path. [Roll back](#restore-an-isolated-profile) the previous deployment before installing the reduced or renamed stage. Check which other projects each rollback affects.
+
+## Migrate an older profile
+
+Older journals record file hashes without project ownership. They still support integrity checks and rollback. Before updating or launching a mod profile, choose one of these paths.
+
+**Rebuild and redeploy.** Use this path if the original runs are unavailable or their files have changed. List the projects to restore and build their replacements first. For a profile that previously had only DevTools, build just the probe.
+
+```powershell
+$probe = python -I -B tools\gtamods.py build DevTools --json | ConvertFrom-Json
+if ($LASTEXITCODE -ne 0) { throw 'DevTools build failed' }
+$dev = $probe.projects.DevTools.run
+```
+
+1. If the profile contained other projects, [build them too](#build-and-preview). DevTools now includes a changed `gm_snapshot` library. Rebuild any other owners such as Interaction from the same checkout. Keep the existing profile intact until every required build passes.
+2. Preview and [apply one rollback at a time](#restore-an-isolated-profile), newest first, until the legacy deployments are undone. Keep any private changes safe. If the old profile must remain intact, use a fresh isolated profile instead.
+3. Preview the fresh runs together. For DevTools alone, use `python -I -B tools\gtamods.py deploy authoring $dev`. Review the plan before repeating the command with `--apply`. Run `doctor` again.
+
+**Adopt matching runs.** If the original successful run directories still exist under this home's `runs/`, supply every installed project at its exact deployed version. The combined paths and hashes must match the journal and the files on disk. For a profile that contains only DevTools and one mod, set `$oldDev` and `$oldMod` to those original run directories and preview the adoption.
+
+```powershell
+python -I -B tools\gtamods.py deploy authoring $oldDev $oldMod --adopt-legacy
+```
+
+Check the full project list and confirm the preview only adds ownership and any supplied manifest records. Apply that exact plan separately.
+
+```powershell
+python -I -B tools\gtamods.py deploy authoring $oldDev $oldMod --adopt-legacy --apply
+```
+
+Adoption records ownership in a new transaction and leaves the runner bytes intact. A rollback of that transaction restores the previous journal state. To upgrade DevTools after adoption, build and deploy the current versions of all affected projects together.
 
 ## Run and inspect
 
@@ -61,7 +110,8 @@ python -I -B tools\gtamods.py launch authoring --hud-dx12 --hold 35 --timeout 21
 - `--hud-dx12` sets `frame_gen_compat = off` only in the disposable VISE configuration. It can affect frame generation. In automatic mode VISE can skip the in-process overlay and leave the HUD counter at zero. Keep the two modes separate when interpreting performance.
 - For an unattended copy that waits at the title, `--title-a` opts in to one virtual A press at frame 720 for 150 ms. VODKA reads this through its own gamepad source. The option does not detect the menu or send OS input. Use it only when the expected startup sequence is known. A different sequence can receive the press in another screen. No input script is active by default.
 - `--frames` requests images from VODKA near initial readiness and after the hold. A post-hold capture must finish before the timeout. The program checks file completion. Review the content separately. A ready player can already exist behind a loading screen.
-- `--hold` counts seconds of sustained evidence. The timeout includes loading. Without `--close` the game stays open. With it, the tool checks the launched child and executable path, requests a normal window close and waits for exit. A refused close, a timeout or changed original profile files fails the test. The tool never force kills a game.
+- `--hold` requires continuous readiness and advancing samples. A new instance, a reset sequence or clock, a broken readiness streak or a gap over four seconds (12 for `clean`) restarts the hold and capture pair. Stalled telemetry can fail the test. The timeout includes loading.
+- Without `--close` the game stays open. With it, the tool checks the launched child and executable path, requests a normal window close and waits for exit. A refused close, a timeout, a nonzero exit, a final log error or changed original profile files fails the test. The tool never force kills a game.
 - The clean baseline uses `python -I -B tools\gtamods.py launch clean --close`. A clean pass covers host startup only.
 
 Use the exact isolated playtest path as `$live`. It differs from the build directories. Run `monitor` in a second shell to sample current logs. Use `report` after the session finishes.
@@ -73,7 +123,9 @@ python -I -B tools\gtamods.py report $live
 
 For a [controlled walk](movement.md), build and deploy [Interaction](../examples/Interaction/README.md) alongside DevTools before using `--ack-marker axis`. A shared module with the same digest can appear in both stages. Use `scene` to [inspect the two captures](scene.md) and `regress` to [compare two independent runs](regression.md) with matching inputs. The session records digests of the copied profile and scripted input. Keep the records private.
 
-`session.json` records the source revision, local-edit state, hardware, selected options and hashes. `result.json` captures the decision and shutdown status. `report.json` summarizes the saved result, excluding raw lines, paths, coordinates and save data. A later log read can say `ended` for a successfully closed session. Host FPS statistics include loading and menu intervals and do not establish gameplay performance.
+`session.json` records the source revision, local-edit state, hardware, selected options and hashes. Its `deployed_plugins` maps verified mod plugin paths to SHA-256 values. In `result.json`, `evidence` describes readiness. When the CLI observes the process exit, `final_logs` records the last log check. Use the overall `status` and shutdown fields for the outcome.
+
+`monitor` returns success only when the saved result passed and the current logs pass, or when that passed session ended after a confirmed normal close with exit code zero. `report` summarizes the saved result in `report.json` without rereading the logs. Host FPS statistics include loading and menu intervals and do not establish gameplay performance.
 
 [DevTools](../mods/DevTools/README.md) provides the player and HUD evidence. A renderer capture precedes the final VISE overlay. Check the actual effect of your own mod separately. For a read-only runtime check use `check-log <path-to-vise.log> --scope luau`. It checks VISE, the target version, Luau and errors in the latest session. The default log scope retains the [Nightshift-specific checks](live-verification.md). Those checks apply to live launches only if Nightshift is present.
 
@@ -81,12 +133,23 @@ For a [controlled walk](movement.md), build and deploy [Interaction](../examples
 
 ```powershell
 python -I -B tools\gtamods.py rollback authoring
-python -I -B tools\gtamods.py rollback authoring --apply
 ```
 
-The first command previews the changes. Each applied rollback undoes one nonempty transaction. An interrupted write blocks launch until rollback recovers that transaction. Unrecognized manual edits are preserved and reported. Never remove the journal to work around a refusal. A new external home provides a clean start without deleting old evidence. Test runs contain private data and can consume hundreds of MiB each. Archive or remove only completed runs you own after the child exits.
+Check which projects and files the preview would restore or remove. A rollback undoes the latest transaction, including one that only changed ownership or version metadata. If `recovering` is true, the CLI found an interrupted deployment or rollback. The recovery finishes restoring the state before that transaction. Apply only after reviewing the plan and closing the game.
+
+```powershell
+python -I -B tools\gtamods.py rollback authoring --apply
+if ($LASTEXITCODE -ne 0) { throw 'Inspect the rollback conflict before continuing' }
+python -I -B tools\gtamods.py doctor
+```
+
+An unresolved `.pending` transaction blocks deployment and launch. If a concurrent editor or an unexpected version prevents recovery, preserve the affected runner files and any `.held-*` files in the deployment directory in a separate private backup for review. Keep the journal intact. Use a fresh profile or external home if you cannot establish which bytes belong to the transaction.
+
+Test runs contain private data and can consume hundreds of MiB each. Archive or remove only completed runs you own after the child exits.
 
 ## Packaging
+
+Review [the manifest and file policy](manifests.md) before distribution. The command verifies the VISE installation and replays tests in a fresh extraction, including the native SDK host for generic C++ and hybrid mods. Old receipts without a Luau test inventory require a rebuild. A failed replay leaves the package unpublished.
 
 ```powershell
 python -I -B tools\gtamods.py package $mod

@@ -2,18 +2,27 @@
 
 [Interaction.luau](scripts/Interaction.luau) demonstrates a temporary proximity prompt for offline story mode with VISE 0.9.0. Wait on foot for seven consecutive samples within half a metre of the same point. This avoids placing the marker during the transient spawn sequence. The last sample becomes the center of a fixed three-metre sphere. The example creates no map blip or world object.
 
-Within that sphere and outside a vehicle, center the left stick and **hold it up or down for 0.30 seconds**. Alternatively, release **E** or **R3** and press it once. The HUD shows a one-second confirmation and the script logs `[Interaction] Marker acknowledged`. Leaving the sphere or entering a vehicle resets the acknowledgement. Losing the player clears the marker. The script writes no saves and leaves normal game controls active. The stick can move the player and R3 may turn the camera.
+Within that sphere and outside a vehicle, center the left stick and **hold it up or down for 0.30 seconds**. Alternatively, release **E** or **R3** and press it once. The HUD shows a one-second confirmation and the script logs `[Interaction] Marker acknowledged`. The script writes no saves and leaves normal game controls active. The stick can move the player and R3 may turn the camera.
+
+Leaving the sphere or entering a vehicle ends the visit. A negative entity existence check on a valid player handle also clears the marker. A missing handle, unavailable bridge or invalid position hides the prompt and disables input. The acknowledgement survives these gaps until the script has evidence that the visit ended. This state lasts only for the current script instance. Mods that transfer money or items need their own protection against duplicate transactions.
 
 ## Read a gamepad action
 
 Each input arms independently. The example reads game actions on pad 0 and never sends input. Remapped controls can trigger the same actions.
 
-- **Left stick** uses `PAD::GET_CONTROL_NORMAL` for `INPUT_MOVE_UD`. The [hold detector](scripts/lib/interaction_axis.luau) requires a neutral sample (magnitude at most 0.15), then at least 0.30 seconds in one direction at magnitude 0.30 or higher. A dip or reversal restarts timing. A failed read, a value outside the finite range from −1 to 1 or a tick gap over 0.20 seconds requires a new neutral sample. A successful hold logs `[Interaction] Axis acknowledged ms=<integer>` before the marker message.
+- **Left stick** uses `PAD::GET_CONTROL_NORMAL` for `INPUT_MOVE_UD`. The [hold detector](scripts/lib/interaction_axis.luau) requires a neutral sample (magnitude at most 0.15), then at least 0.30 seconds in one direction at magnitude 0.30 or higher. A dip or reversal restarts timing. A failed read, a value outside the finite range from −1 to 1 or a tick gap over 0.20 seconds requires a new neutral sample.
 - **R3** uses `PAD::IS_CONTROL_PRESSED` for `INPUT_LOOK_BEHIND`. A successful press logs `[Interaction] R3 acknowledged ms=<integer>` before the marker message. An isolated VODKA run on the Standard layout recorded movement but no R3 acknowledgement after a scripted `RIGHT_STICK` press. The cause remains unknown.
 
 Only one action can succeed per visit. If inputs coincide, E takes priority, followed by R3 and the vertical axis. E logs only the marker message. A failed button read disarms R3. Missing or invalid VISE uptime prevents either timed acknowledgement.
 
-The script logs `[Interaction] Marker nearby ms=<integer>` on first eligibility and `[Interaction] Axis significant ms=<integer>` on the first qualifying magnitude, each at most once per script instance. These diagnostics contain no coordinates. All timestamps use VISE uptime in milliseconds, which can differ from the age of the VODKA process. Only the acknowledgement records acceptance of an action. It cannot identify the device or prove HUD visibility.
+The script logs `[Interaction] Marker nearby ms=<integer>` once on first eligibility. Each accepted hold emits the following pair before the marker message. Interrupted attempts produce neither line.
+
+```text
+[Interaction] Axis significant ms=<start>
+[Interaction] Axis acknowledged ms=<end> held_ms=<duration>
+```
+
+Both timestamps use VISE uptime in milliseconds, which can differ from the age of the VODKA process. Use `held_ms` for the duration. It sums tick intervals between consecutive qualifying samples in the final direction and rounds the result to milliseconds. The offline runner can simulate ticks faster than its uptime clock advances. These messages contain no coordinates and cannot identify the device or prove HUD visibility.
 
 ## Reuse the helpers
 
@@ -35,4 +44,4 @@ After [SDK setup](../../docs/development.md#first-setup), run this command from 
 python -I -B tools\gtamods.py test examples/Interaction
 ```
 
-The [lifecycle tests](tests/lifecycle.test.luau) simulate the player and keyboard in VISE. The [gamepad tests](tests/gamepad.test.luau) check the button native arguments, independent bindings, timing and rejection of stale positions. The [axis tests](tests/axis.test.luau) confirm a sustained input with unchanged player coordinates and reject short, invalid and out-of-range attempts. The [helper tests](tests/helpers.test.luau) cover distance, invalid data and input edges. The [HUD tests](tests/ui.test.luau) exercise callbacks with a substitute draw function. VODKA input, actual visibility and physical controls require separate in-game verification.
+The [lifecycle tests](tests/lifecycle.test.luau) simulate the player and keyboard in VISE. The [visit tests](tests/visit.test.luau) and [reset tests](tests/reset.test.luau) cover transient failures, departure, vehicle entry and confirmed player loss. The [gamepad tests](tests/gamepad.test.luau) check the button native arguments, independent bindings, timing and rejection of stale positions. The [axis tests](tests/axis.test.luau) check consecutive hold timing and paired timestamps across visits. The [helper tests](tests/helpers.test.luau) cover distance, invalid data and input edges. The [HUD tests](tests/ui.test.luau) exercise callbacks with a substitute draw function. VODKA input, actual visibility and physical controls require separate in-game verification.

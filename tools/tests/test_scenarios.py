@@ -10,8 +10,11 @@ import unittest
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 import local_play as play
 import local_telemetry as logs
+from test_telemetry import HOST, START
+from test_movement import OFFSET, lines, samples
 
 
 class ScenarioTests(unittest.TestCase):
@@ -22,23 +25,35 @@ class ScenarioTests(unittest.TestCase):
         (self.root / "runner").mkdir()
         self.vise = self.root / "runner/vise.log"
         self.host = self.root / "vodka.log"
-        self.host.write_text("input script: played on pad slot 0, test steps=8 process_age_s=1.5\n")
-        self.vise.write_text("[INFO] [Interaction] R3 acknowledged ms=95000\n"
-                             "[INFO] [Interaction] Marker acknowledged\n")
+        self.plan = "input script: played on pad slot 0, test steps=8 process_age_s=1.5\n"
+        self.host.write_text(HOST + self.plan)
+        self.telemetry = START + lines(dict(row, ms=row["ms"] + OFFSET - 6000) for row in samples())
+        self.marker = ("[INFO] [Interaction] R3 acknowledged ms=95000\n"
+                       "[INFO] [Interaction] Marker acknowledged\n")
+        self.vise.write_text(self.telemetry + self.marker)
 
-    def walk(self, **changes):
+    def walk(self, ack=True, **changes):
         evidence = {"passed": True, "latest": {"ms": 105000, "car": False}}
         evidence.update(changes)
-        with patch.object(play.local_movement, "evaluate", return_value={"passed": True, "status": "passed"}):
-            return play.check_walk(self.root, 111, {"ack_marker": True}, evidence, {1: 6110, 2: 6000, 3: 6300})
+        return play.check_walk(self.root, 111, {"ack_marker": ack}, evidence, {1: 6110, 2: 6000, 3: 6300})
 
     def test_one_marker_with_time_and_outcome(self):
         self.assertTrue(self.walk()["interaction"]["passed"])
-        original = self.vise.read_text()
+        original = self.marker
         for bad in (original * 2, original.replace("95000", "85000"),
-                    original.splitlines()[0], original.splitlines()[1]):
-            self.vise.write_text(bad)
+                    original.splitlines(True)[0], original.splitlines(True)[1],
+                    "".join(reversed(original.splitlines(True)))):
+            self.vise.write_text(self.telemetry + bad)
             self.assertFalse(self.walk()["passed"])
+
+    def test_input_and_outcome_must_belong_to_current_launch(self):
+        for bad in (HOST + self.plan + "title: ending\n" + HOST, HOST + self.plan.rstrip(),
+                    HOST + self.plan * 2, self.plan + HOST):
+            self.host.write_text(bad)
+            self.assertFalse(self.walk()["passed"])
+        self.host.write_text(HOST + self.plan)
+        self.vise.write_text(self.marker + self.telemetry)
+        self.assertFalse(self.walk()["passed"])
 
     def test_incomplete_or_stale_pad_evidence(self):
         self.assertFalse(self.walk(passed=False)["passed"])
@@ -48,16 +63,21 @@ class ScenarioTests(unittest.TestCase):
         self.assertFalse(self.walk()["passed"])
 
     def test_axis_acknowledgment_needs_a_real_hold_and_outcome(self):
-        self.host.write_text("input script: played on pad slot 0, test steps=7 process_age_s=1.5\n")
-        text = ("[INFO] [Interaction] Axis significant ms=99100\n"
-                "[INFO] [Interaction] Axis acknowledged ms=99460\n"
+        self.host.write_text(HOST + self.plan.replace("steps=8", "steps=7"))
+        text = ("[INFO] [Interaction] Axis significant ms=91000\n"
+                "[INFO] [Interaction] Axis acknowledged ms=99460 held_ms=360\n"
                 "[INFO] [Interaction] Marker acknowledged\n")
-        evidence = {"passed": True, "latest": {"ms": 105000, "car": False}}
-        for sample in (text, text.replace("99100", "99459"), text.splitlines()[1], text * 2):
-            self.vise.write_text(sample)
-            with patch.object(play.local_movement, "evaluate", return_value={"passed": True, "status": "passed"}):
-                result = play.check_walk(self.root, 111, {"ack_marker": "axis"}, evidence, {1: 6110, 2: 6000, 3: 6300})
-            self.assertEqual(result["passed"], sample == text)
+        self.vise.write_text(self.telemetry + text)
+        result = self.walk(ack="axis")
+        self.assertTrue(result["passed"])
+        self.assertEqual(result["interaction"]["held_ms"], 360)
+        for bad in (text.replace("360", "299"), text.replace("360", "1701"),
+                    text.replace(" held_ms=360", "").replace("91000", "99100"),
+                    text.replace("99460", "95000"), text.splitlines(True)[1], text * 2):
+            self.vise.write_text(self.telemetry + bad)
+            self.assertFalse(self.walk(ack="axis")["passed"])
+        self.vise.write_text(text + self.telemetry)
+        self.assertFalse(self.walk(ack="axis")["passed"])
 
     def test_virtual_input_is_fixed_and_local(self):
         env = play.environment({"env": {}}, self.root, False, True, "walk", True)
