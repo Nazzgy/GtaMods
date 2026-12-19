@@ -1,0 +1,14 @@
+# Local game data, build products, reports and SDK dependencies
+build/
+out/
+.vs/
+**/.data/
+*.dll
+*.pdb
+*.obj
+*.asi
+*.log
+*.disabled
+*.zip
+*.exe
+**/NightshiftLab.local.*

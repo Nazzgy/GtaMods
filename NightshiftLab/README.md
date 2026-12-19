@@ -1,0 +1,90 @@
+# Nightshift Lab 0.4.2
+
+Run a garage business in GTA VI story mode on Windows x64. This version targets game build **1.0.2.1**, VODKA 0.8.1 and [VISE 0.9.0](https://github.com/letilav0/VISE/releases/tag/v0.9.0). It requires both `vise-luau.asi` and the included `NightshiftPocket.asi` (0.4.1). Keep a separate story save before trying this build. Use it offline only.
+
+## Your first batch
+
+Open the in-game phone and select **Nightshift** to set a waypoint. Drive to the **Abandoned Garage near VCIA**, park outside and walk in through the side door. The garage shutter uses the game's own control inside. The mod never teleports you.
+
+Close the phone and follow the interaction prompts on foot. Use the button shown by the game or its keyboard equivalent in your bindings.
+
+1. Take a kit from the **supply cooler**. If the cooler is empty, the prompt offers one for $80.
+2. Walk to the **workbench** with the kit in your right hand. The short pickup gesture stops as soon as you move. Place the kit, stay close and press the interaction button when **NOW!** appears. Timing affects how many baggies you get if you split the brick.
+3. The finished brick appears on the **same workbench** beside the scale and test tubes. Choose one of the two actions below to collect it.
+
+| At the workbench | Result |
+| --- | --- |
+| **Interact** at the game's **Cocaine** prompt | Let the game pick up the whole brick and put it in a Stash Bag. |
+| **E** on keyboard or **D-pad right** on controller | Split the brick directly into **Coke Baggies** in your pocket. The pocket holds up to five. |
+
+Stand on the right side of the workbench, next to the finished package. If the game shows **Cocaine (Full)**, free space in your Stash Bags or choose the pocket option. The game manages carrying, storing and selling whole bricks. Nightshift does not add a second copy to your inventory.
+
+## Selling a whole brick
+
+Take the whole brick to a story-mode **Fence** and look under **Narcotics** for **Cocaine**. The game decides whether the Fence accepts it and what price to offer. Nightshift has no buyer contact or sale prompt and pays no cash for finished goods. Pocket baggies are consumables for the item wheel.
+
+## Phone contacts
+
+Calls queue requests. Money and items change hands only after you confirm at the correct station. Select the same contact again to cancel. A request expires after 15 active minutes or when you switch characters. Cancel a pending request to bring back the usual station prompt.
+
+| Contact | Request | Confirm at |
+| --- | --- | --- |
+| Mia | Buy a kit for $80 | Supply cooler |
+| Nico | Upgrade the workbench | Workbench |
+| Dani | Expand kit storage and unlock a crew slot | Workbench |
+| Nightshift Crew | Hire a worker | Workbench |
+| Shift Manager | Start or stop a shift at $45 per completed batch | Workbench |
+
+The crew produces **pocket baggies** only. Make a manual batch to collect a whole brick. One worker takes 60 seconds per batch, two take 30 seconds. Crew members are simulated. Manual work takes priority. Shifts stop if you leave, enter a vehicle, switch characters or run out of supplies or pocket space.
+
+## Cash and saves
+
+Supplies, upgrades, hiring and wages use the active character's [pocket cash](https://github.com/letilav0/VISE/blob/v0.9.0/docs/luau-cookbook.md#money). Nightshift leaves bank funds alone.
+
+The mod checks the inventory and wallet before reporting a completed transfer. The built-in money display can lag behind the inventory. The receipt shows the verified wallet balance. If the pocket changes before confirmation, review the new offer. **If a transfer is unconfirmed, do not repeat it.** Load the previous story save. Save the game after successful changes to retain your progress.
+
+## Build and stage
+
+Use CMake 3.21 or newer, Visual Studio with the x64 C++ tools and Windows SDK, and Python 3.10 or newer. Download the Windows x64 **Developer SDK** and **Runner Bundle** ZIPs from the [VISE 0.9.0 release](https://github.com/letilav0/VISE/releases/tag/v0.9.0). Extract both outside the repository. Keep the original runner ZIP for staging.
+
+Run the following in PowerShell from the `NightshiftLab` folder. Adjust the dependency directory to match your setup. The SDK archive contains a directory named `VISE-Offline-Luau-0.1.0-windows-x64`.
+
+```powershell
+$deps = 'C:\Dev\VISE'
+$zip = Join-Path $deps 'VISE-Runner-Bundle-0.9.0-windows-x64.zip'
+$sdk = Join-Path $deps 'VISE-Offline-Luau-0.1.0-windows-x64'
+$kit = Join-Path $deps 'VISE-Runner-Bundle-0.9.0-windows-x64'
+$build = Join-Path $deps 'NightshiftPocket-build'
+$stage = Join-Path $deps 'NightshiftLab-stage'
+
+cmake -S native -B $build -A x64 "-DVISE_SDK=$sdk"
+cmake --build $build --config Release
+ctest --test-dir $build -C Release --output-on-failure
+python tools\stage.py $zip $stage --pocket "$build\Release\NightshiftPocket.asi"
+```
+
+Choose a **new staging directory** each time. The tool checks the runner archive digest and creates a minimal install tree. It includes the [Kerosene](https://github.com/ACDevkit/Kerosene) attribution from [KEROSENE-LICENSE.txt](native/KEROSENE-LICENSE.txt), the VISE and Luau licenses, and the two required plugins.
+
+For a first migration only, append `--legacy <path-to-v0.1-save.txt>` to the staging command. The importer validates the inventory and excludes old mod dollars and active shifts. A seed is local initialization data, not a way to grant pocket items. Keep any imported `scripts/lib/ns_seed.luau` private and preserve it on later updates. Do not commit or distribute a personalized staging directory.
+
+## Installation
+
+1. Close the game. Disable the old `mods/NightshiftLab.dll` panel if installed.
+2. For a clean installation, copy the **contents** of the staging directory beside `vodka.exe`. If you already have VISE 0.9.0, preserve its loader, configuration and unrelated plugins. Merge the required files below and keep any private seed.
+3. Check that `plugins/vise-luau.asi` and `plugins/NightshiftPocket.asi` are enabled under VISE. Keep the attribution in `licenses/KEROSENE-LICENSE.txt`. The plugin belongs in `plugins`, outside the launcher's native `mods` folder.
+4. Keep `scripts/NightshiftLab.luau` as the only Nightshift entry point. Copy its helpers to `scripts/lib`, including `vise_helpers`, `world_nav` and `prompt_helpers`. In VODKA, use **Mods → Scripts → NightshiftLab.luau** to switch gameplay on or off between sessions. There is no F4 panel.
+
+## Verification
+
+Run the offline checks on the staged scripts from the same PowerShell session.
+
+```powershell
+python "$kit\tools\validate-luau-scripts.py" --strict --check "$stage\scripts"
+& "$sdk\bin\vise-mod-test.exe" "$stage\scripts" --tests "$PWD\tests" --lib "$kit\scripts\lib" --natives "$kit\profiles\natives.1.0.2.1.json" --plugin "$kit\plugins\vise-luau.asi" --seconds 6
+```
+
+Check `vise.log` for script and plugin startup errors. After a hot reload, VISE can temporarily retain old contact rows. If fewer than five Nightshift contacts appear, close and reopen the phone. A clean game launch resets these registrations.
+
+In a separate story save, check the waypoint, side entrance, station alignment and timing cue. Test each workbench action on a separate batch. Check the Stash Bag after taking a brick and the pocket count after splitting one. Verify any Fence offer, item removal and cash change in the game, then save and reload. Offline tests alone cannot establish a Fence payout.
+
+The [VISE garage catalog](https://github.com/letilav0/VISE/blob/v0.9.0/plugins/vise-menu/src/world_poi_catalog.hpp) and [RAGE Tools data](https://github.com/ragetools/vi-data) informed the site and object selection. Geometry, items and animation clips come from your installed game. The companion plugin is build-specific. Leave it disabled on other builds.

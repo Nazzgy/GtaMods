@@ -1,0 +1,7 @@
+local T=require("vise_test")
+T.test("entry script loads and waits for story player without cash writes",function()
+    T.wait(550)
+    T.logged("Nightshift 0.4 | script loaded")
+    T.logged("waiting for player")
+    T.equal(#T.calls("VISE::_ADD_CASH"),0)
+end)
