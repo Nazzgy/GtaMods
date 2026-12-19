@@ -16,6 +16,17 @@ The platform covers the offline CLI, templates, shared modules, developer profil
 | **Unverified** | The named outcome needs direct evidence. |
 | **Known issue** | Prior evidence documents a failure mode. Keep its trigger and regression check together. |
 
+### Live checks after the DevTools and Interaction update
+
+Tested on 2026-12-20 from clean `main` at `dc917cd` on Windows x64, GTA VI 1.0.2.1, VODKA 0.8.1 and VISE 0.9.0. All runs used the Series X profile, 2560×1440, hardware RT and an RTX 4070 Ti SUPER with driver 621.40. Session hashes matched the tested scripts. All runs used `--title-a --hud-dx12 --frames --close` in disposable copies.
+
+| Check | Observation | Scope |
+| --- | --- | --- |
+| [DevTools](../mods/DevTools/README.md) to [readiness](profiles.md#run-and-inspect) | `authoring` passed after 122.2 s with a 35 s hold, 38 consecutive samples, 7 diagnostics and 1,249 HUD callbacks. | The first frame still showed loading. The last showed the player indoors. Renderer frames precede the VISE overlay. |
+| [Interaction hold](../examples/Interaction/scripts/lib/interaction_axis.luau) to [marker confirmation](movement.md#optional-interaction) | `development` and `regression` both passed `--scenario walk --ack-marker axis --timeout 200 --hold 20` in 112.4 s and 112.3 s. Each logged one confirmation after 332 ms and 317 ms respectively. Displacements were 0.977 and 0.910 world units. | Same save and input hashes. Both players settled after release. The [functional comparison](regression.md) returned `stable` with zero script, read or diagnostic errors. This covers the axis gesture only. |
+| [Renderer comparison](scene.md) | Each run passed its own frame checks. The two final walk frames differed by 0.265357 against the 0.08 limit. | The reference check failed. The camera angles differed and the final sampled positions were 0.216 world units apart. |
+| [Controlled shutdown](profiles.md#run-and-inspect) | All three processes closed with code 0. Final logs reported `ended`. Original files and post-update profile inventories were unchanged. | VODKA reported a suspension timeout on each exit. Persistence inside the temporary sessions was not tested. |
+
 ### DevTools and session readiness
 
 **Offline follow-up to the [environment audit](https://github.com/Nazzgy/GtaMods/issues/1).** Hello, DevTools, Interaction and PhoneNotes passed 56 VISE checks in their stages and again after extraction. Generated Luau, native and hybrid projects reproduced their ZIPs from the same runs. A Luau fixture used the declared `math_helpers` library and a JSON resource. A fresh authoring baseline passed integrity checks. Two actual tested stages installed and rolled back in a synthetic runner. No game was launched for these checks.
