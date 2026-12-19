@@ -5,6 +5,10 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import check_tree
 
 
 CHECK = Path(__file__).resolve().parents[1] / "check_tree.py"
@@ -53,6 +57,14 @@ class TreeTests(unittest.TestCase):
                      "NightshiftLab/tools/stage.py", "docs/profiles.md", "examples/demo.json"):
             self.write(name)
         self.check(0)
+
+    def test_workspace_alias_preserves_child_checks(self):
+        # Exercise unequal textual paths even when 8.3 names are disabled.
+        alias = self.root / "NightshiftLab" / ".."
+        with patch.object(Path, "cwd", return_value=alias):
+            self.assertEqual(check_tree.read(SEED), STOCK.encode())
+            with self.assertRaises(ValueError):
+                check_tree.read("../other.txt")
 
     def test_nonignored_and_force_added_artifacts(self):
         self.write("forced.log")

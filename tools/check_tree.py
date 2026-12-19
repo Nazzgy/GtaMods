@@ -41,8 +41,10 @@ def git(*args):
 
 
 def read(name):
-    path = Path(name)
-    if path.resolve() != Path.cwd() / path or not path.is_file():
+    # Windows may expose the checkout via an 8.3 alias (e.g. RUNNER~1).
+    root = Path.cwd().resolve()
+    path = root / name
+    if not path.is_relative_to(root) or path.resolve() != path or not path.is_file():
         raise ValueError("Expected a regular checkout file")
     return path.read_bytes()
 
