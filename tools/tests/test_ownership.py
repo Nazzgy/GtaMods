@@ -43,7 +43,8 @@ class OwnershipTests(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
-        self.root = Path(tmp.name)
+        # Match the CLI's resolved home even when Windows supplies an 8.3 TEMP alias.
+        self.root = Path(tmp.name).resolve()
         self.profile = self.root / "profile"
         self.runner = self.profile / "runner"
         self.runner.mkdir(parents=True)
