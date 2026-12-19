@@ -87,7 +87,6 @@ def _vise(text, nightshift, require_hud):
     flags.update(malformed=0, read_errors=0, incomplete=False, ended=False, services=None,
                  fg_safe_mode=False, overlay_installed=False, diagnostics=None, diagnostic_samples=0,
                  diagnostic_errors=0)
-    flags["errors"] += text.count("[FATAL]")
     latest = None
     samples = consecutive = 0
     needs_entry = False

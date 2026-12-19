@@ -11,7 +11,7 @@ import zipfile
 
 from gtamods import BUNDLE, ROOT, SDK, cmake_tools, dependencies, digest, external, require
 
-NAMES = ("clean", "development", "regression")
+NAMES = ("clean", "authoring", "development", "regression")
 PROFILE_SCHEMA = "gtamods.profile.v1"
 ARCHIVE = "vodka-win64-v0.8.1.zip"
 ARCHIVE_SHA = "e12bd35aa927ef22825e6ae130b85f83de66baf06bf6e869c755f0d3662de040"

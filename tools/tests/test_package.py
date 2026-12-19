@@ -56,7 +56,8 @@ class PackageTests(unittest.TestCase):
 
     def test_unsafe_projects(self):
         for name in ("", ".", "..", "a/b", r"a\b", "C:foo", "Bad ", "A.", "CON", "nUl", "LPT1",
-                     "COM9", "Legacy", "Ns_Seed", "A" * 65, 'Bad"Name'):
+                     "COM9", "Legacy", "Ns_Seed", "A" * 65, 'Bad"Name',
+                     "build", "runs", "private", "BIN", "obj", "profiles", "vendor", "bad-stage"):
             with self.subTest(name=name), self.assertRaises(ValueError):
                 pkg.new_mod(self.home, name)
         self.assertEqual(list(self.home.iterdir()), [self.home / "runs"])

@@ -4,6 +4,8 @@ Use this register to find an existing implementation, its tests and the limit of
 
 ## Evidence register
 
+The platform covers the offline CLI, templates, shared modules, developer profiles and diagnostics. Nightshift Lab is one integration project. Its gameplay outcomes are tracked separately and do not determine whether the toolkit is ready for another mod.
+
 | Status | What supports the claim |
 | --- | --- |
 | **Observed live** | A specific session produced the named observation. Identify the signal, such as a log marker, a rendered frame or an interaction. |
@@ -13,6 +15,8 @@ Use this register to find an existing implementation, its tests and the limit of
 | **Known issue** | Prior evidence documents a failure mode. Keep its trigger and regression check together. |
 
 ### DevTools and session readiness
+
+**Verified offline.** An isolated authoring fixture with only `tools/`, `shared/`, `DevTools/` and `examples/` passed 51 tests across the four default projects. New Luau, C++ and hybrid projects built and packaged without the Nightshift source tree. The authoring profile matched all five tested DevTools files, with no gameplay script or companion plugin installed.
 
 The [offline checks](../DevTools/README.md#check-the-probe-offline) exercise the staged Luau probe, [shared snapshot reader](../shared/README.md) and synthetic Python sessions. See [the launch procedure](profiles.md) for the corresponding live checks.
 

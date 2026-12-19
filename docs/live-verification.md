@@ -1,5 +1,7 @@
 # Nightshift live verification
 
+This optional checklist is for Nightshift Lab contributors. For a new mod, use the [authoring profile](profiles.md) and define acceptance checks specific to that mod.
+
 Use the [isolated runner workflow](profiles.md) for repeatable automated startup checks without desktop input. The following comparison also supports an existing VISE installation. Check the [evidence register](knowledge.md) before extending a claim beyond its original scenario.
 
 Run live checks only when requested. Use offline story mode, a separate backed-up story save, and one game process. Keep the original game data and user settings intact. Verify the [target build and mod versions](../NightshiftLab/README.md) before launching.

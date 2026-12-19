@@ -1,24 +1,26 @@
 # GTA Mods
 
-[**Nightshift Lab 0.4**](NightshiftLab/README.md) is a single-player garage business for GTA VI 1.0.2.1 on Windows x64. Open Nightshift on the in-game phone and drive to the Abandoned Garage near VCIA. At the workbench, take a whole brick in the character's Stash Bag or split it into pocket items. The story-mode Fence handles brick sales and sets the price.
+Build, test and package Luau, C++20 and hybrid mods for GTA VI 1.0.2.1 offline story mode on Windows x64. The project targets VODKA 0.8.1 and VISE 0.9.0. You can develop with the offline VISE host before setting up the game.
 
-The mod requires VISE 0.9.0, the Luau entry point [NightshiftLab.luau](NightshiftLab/scripts/NightshiftLab.luau) and the [NightshiftPocket native plugin](NightshiftLab/native/CMakeLists.txt). See the [build and installation guide](NightshiftLab/README.md#build-and-stage) and [behavior specification](NightshiftLab/SPEC.md).
+## First mod
 
-The standalone Windows panel is archived under `legacy/NightshiftLab-0.1`. Leave its DLL switched off. Keep game files, SDK binaries, generated packages and private profiles outside the repository.
-
-## Local development
-
-Start with the [offline development guide](docs/development.md). The [test runner](tools/gtamods.py) verifies the two VISE release archives, builds the native plugin, runs CTest, stages Nightshift in a fresh external directory and runs the Luau suite. With the dependencies configured, the full command from the repository root is
+Follow [first setup](docs/development.md#first-setup) once. Run these commands in PowerShell from the checkout root. The first command checks the platform with four independent projects. The rest create a new Luau project and package exactly what passed.
 
 ```powershell
 python -I -B tools\gtamods.py test
+if ($LASTEXITCODE -ne 0) { throw 'Platform checks failed' }
+python -I -B tools\gtamods.py new MyMod
+if ($LASTEXITCODE -ne 0) { throw 'Choose an unused project name' }
+$result = python -I -B tools\gtamods.py build MyMod --json | ConvertFrom-Json
+if ($LASTEXITCODE -ne 0) { throw 'Build failed' }
+python -I -B tools\gtamods.py package $result.projects.MyMod.run
 ```
 
-The [Hello example](examples/Hello/scripts/hello_vodka.luau) is a small standalone Luau project for testing a new environment. See also [Codex instructions](AGENTS.md) and [live verification](docs/live-verification.md).
+Edit `MyMod/scripts/MyMod.luau` and `MyMod/tests/MyMod.test.luau` together, then repeat the build and package steps. Keep game data, SDKs, packages and private profiles outside the repository. See [Codex instructions](AGENTS.md) for unattended work.
 
 ## Development tools
 
-[Issue #1](https://github.com/Nazzgy/GtaMods/issues/1) tracks verified platform milestones and remaining story-mode checks. Keep offline checks, live diagnostics and observed gameplay outcomes separate.
+[Issue #1](https://github.com/Nazzgy/GtaMods/issues/1) tracks the reusable environment. Keep offline checks, live diagnostics and observed gameplay outcomes separate.
 
 | Goal | Start here |
 | --- | --- |
@@ -28,3 +30,9 @@ The [Hello example](examples/Hello/scripts/hello_vodka.luau) is a small standalo
 | Check what is known to work | [Evidence register](docs/knowledge.md) and [offline CI](docs/ci.md) |
 | Create a C++ or hybrid plugin | [Native development](docs/native.md) |
 | Test a short movement, inspect captured scenes and compare runs | [Walk scenario](docs/movement.md), [scene checks](docs/scene.md) and [regressions](docs/regression.md) |
+
+## Examples
+
+Start with [Hello](examples/Hello/scripts/hello_vodka.luau) for a minimal script, [Interaction](examples/Interaction/README.md) for prompts and input, or [PhoneNotes](examples/PhoneNotes/README.md) for a phone tile and script preferences.
+
+[Nightshift Lab](NightshiftLab/README.md) is an optional integration project with a companion native plugin. Use `python -I -B tools/gtamods.py test NightshiftLab` for its dedicated checks. Its [gameplay specification](NightshiftLab/SPEC.md) and [acceptance checklist](docs/live-verification.md) apply only to that mod. The standalone panel in `legacy/NightshiftLab-0.1` is archived. Leave its DLL disabled.

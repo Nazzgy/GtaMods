@@ -4,7 +4,7 @@ Run these commands from the checkout root in PowerShell. No game installation, d
 
 ## First setup
 
-Use Python 3.10 or newer. For Nightshift install Visual Studio with the MSVC x64 C++ tools, a Windows SDK and CMake support. The runner prefers the CMake and CTest packaged with Visual Studio. If they are absent, it searches PATH. CMake must support the installed Visual Studio version and use a Visual Studio generator.
+Use Python 3.10 or newer. The four default Luau projects use VISE's prebuilt Windows x64 host. C++ and hybrid mods also need Visual Studio with the MSVC x64 C++ tools, a Windows SDK and CMake support. The runner prefers the CMake and CTest packaged with Visual Studio. If they are absent, it searches PATH. CMake must support the installed Visual Studio version and use a Visual Studio generator.
 
 Download both Windows x64 ZIPs from [VISE 0.9.0](https://github.com/letilav0/VISE/releases/tag/v0.9.0). Keep the original filenames.
 
@@ -14,12 +14,24 @@ Download both Windows x64 ZIPs from [VISE 0.9.0](https://github.com/letilav0/VIS
 ```powershell
 python -I -B tools\gtamods.py setup --from-dir "$HOME\Downloads"
 python -I -B tools\gtamods.py verify
-python -I -B tools\gtamods.py test examples/Hello
+python -I -B tools\gtamods.py test
 ```
 
 By default, checkout `GtaMods` uses sibling directory `GtaMods.local`. Set `$env:GTAMODS_HOME` in the current shell before setup to use another directory outside the checkout. The runner verifies pinned SHA-256 digests, copies the two archives to `downloads` and extracts them to `vendor`. The SDK's internal directory is named `VISE-Offline-Luau-0.1.0-windows-x64`. `verify` checks both archives and compares their contents with the extracted files, including unexpected files. The Nightshift build checks the compiler and CMake installation. Setup preserves existing files. If verification fails, inspect the reported path or select a fresh home and repeat setup with known-good archives.
 
 ## Routine checks
+
+The default `test` command covers Hello, DevTools, Interaction and PhoneNotes. `build` requires a project name. If an older script relied on the implicit Nightshift build, use `test NightshiftLab` or `build NightshiftLab` explicitly.
+
+For automation, append `--json` to either command. Progress goes to stderr. On success stdout contains one `gtamods.tests.v1` object. Its `passed` value is the total test count. Each project maps to its own `passed` count and absolute `run` path. Check the process exit code before using it.
+
+```powershell
+$checks = python -I -B tools/gtamods.py test --json | ConvertFrom-Json
+if ($LASTEXITCODE -ne 0) { throw 'Platform checks failed' }
+$dev = $checks.projects.DevTools.run
+$demo = $checks.projects.'examples/Hello'.run
+python -I -B tools/gtamods.py package $demo
+```
 
 | Task | Command |
 | --- | --- |
@@ -29,11 +41,12 @@ By default, checkout `GtaMods` uses sibling directory `GtaMods.local`. Set `$env
 | Test prompt and input handling | `python -I -B tools\gtamods.py test examples/Interaction` |
 | Test the phone and script preferences | `python -I -B tools\gtamods.py test examples/PhoneNotes` |
 | Check an isolated Luau project | `python -I -B tools\gtamods.py test examples/Hello` |
-| Build, stage and test Nightshift | `python -I -B tools\gtamods.py test` |
+| Run the platform suite without the game | `python -I -B tools\gtamods.py test` |
+| Check a specific mod, for example Nightshift | `python -I -B tools\gtamods.py test NightshiftLab` |
 | Look up a game function offline | `python -I -B tools\gtamods.py find PLAYER_PED_ID` |
 | Show the available commands | `python -I -B tools\gtamods.py --help` |
 
-Each `test` or `build` prints a **fresh output directory** in `runs`. Both commands validate and test a staged copy with the real Luau plugin and a simulated game. A passing run records SHA-256 values in `tested.json` for [deployment and packaging](profiles.md). Nightshift uses an x64 Release build and the existing [staging tool](../NightshiftLab/tools/stage.py) for its helpers, attribution and default seed. The automated test path never imports legacy saves.
+Each project gets a **fresh output directory** under `runs`. Luau scripts run against a simulated game through the real plugin. Native templates run in the VISE SDK host. Hybrid projects use both. A passing run records SHA-256 values in `tested.json` for [deployment and packaging](profiles.md). Keep tests outside `scripts`. The automatic path never imports legacy saves.
 
 The first failure stops the sequence. External program failures keep the program's exit code. Tool usage or prerequisite errors return 2. A positive mismatch from a read-only comparison or log check returns 1. PowerShell exposes the exit code in `$LASTEXITCODE`.
 
@@ -41,11 +54,13 @@ The first failure stops the sequence. External program failures keep the program
 | --- | --- |
 | `configure.log`, `build.log` | Selected compiler and SDK. For CMake failures check the installed VS components and generator. |
 | `ctest.log` | The native `guarded_grant` test must actually run. An empty CTest suite fails. |
-| `stage.log`, `stage/` | Only for Nightshift. Inspect the two plugins, one entry script, helper modules and licenses. The stage is a test artifact. |
+| `stage/`, `tested.json` | Staged files and successful test receipt. Use the containing run directory for deployment and packaging. |
+| `native.log` | C++ and hybrid templates must finish the offline SDK lifecycle. |
+| `stage.log` | Nightshift uses a dedicated staging script with its own license and helper checks. |
 | `validate.log` | Strict static checks with the 1.0.2.1 catalog and the ABI adjustments shipped under `tools` in the Runner Bundle. |
 | `test.log`, `luau.json` | Luau runner output and the machine-readable per-case report. The runner checks discovery against the expected test files. |
 
-See [manual build steps](../NightshiftLab/README.md#build-and-stage) to reproduce an individual stage. For a live setup see [verification and troubleshooting](live-verification.md).
+For a live setup start with the [authoring profile](profiles.md). The [manual Nightshift build](../NightshiftLab/README.md#build-and-stage) and [gameplay checks](live-verification.md) are specific to that project.
 
 ## Extending the local tools
 

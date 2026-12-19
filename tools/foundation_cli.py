@@ -1,6 +1,8 @@
 """Commands for building and testing outside the regular installation."""
 import json
+from contextlib import redirect_stdout
 from pathlib import Path
+import sys
 
 import gtamods as gm
 import local_profiles as profiles
@@ -24,10 +26,14 @@ def sources(home, runs):
         stage, record = receipt(home, run)
         lab = record["mod"] == "NightshiftLab"
         native = record.get("kind") in ("cpp", "hybrid")
-        if native:
+        if not lab:
             import local_package
-            gm.require(not lab and set(record["files"]) == local_package._members(record),
-                       "Unexpected native stage")
+            if not native:
+                gm.require(all(p.startswith("scripts/") for p in record["files"]),
+                           "Unexpected file in a script-only stage")
+            local_package._members(record)
+        else:
+            gm.require(not native, "Unexpected native stage")
         names = gm.required_files() if lab else record["files"].keys()
         gm.require(set(names) == set(record["files"]), "Unexpected stage inventory")
         for rel in names:
@@ -71,8 +77,19 @@ def _change(home, args):
 
 
 def _build(home, args):
-    gm.dependencies(home)
-    gm.test_mod(home, gm.resolve_mod(args.mod))
+    names = (args.mod,) if args.mod else gm.PLATFORM_PROJECTS
+    runs = {}
+    with redirect_stdout(sys.stderr if args.json else sys.stdout):
+        gm.dependencies(home)
+        for name in names:
+            run = gm.test_mod(home, gm.resolve_mod(name))
+            _, tested = receipt(home, run)
+            runs[tested["mod"]] = {"run": str(run), "passed": tested["passed"]}
+    total = sum(item["passed"] for item in runs.values())
+    if args.json:
+        print(json.dumps({"schema": "gtamods.tests.v1", "passed": total, "projects": runs}))
+    elif not args.mod:
+        print(f"Platform | {total} passed across {len(runs)} projects")
 
 
 def _live(home, args):
@@ -132,12 +149,16 @@ def register(commands):
     init.add_argument("profile", choices=profiles.NAMES)
     for cmd in (doctor, init):
         cmd.add_argument("--vodka-zip", type=Path, help="Local original vodka-win64.zip for v0.8.1")
-    build = command("build", _build, "Build and test a fresh stage, recording its file hashes")
-    build.add_argument("mod", nargs="?", default="NightshiftLab")
+    test = command("test", _build, "Run the offline platform suite or a single named project")
+    test.add_argument("mod", nargs="?", help="Project directory. Omit to test the four platform examples")
+    build = command("build", _build, "Build and test one named project, recording its file hashes")
+    build.add_argument("mod")
+    for cmd in (test, build):
+        cmd.add_argument("--json", action="store_true", help="Return tested run paths as JSON on stdout")
     deploy = command("deploy", _change, "Preview the selected tested stages in an isolated profile")
     rollback = command("rollback", _change, "Preview restoring one profile deployment")
     for cmd in (deploy, rollback):
-        cmd.add_argument("profile", choices=("development", "regression"))
+        cmd.add_argument("profile", choices=tuple(name for name in profiles.NAMES if name != "clean"))
         cmd.add_argument("--apply", action="store_true", help="Write the previewed profile changes")
     deploy.add_argument("run", nargs="+", type=Path, help="Run directories printed by test or build")
     launch = command("launch", _live, "Start a disposable copy with copied saves. Uses the GPU.")

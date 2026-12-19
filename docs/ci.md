@@ -7,11 +7,9 @@ To reproduce the checks, follow [first setup](development.md#first-setup) and ru
 ```powershell
 python -I -B tools/check_tree.py
 python -I -B -m unittest discover -s tools/tests -q
-python -I -B tools/gtamods.py test examples/Hello
-python -I -B tools/gtamods.py test DevTools
-python -I -B tools/gtamods.py test examples/Interaction
-python -I -B tools/gtamods.py test examples/PhoneNotes
-python -I -B tools/gtamods.py test NightshiftLab
+$checks = python -I -B tools/gtamods.py test --json | ConvertFrom-Json
+if ($LASTEXITCODE -ne 0) { throw 'Platform checks failed' }
+python -I -B tools/gtamods.py package $checks.projects.'examples/Hello'.run
 ```
 
-The workflow also generates [C++ and hybrid projects](native.md) in the disposable checkout and runs both in the VISE SDK host. Luau scripts go through strict validation and offline tests. NightshiftLab builds the x64 Release plugin and runs CTest. The job has read-only repository access, uses the runner's temporary directory for dependencies and builds, and uploads no artifacts. It never uses a live profile or starts the game. Gameplay still requires [live verification](live-verification.md).
+The workflow also generates [C++ and hybrid projects](native.md) in the disposable checkout, runs both in the VISE SDK host and packages the tested stages. The dedicated `test NightshiftLab` step keeps existing integration coverage for the native plugin and its Luau entry. It stays separate from the default platform suite. The job has read-only repository access, uses the runner's temporary directory for dependencies and builds, and uploads no artifacts. It never uses a live profile or starts the game.

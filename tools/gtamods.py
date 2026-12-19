@@ -19,6 +19,7 @@ if __name__ == "__main__":
 
 ROOT = Path(__file__).resolve().parents[1]
 LAB = ROOT / "NightshiftLab"
+PLATFORM_PROJECTS = ("examples/Hello", "DevTools", "examples/Interaction", "examples/PhoneNotes")
 SDK = "VISE-Offline-Luau-0.1.0-windows-x64"
 BUNDLE = "VISE-Runner-Bundle-0.9.0-windows-x64"
 RUNNER_ZIP = BUNDLE + ".zip"
@@ -199,7 +200,7 @@ def test_mod(home, mod):
     if kind != "cpp":
         record["passed"] += _test_luau(home, mod, work)
     record["files"] = inventory(work / "stage")
-    if kind:
+    if mod != LAB:
         from local_package import _members
         _members(record)
     save(work / "tested.json", record)
@@ -237,14 +238,23 @@ def stage_files(stage):
     return sorted(required - {"vise.ini"})
 
 
-def compare_stage(stage, target):
+def compare_stage(stage, target, home=None):
     """Compare required files only. Do not copy, print private content or replace config."""
-    require((stage / "plugins/NightshiftPocket.asi").is_file(), "Expected the NightshiftLab stage directory")
     require((target / "vodka.exe").is_file(), "Expected the folder containing vodka.exe")
     require(not stage.samefile(target), "The staging tree and runner must be different")
+    if home is not None and (stage.parent / "tested.json").exists():
+        from foundation_cli import receipt
+        from local_package import _members
+        verified, record = receipt(home, stage.parent)
+        require(verified.samefile(stage), "Select the stage belonging to this test run")
+        names = stage_files(stage) if record["mod"] == "NightshiftLab" else sorted(_members(record))
+    else:
+        # Support the standalone Nightshift staging script, which predates receipts.
+        require((stage / "plugins/NightshiftPocket.asi").is_file(), "Expected a tested stage directory")
+        names = stage_files(stage)
     issues = {}
     checked = 0
-    for name in stage_files(stage):
+    for name in names:
         original, rel = stage / name, Path(name)
         live = target / rel
         if not live.is_file():
@@ -284,7 +294,7 @@ def inspect_log_text(text):
     ready, waiting, unavailable = (current.rfind("Nightshift 0.4 | " + s) for s in states)
     result["player_ready"] = ready > max(last_entry, waiting, unavailable) and result["entry"]
     result["tick_errors"] = current.count("Nightshift 0.4 | tick error:")
-    result["errors"] = current.count("[ERROR]")
+    result["errors"] = current.count("[ERROR]") + current.count("[FATAL]")
     result["passed"] = all(result[k] for k in fields) and result["player_ready"] and not (
         result["errors"] or result["tick_errors"])
     return result
@@ -295,31 +305,33 @@ def main():
     commands = parser.add_subparsers(dest="action", required=True)
     commands.add_parser("setup", help="Import verified local ZIPs").add_argument("--from-dir", type=Path, required=True)
     commands.add_parser("verify", help="Verify both ZIPs and extracted files")
-    commands.add_parser("test", help="Build and test NightshiftLab or a Luau, C++ or hybrid project").add_argument(
-        "mod", nargs="?", default="NightshiftLab")
     commands.add_parser("find", help="Search the offline native catalog").add_argument("query")
-    commands.add_parser("check-log", help="Check startup markers in an existing vise.log").add_argument("path", type=Path)
-    compare = commands.add_parser("compare", help="Compare a tested NightshiftLab stage against a runner, read only")
+    logs = commands.add_parser("check-log", help="Check a VISE startup log without launching a game")
+    logs.add_argument("path", type=Path)
+    logs.add_argument("--scope", choices=("luau", "nightshift"), default="nightshift",
+                      help="Luau checks the VISE runtime only. Default: nightshift for compatibility")
+    compare = commands.add_parser("compare", help="Compare a tested stage against a runner, read only")
     compare.add_argument("stage", type=Path)
     compare.add_argument("runner", type=Path)
     import foundation_cli
     foundation_cli.register(commands)
     args = parser.parse_args()
+    home = external(os.environ.get("GTAMODS_HOME", ROOT.with_name(ROOT.name + ".local")))
     if args.action == "compare":
-        info = compare_stage(args.stage, args.runner)
+        info = compare_stage(args.stage.resolve(strict=True), args.runner, home)
         print(json.dumps(info, indent=2))
         return 1 if info["issues"] else 0
     if args.action == "check-log":
         status = inspect_log(args.path)
+        if args.scope == "luau":
+            status = {key: status[key] for key in ("vise", "target", "luau", "errors")}
+            status["passed"] = all(status[k] for k in ("vise", "target", "luau")) and not status["errors"]
         print(json.dumps(status))
         return 0 if status["passed"] else 1
 
-    home = external(os.environ.get("GTAMODS_HOME", ROOT.with_name(ROOT.name + ".local")))
     if hasattr(args, "handler"):
         return args.handler(home, args)
     dependencies(home, args.from_dir if args.action == "setup" else None)
-    if args.action == "test":
-        test_mod(home, resolve_mod(args.mod))
     if args.action == "find":
         bundle = home / "vendor" / BUNDLE
         return subprocess.run([*PY, bundle / "tools/vise-manage.py", "lookup", "--kind", "native",

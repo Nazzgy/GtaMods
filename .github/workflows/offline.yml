@@ -41,17 +41,13 @@ jobs:
       - name: Verify and extract the pinned archives
         run: python -I -B tools/gtamods.py setup --from-dir "$env:RUNNER_TEMP"
 
-      - name: Test Hello
-        run: python -I -B tools/gtamods.py test examples/Hello
-
-      - name: Test DevTools
-        run: python -I -B tools/gtamods.py test DevTools
-
-      - name: Test shared module examples
+      - name: Test the platform and package a standalone Luau mod
         run: |
-          python -I -B tools/gtamods.py test examples/Interaction
+          $checks = python -I -B tools/gtamods.py test --json | ConvertFrom-Json
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          python -I -B tools/gtamods.py test examples/PhoneNotes
+          $demo = $checks.projects.'examples/Hello'.run
+          if (!$demo) { throw 'Missing Hello run' }
+          python -I -B tools/gtamods.py package $demo
 
       - name: Exercise C++ and hybrid templates in the offline host
         run: |
@@ -59,9 +55,11 @@ jobs:
             $project = "CiDemo_$kind"
             python -I -B tools/gtamods.py new $project --kind $kind
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-            python -I -B tools/gtamods.py build $project
+            $result = python -I -B tools/gtamods.py build $project --json | ConvertFrom-Json
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            python -I -B tools/gtamods.py package $result.projects.$project.run
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           }
 
-      - name: Build and test NightshiftLab
+      - name: Check the NightshiftLab integration offline
         run: python -I -B tools/gtamods.py test NightshiftLab

@@ -7,7 +7,7 @@ import zipfile
 
 import foundation_cli
 import gtamods as gm
-from check_tree import default_seed
+from check_tree import default_seed, local_artifact
 from local_deploy import SEED, validate_names
 from local_profiles import child, plain
 
@@ -37,7 +37,8 @@ default seed only on a fresh install. Keep any imported inventory private.
 def _check_name(name):
     gm.require(re.fullmatch(r"[A-Za-z][A-Za-z0-9_-]{0,63}", name),
                "Choose a name starting with a letter, using up to 64 ASCII letters, digits, _ or -")
-    gm.require(name.lower() not in ("legacy", "ns_seed"), f"Reserved project name: {name}")
+    gm.require(name.lower() not in ("legacy", "ns_seed", "bin", "obj") and
+               not local_artifact(f"{name}/scripts/entry.luau"), f"Reserved project name: {name}")
     validate_names([f"scripts/{name}.luau"])
 
 
