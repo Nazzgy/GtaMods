@@ -181,7 +181,18 @@ function Props:releaseSplit()
     b.splitting,b.removing=nil,nil
 end
 
-function Props:tick(dt,near,state)
+function Props:tick(dt,near,state,generation)
+    -- Batch numbers are local to a save. A pause without a generation must
+    -- retain the consumed flag, even if the bench streams out and back in.
+    if generation~=nil and generation~=self.generation then
+        local b=self.brick
+        self:releaseSplit()
+        remove(self.api,b)
+        -- Keep queued creates tracked until resolved to avoid a second spawn.
+        b.batch,b.consumed=nil,false
+        self.generation=generation
+        self.delay=0
+    end
     self.delay-=dt
     if self.near==near and self.delay>0 then
         local b=self.brick

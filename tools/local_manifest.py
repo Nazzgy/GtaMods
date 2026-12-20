@@ -14,6 +14,7 @@ SCHEMA = "gtamods.project.v2"
 TARGET = {"game": "1.0.2.1", "vodka": "0.8.1", "vise": gm.VISE_VERSION}
 LICENSES = {"licenses/VISE.txt", "licenses/Luau.txt"}
 ENTRIES = "scripts/*.luau"
+LAB_COORDS = "scripts/lib/ns_garage.luau"
 
 
 def template(name, kind, author="GtaMods contributors", version="0.1.0"):
@@ -158,6 +159,11 @@ def resolve(mod, kind):
     marker = mod / "gtamods.json"
     data = load(plain(marker)) if marker.exists() else {}
     own = {p.relative_to(mod).as_posix(): p for p in tree(mod / "scripts")} if (mod / "scripts").exists() else {}
+    # LabDebug explicitly lists the live lab geometry. Keep one source so the
+    # two packages always agree on the file they install at the same path.
+    if mod == gm.ROOT / "mods/LabDebug" and LAB_COORDS in data.get("files", []):
+        gm.require(LAB_COORDS not in own, "LabDebug cannot shadow the Nightshift coordinates")
+        own[LAB_COORDS] = plain(child(gm.LAB, LAB_COORDS))
     if data.get("schema") != SCHEMA:  # Markerless Luau and v1 native projects.
         data = template(name, kind)
         data["files"].extend(f for f in own if f.startswith("scripts/lib/"))
@@ -195,6 +201,8 @@ def stage(home, mod, dest, data):
             source = child(home / "vendor" / gm.BUNDLE, rel)
         elif rel.startswith("scripts/lib/") and Path(rel).stem in deps["shared"]:
             source = child(gm.ROOT, "shared", "luau", Path(rel).name)
+        elif mod == gm.ROOT / "mods/LabDebug" and rel == LAB_COORDS:
+            source = child(gm.LAB, rel)
         else:
             source = child(mod, rel)
         gm.require(source.is_file(), f"Missing declared input: {rel}")

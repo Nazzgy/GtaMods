@@ -1,5 +1,6 @@
--- The active protagonist owns the consumables. A story blob keeps only lab
--- upgrades and quality metadata. It is never a source of sellable inventory.
+-- Pocket counts belong to the protagonist. Lab reserves live in the story
+-- save and move into the pocket only after a confirmed native transfer.
+local Store=require("ns_store")
 local Trade={}
 Trade.__index=Trade
 local function tag(snapshot)
@@ -44,6 +45,30 @@ function Trade:restore(tx,message)
     return false,message
 end
 
+local function balancedWithdrawal(before,after,units,delta)
+    if delta~=0 or units<1 or units>4 or before.stored-(after.stored or 0)~=units then return false end
+    local moved=after.quality-before.quality
+    if moved<40*units or moved>100*units or before.storedQuality-(after.storedQuality or 0)~=moved then
+        return false
+    end
+    for _,field in ipairs({"kits","site","level","workers","batches","ready","stack"}) do
+        if before[field]~=after[field] then return false end
+    end
+    return true
+end
+
+local function receipt(tx,result,cash)
+    local change=result.stock-tx.snap.count
+    local storage=(result.stored or 0).."/"..Store.capacity(result)
+    local text=if tx.labDelta<0 then "Withdrew "..change else
+        "Packed "..(change+tx.labDelta)..(if change+tx.labDelta==1 then " Coke Baggie." else " Coke Baggies.")
+    text..="  Pocket "..result.stock.."/5"
+    if tx.labDelta<0 then text..="  Lab "..storage
+    elseif tx.labDelta>0 then text..="  Stored +"..tx.labDelta.." ("..storage..")" end
+    if tx.delta<0 then text..="  -$"..(-tx.delta).."  /  Wallet $"..cash end
+    return text
+end
+
 -- Native world pickups own the Stash Bag and the pickup animation. The
 -- script only retires the confirmed batch, never grants a second brick.
 function Trade:collected(batch)
@@ -61,7 +86,15 @@ function Trade:poll(ped,dt)
     end
     tx.t+=dt
     local now=self.pocket:read(ped)
-    if now and now.inv==tx.snap.inv and now.count==tx.next.stock then
+    -- If a grant was observed and then consumed, restoring the old save
+    -- would let the same batch or withdrawal be collected twice.
+    if now and (now.inv~=tx.snap.inv or (tx.snap.guid and now.guid~=tx.snap.guid)
+        or (now.count~=tx.snap.count and now.count~=tx.next.stock)
+        or (tx.seen and (now.count~=tx.next.stock or now.guid~=tx.seen))) then
+        return self:fail("Inventory changed unexpectedly. Load the previous save.")
+    end
+    if now and now.count==tx.next.stock then
+        tx.seen=now.guid
         -- Acknowledgement is independent from submission. Wait at least two ticks.
         tx.confirmed+=1
         if tx.confirmed<2 then return true end
@@ -74,20 +107,17 @@ function Trade:poll(ped,dt)
         local result=tx.next
         result.stack=tag(now)
         if not self.base:put(self.base.encode(result)) then return self:fail("Save failed. Load your previous save.") end
-        self.base.state,self.state,self.snap=result,result,now
+        self.base.state,self.state,self.snap,self.source=result,result,now,self.base.raw
         self.pending=nil self.ttl=0
-        local change=result.stock-tx.snap.count
-        local text="Packed "..change..(if change==1 then " Coke Baggie." else " Coke Baggies.").."  Pocket "..now.count.."/5"
-        if tx.delta~=0 then text..=(if tx.delta>0 then "  +$"..tx.delta else "  -$"..(-tx.delta)).."  /  Wallet $"..cash end
-        self.notice=text
+        self.notice=receipt(tx,result,cash)
         vise.log("Nightshift | pocket verified "..tx.snap.count.." -> "..now.count..", cash delta "..tx.delta)
         return true
     end
     tx.confirmed=0
     if tx.t<6 then return true end
-    if now and now.inv==tx.snap.inv and now.count==tx.snap.count and now.guid==tx.snap.guid then
+    if tx.accepted and not tx.seen and now and now.count==tx.snap.count then
         -- No confirmed change. Do not retry on a subsequent tick.
-        return self:restore(tx,"Inventory unchanged. Your batch is safe.")
+        return self:restore(tx,"Pocket unchanged. Lab inventory restored.")
     end
     return self:fail("Inventory changed unexpectedly. Load the previous save.")
 end
@@ -111,13 +141,27 @@ end
 function Trade:book(nextState,delta)
     if self.pending or not self.state or not self.base.valid(nextState) then return false,"Inventory busy." end
     if delta>0 then return false,"Only story Fences can buy loot." end
-    local previous=self.state
+    local previous,inventory=self.state,self.snap.inv
     local owner,gen,raw=self.ped,self.gen,self.source
-    if not self:sync(owner,0,true) or self.gen~=gen or self.source~=raw or previous.stock~=self.state.stock or previous.stack~=self.state.stack then
+    if not self:sync(owner,0,true) or self.gen~=gen or self.source~=raw or self.snap.inv~=inventory
+        or previous.stock~=self.state.stock or previous.stack~=self.state.stack then
         return false,"Inventory changed. Confirm again."
     end
     local units=nextState.stock-self.state.stock
+    local labDelta=(nextState.stored or 0)-(self.state.stored or 0)
+    if labDelta<0 and not balancedWithdrawal(self.state,nextState,units,delta) then
+        return false,"Check your lab withdrawal."
+    end
+    -- A stale result must not refill consumed items or charge another wage.
+    -- New inventory always comes from a withdrawal, a brick or a fresh kit.
+    if labDelta>=0 and (units>0 or labDelta>0) and not (self.state.ready and not nextState.ready)
+        and not (nextState.batches==self.state.batches+1 and nextState.kits==self.state.kits-1) then
+        return false,"No new batch to collect."
+    end
     if units==0 then
+        if delta~=0 and self.base.encode(nextState)==self.base.encode(self.state) then
+            return false,"This purchase has already been processed."
+        end
         local ok,receipt=self.base:book(nextState,delta)
         self.ttl=0
         if ok then self.state=nextState self.source=self.base.raw end
@@ -133,10 +177,12 @@ function Trade:book(nextState,delta)
     local before=self.base.encode(self.state)
     local journal=table.concat({"P3",before,self.base.encode(nextState),tostring(cash),tostring(delta)},"|")
     if not self.base:put(journal) then return false,"Save unavailable." end
-    local tx={journal=journal,old=before,ped=owner,gen=gen,before=cash,snap=self.snap,next=nextState,delta=delta,t=0,confirmed=0}
+    local tx={journal=journal,old=before,ped=owner,gen=gen,before=cash,snap=self.snap,next=table.clone(nextState),
+        delta=delta,labDelta=labDelta,t=0,confirmed=0}
     self.pending=tx
     local reply=self:request(self.snap.count*10+units)
-    if reply==-1 then return self:restore(tx,"Pocket unavailable. Your batch is safe.") end
+    if reply==-1 then return self:restore(tx,"Pocket unavailable. Lab inventory restored.") end
+    tx.accepted=reply==1
     vise.log("Nightshift | awaiting pocket "..self.snap.count.." -> "..nextState.stock)
     return true,nil
 end

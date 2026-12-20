@@ -81,3 +81,90 @@ T.test("malformed saves fail closed",function()
     T.equal(store:sync(),false)
     T.equal(f.writes,0)
 end)
+
+local stack=string.rep("ab",16)
+T.test("N2 through N4 keep pocket metadata and never turn it into lab stock",function()
+    for _,row in {
+        {"N2,0,8,560,0,0,0,2"},
+        {"N3,0,4,380,0,0,0,2,"..stack,stack},
+        {"N4,0,0,0,0,0,0,2,-,90",nil,90},
+        {"N4,0,4,380,0,0,0,2,"..stack..",100",stack,100},
+    } do
+        local f,store,open=fixture()
+        f.payload=row[1]
+        T.equal(store:sync(),true)
+        T.equal(f.payload,row[1])
+        T.equal(store.state.stored,0)
+        T.equal(store.state.storedQuality,0)
+        T.equal(store.state.stack,row[2])
+        T.equal(store.state.ready,row[3])
+        local before=table.clone(store.state)
+        T.equal(store:book(before,0),true)
+        T.equal(f.payload:sub(1,3),"N5,")
+        local loaded=open()
+        T.equal(loaded:sync(),true)
+        for key,value in pairs(before) do T.equal(loaded.state[key],value) end
+        T.equal(f.writes,0)
+    end
+end)
+
+T.test("lab capacity and quality survive a reload and stay in the selected save",function()
+    local f,store,open=fixture()
+    T.equal(store:sync(),true)
+    T.equal(store.state.stored,0)
+    T.equal(store.state.storedQuality,0)
+    for site=0,2 do
+        local s=table.clone(store.state)
+        s.site=site
+        T.equal(Store.capacity(s),8+8*site)
+        s.stored=Store.capacity(s)
+        s.storedQuality=s.stored*(40+30*site)
+        s.ready,s.stack=88,stack
+        T.equal(store:book(s,0),true)
+        local loaded=open()
+        T.equal(loaded:sync(),true)
+        for key,value in pairs(s) do T.equal(loaded.state[key],value) end
+        s=table.clone(loaded.state)
+        s.stored+=1
+        s.storedQuality+=70
+        T.equal(loaded:book(s,-80),false)
+    end
+    local payload=f.payload
+    f.gen,f.payload=2,nil
+    T.equal(store:book(table.clone(store.state),-80),false)
+    T.equal(store:sync(),true)
+    T.equal(store.state.stored,0)
+    T.equal(store.state.storedQuality,0)
+    f.gen,f.payload=3,payload
+    T.equal(store:sync(),true)
+    T.equal(store.state.stored,24)
+    T.equal(store.state.storedQuality,2400)
+    T.equal(f.writes,0)
+end)
+
+T.test("invalid storage never changes inventory or wallet",function()
+    local f,store=fixture()
+    T.equal(store:sync(),true)
+    for _,pair in {{-1,0},{1.5,90},{0,1},{1,39},{2,201},{1,50.5},{"1",60},{1,false},{nil,100},{1,nil}} do
+        local s=table.clone(store.state)
+        s.stored,s.storedQuality=pair[1],pair[2]
+        T.equal(store:book(s,-80),false)
+    end
+    T.equal(f.payload,nil)
+    T.equal(f.writes,0)
+end)
+
+T.test("truncated and noncanonical saves cannot discard storage or a ready brick",function()
+    local f,store=fixture()
+    local base="N5,0,0,0,0,0,0,1,"
+    for _,payload in {
+        base.."-,-",base.."-,-,1",base.."-,-,1,",base.."-,-,1,80,0",
+        base.."-,-,00,0",base.."-,-,9,630",base.."-,-,x,0",base.."-,-,1,101",
+        base.."invalid,-,0,0",base.."-,invalid,0,0","N4,0,0,0,0,0,0,1,-,-",
+    } do
+        f.payload=payload
+        T.equal(store:sync(),false)
+        T.equal(store.state,nil)
+        T.equal(f.payload,payload)
+    end
+end)

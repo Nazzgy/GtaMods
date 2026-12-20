@@ -27,6 +27,26 @@ class ToolTests(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         self.root = Path(tmp.name)
 
+    def test_lab_debug_uses_only_the_two_runtime_dependencies(self):
+        import local_manifest as manifest
+        kit = self.root / "vendor" / gm.BUNDLE
+        mod = gm.resolve_mod("LabDebug")
+        for name in manifest.LICENSES | {"scripts/lib/vise_helpers.luau"}:
+            path = kit / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(b"fixture")
+        data = manifest.resolve(mod, "luau")
+        dest = self.root / "stage"
+        manifest.stage(self.root, mod, dest, data)
+        self.assertEqual(set(data["files"]) - manifest.LICENSES, {
+            "scripts/NightshiftDebug.luau", "scripts/lib/lab_debug.luau",
+            "scripts/lib/ns_garage.luau", "scripts/lib/vise_helpers.luau"})
+        self.assertEqual((dest / "scripts/lib/vise_helpers.luau").read_bytes(), b"fixture")
+        self.assertEqual((dest / "scripts/lib/ns_garage.luau").read_bytes(),
+                         (gm.LAB / "scripts/lib/ns_garage.luau").read_bytes())
+        self.assertFalse({"scripts/NightshiftDebug.luau", "scripts/lib/lab_debug.luau"}
+                         & set(manifest.nightshift()["files"]))
+
     def evaluate(self, text):
         log = self.root / "vise.log"
         log.write_text(text, encoding="utf-8")

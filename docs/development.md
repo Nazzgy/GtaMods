@@ -68,6 +68,7 @@ python -I -B tools/gtamods.py package $demo
 | Check an isolated Luau project | `python -I -B tools\gtamods.py test examples/Hello` |
 | Run the platform suite without the game | `python -I -B tools\gtamods.py test` |
 | Check a specific mod, for example Nightshift | `python -I -B tools\gtamods.py test NightshiftLab` |
+| Check [LabDebug](../mods/LabDebug/README.md) separately with Nightshift's garage coordinates and VISE helpers | `python -I -B tools\gtamods.py test LabDebug` |
 | Look up a game function offline | `python -I -B tools\gtamods.py find PLAYER_PED_ID` |
 | Show the available commands | `python -I -B tools\gtamods.py --help` |
 

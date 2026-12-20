@@ -5,6 +5,7 @@ Each active mod lives in its own directory. Work from the repository root when i
 | Project | Role |
 | --- | --- |
 | [DevTools](DevTools/README.md) | Read-only instrumentation for isolated test sessions |
+| [LabDebug](LabDebug/README.md) | Optional test positions for Nightshift Lab |
 | [Nightshift Lab](NightshiftLab/README.md) | Optional native and Luau integration project |
 
 ## Create a project

@@ -1,8 +1,8 @@
-# Nightshift Lab 0.4.2
+# Nightshift Lab 0.4.3
 
 Nightshift Lab is the first step toward building a criminal empire in GTA VI story mode. Make your first batch by hand and decide whether to take a whole brick to a Fence or split it into baggies for your own use. Spend your earnings on better equipment, more storage and a crew.
 
-**Version 0.4.2 has one lab**, inside the Abandoned Garage near VCIA. You can upgrade the workbench and storage at this location.
+**Version 0.4.3 has one lab**, inside the Abandoned Garage near VCIA. The building can be occupied. Its side door may be locked and an occupant may react to your presence.
 
 **Requirements.** This version targets GTA VI **1.0.2.1** on Windows x64, VODKA 0.8.1 and [VISE 0.9.1](https://github.com/letilav0/VISE/releases/tag/v0.9.1). It requires both `vise-luau.asi` and the included `NightshiftPocket.asi` (0.4.1). Keep a separate story save before trying this build. Use it offline only.
 
@@ -14,7 +14,7 @@ The [current roadmap](https://github.com/Nazzgy/GtaMods/issues/2) focuses on gro
 - **Lab ownership.** Buy labs across multiple tiers in different types of buildings. Compare the price, storage capacity and room for equipment before buying.
 - **Staffed workstations.** Install equipment and put hired workers at the benches while keeping the option to make batches yourself.
 
-Longer term, the plan is to let you **take on hitman contracts**, **own a nightclub** and **fight rival gangs for territory**. The guide below covers version 0.4.2.
+Longer term, the plan is to let you **take on hitman contracts**, **own a nightclub** and **fight rival gangs for territory**. The guide below covers version 0.4.3.
 
 ## Your first batch
 
@@ -24,14 +24,23 @@ Close the phone and follow the interaction prompts on foot. Use the button shown
 
 1. Take a kit from the **supply cooler**. If the cooler is empty, the prompt offers one for $80.
 2. Walk to the **workbench** with the kit in your right hand. The short pickup gesture stops as soon as you move. Place the kit, stay close and press the interaction button when **NOW!** appears. Timing affects how many baggies you get if you split the brick.
-3. The finished brick appears on the **same workbench** beside the scale and test tubes. Choose one of the two actions below to collect it.
+3. The finished brick appears on the **same workbench** beside the scale and test tubes. Choose how to collect it.
 
 | At the workbench | Result |
 | --- | --- |
 | **Interact** at the game's **Cocaine** prompt | Let the game pick up the whole brick and put it in a Stash Bag. |
-| **E** on keyboard or **D-pad right** on controller | Split the brick directly into **Coke Baggies** in your pocket. The pocket holds up to five. |
+| **E** or **D-pad right** | Split the brick into **Coke Baggies**. Fill your pocket up to five and store the rest in the lab. |
+| **Shift + E** or **A + D-pad right** | Split the brick and store the entire batch in the lab. |
 
-Stand on the right side of the workbench, next to the finished package. If the game shows **Cocaine (Full)**, free space in your Stash Bags or choose the pocket option. The game manages carrying, storing and selling whole bricks. Nightshift does not add a second copy to your inventory.
+Stand on the right side of the workbench, next to the finished package. If the game shows **Cocaine (Full)**, free space in your Stash Bags or split the brick. If there is too little space for the selected split, the brick stays on the bench.
+
+## Lab storage
+
+Select **Nightshift** on the phone to see pocket and lab counts. The lab starts with space for **8 baggies**. Dani's two storage upgrades increase that to **16** and **24**. The pocket limit stays at five.
+
+Use **Take baggies** at the idle workbench to refill your pocket. Each press moves up to four baggies, limited by free space. If you have an active phone request, finish or cancel it first. You can store new output here, but the lab cannot take back items you already carry.
+
+Older saves start with an empty lab stockpile and keep their existing progress. Keep a backup before updating. Once you save with the new storage format, use 0.4.3 or later for that slot.
 
 ## Selling a whole brick
 
@@ -45,11 +54,11 @@ Calls queue requests. Money and items change hands only after you confirm at the
 | --- | --- | --- |
 | Mia | Buy a kit for $80 | Supply cooler |
 | Nico | Upgrade the workbench | Workbench |
-| Dani | Expand kit storage and unlock a crew slot | Workbench |
+| Dani | Expand kit and baggie storage and unlock a crew slot | Workbench |
 | Nightshift Crew | Hire a worker | Workbench |
 | Shift Manager | Start or stop a shift at $45 per completed batch | Workbench |
 
-The crew produces **pocket baggies** only. Make a manual batch to collect a whole brick. One worker takes 60 seconds per batch, two take 30 seconds. Crew members are simulated. Manual work takes priority. Shifts stop if you leave, enter a vehicle, switch characters or run out of supplies or pocket space.
+The crew produces **baggies** and sends any excess to the lab. Make a manual batch to collect a whole brick. One worker takes 60 seconds per batch, two take 30 seconds. Crew members are simulated. Manual work takes priority. Shifts stop if you leave, enter a vehicle, switch characters or lack supplies or space for a complete batch.
 
 ## Cash and saves
 
@@ -99,6 +108,8 @@ For a first migration only, append `--legacy <path-to-v0.1-save.txt>` to the sta
 4. Keep `scripts/NightshiftLab.luau` as the only Nightshift entry point. Copy its helpers to `scripts/lib`, including `vise_helpers`, `world_nav` and `prompt_helpers`. In VODKA, use **Mods → Scripts → NightshiftLab.luau** to switch gameplay on or off between sessions. There is no F4 panel.
 
 ## Verification
+
+For isolated development sessions, the [optional LabDebug add-on](../LabDebug/README.md) provides three test positions. The standard Nightshift package excludes it.
 
 For a manual build, run the offline checks from the same PowerShell session. Use a fresh support directory with only the test harness so a missing runtime library fails the test.
 

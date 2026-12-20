@@ -1,4 +1,4 @@
--- Nightshift Lab 0.4.2 | VISE 0.9.1 | offline story mode
+-- Nightshift Lab 0.4.3 | VISE 0.9.1 | offline story mode
 local H=require("vise_helpers")
 local Nav=require("world_nav")
 local Wallet=require("ns_wallet").new(vise.native)
@@ -117,7 +117,7 @@ local function tick(dt)
     status("player and save ready")
     mapTick(elapsed)
     local near=Flow.near(p)
-    Props:tick(elapsed,near,Store.state)
+    Props:tick(elapsed,near,Store.state,Store.gen)
     wasClose=near
     diagnostics-=elapsed
     if diagnostics<=0 then
@@ -138,7 +138,9 @@ local function tick(dt)
     local inside=Flow.inside(p)
     if inside and not wasInside then
         log("arrived inside the Abandoned Garage")
-        notice(if Store.state.ready then "Your brick is waiting on the workbench." else "Start at the supply cooler. Call Mia for supplies.")
+        if Store.state.ready then notice("Your brick is waiting on the workbench.")
+        elseif Store.state.stored>0 then notice("Lab storage: "..Store.state.stored.." baggies. Refill at the workbench.")
+        else notice("Start at the supply cooler. Call Mia for supplies.") end
     end
     wasInside=inside
     local phoneOpen=vise.gameui.phone and vise.gameui.phone.is_open and vise.gameui.phone.is_open()
@@ -148,7 +150,8 @@ local function tick(dt)
     local splitKey=vise.input.just_pressed("E")
     local splitPad=vise.input.pad_just_pressed("DPAD_RIGHT")
     local nativeKey=vise.input.is_down("F") or vise.input.pad_is_down("Y")
-    local hint=Collection:tick(elapsed,p,shown,splitKey or splitPad,nativeKey)
+    local storeAll=(splitKey and vise.input.is_down("SHIFT")) or (splitPad and vise.input.pad_is_down("A"))
+    local hint=Collection:tick(elapsed,p,shown,splitKey or splitPad,nativeKey,storeAll)
     if hint then notice(hint) end
     if interact then
         local fresh=position()

@@ -1,4 +1,4 @@
-# Nightshift Lab 0.4.2
+# Nightshift Lab 0.4.3
 
 Target GTA VI 1.0.2.1 in offline story mode on Windows x64 with VISE 0.9.1. Load a single Luau entry point and the NightshiftPocket plugin. Use the game's phone, map and interaction prompts. Do not bind F4, display a desktop panel, move the player or change the garage doors.
 
@@ -9,15 +9,20 @@ Target GTA VI 1.0.2.1 in offline story mode on Windows x64 with VISE 0.9.1. Load
 - Keep the doorway clear. Offer work only inside the garage at floor level. Do not accept an interaction from the street, roof, a vehicle or a different station.
 - Carry a kit from the supply cooler to the workbench, start the batch and show the timed **NOW!** cue. Leave the finished brick on the same workbench as the scale and test tubes. No second mod table or packing step.
 - Expand storage and staff capacity within this garage. Charge the crew wage only for completed work. End the shift when the player leaves or changes character or save.
+- Stop a shift on exit even while a brick is waiting or a completed delivery is being confirmed. Discard its queued stop request so it cannot start another shift on return. A completed delivery may settle once.
 
 ## Inventory and money
 
 - **Interact** uses the stock **Cocaine** prompt. Only one physical pickup is permitted for a ready batch. Let the title manage the bag, animation and inventory. A direct slot grant was readable as loot in the inventory tree but did not make the character carry a bag.
-- **E** or **D-pad right** splits the brick directly into pocket **Coke Baggies**. Quality affects the quantity. Respect the five-item limit and reconcile the count after normal game use. Crew shifts produce pocket baggies only.
+- Compare bag counts only within one continuous visit to the workbench. A brick acquired elsewhere cannot close a waiting batch. Scope the pickup and split reservation to the loaded save generation and batch. Leaving the room alone must not clear a consumed pickup.
+- **E** or **D-pad right** splits the brick into **Coke Baggies**. Quality affects the quantity. Fill the five-item pocket first and put any excess in lab storage. Hold **Shift** or controller **A** while splitting to store the entire batch. Crew shifts use the same pocket-first rule. If the chosen destinations cannot hold the full batch, leave the brick or crew supplies untouched and charge no wages.
+- Keep 8, 16 or 24 baggies in the lab at storage levels 0, 1 or 2. Show both counts on the phone and let the player refill at the idle bench in groups of up to four. Confirm a pocket delivery before committing its storage debit. Keep lab inventory separate from carried items across character switches and save reloads. Old saves start with an empty lab stockpile.
 - Leave commodity sales and pricing entirely to the story-mode Fence under **Narcotics**. Nightshift has no buyer contact, custom sale interaction or cash reward for goods.
 - Keep the bank untouched. Reject unsupported builds, insufficient cash and unavailable inventory. Record pending transactions and never replay uncertain transfers. Keep local seed data private and never import legacy dollars.
 
 ## Acceptance checks
+
+The optional LabDebug project runs only when explicitly installed for testing. It may move a living player on foot to the approach, cooler or workbench on request. Block movement on load, during character changes, in vehicles and while the phone is open. Do not include it in the Nightshift release. Debug positioning cannot establish a walk through the side door or movement during pickup.
 
 Run the offline VISE suite and native tests. In a separate story save, verify navigation, side-door access, station alignment, timing, both workbench choices, missing-bag behavior, full pockets, crew output and save reload. Check that one brick cannot be collected twice. Verify the Fence offer, commodity removal and wallet change independently before reporting any payout. Record in-game observations separately from offline test results.
 

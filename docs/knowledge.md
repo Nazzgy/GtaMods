@@ -2,7 +2,7 @@
 
 Use [Graphify for source relationships and REA when needed](analysis.md). Record the checkout revision and its local changes. For artifact-specific claims include a digest and the observed build identity.
 
-Use this register to find an existing implementation, its tests and the limit of each result. The shared target is Windows x64, offline story mode, GTA VI 1.0.2.1, VODKA 0.8.1 and VISE 0.9.1. [Nightshift Lab](../mods/NightshiftLab/README.md) pairs its 0.4.2 entry script with Nightshift Pocket 0.4.1. The [specification](../mods/NightshiftLab/SPEC.md) defines gameplay acceptance.
+Use this register to find an existing implementation, its tests and the limit of each result. The shared target is Windows x64, offline story mode, GTA VI 1.0.2.1, VODKA 0.8.1 and VISE 0.9.1. [Nightshift Lab](../mods/NightshiftLab/README.md) pairs its 0.4.3 entry script with Nightshift Pocket 0.4.1. The [specification](../mods/NightshiftLab/SPEC.md) defines gameplay acceptance.
 
 ## Evidence register
 
@@ -75,7 +75,7 @@ The [offline checks](../mods/DevTools/README.md#check-the-probe-offline) exercis
 
 ### Nightshift gameplay
 
-The [offline Nightshift run](development.md#routine-checks) passed 66/66 staged Luau cases and the native CTest `guarded_grant`.
+The [offline Nightshift run](development.md#routine-checks) for 0.4.3 passed 89 staged Luau cases and the native CTest `guarded_grant`. The separate LabDebug test run passed nine cases.
 
 | Status | Producer and consumer | What the evidence covers |
 | --- | --- | --- |
@@ -87,6 +87,17 @@ The [offline Nightshift run](development.md#routine-checks) passed 66/66 staged 
 | Known issue | Looping grip → walking interrupted | The [specification](../mods/NightshiftLab/SPEC.md#acceptance-checks) records this on 1.0.2.1. Keep the gesture short and retest immediate movement after taking supplies. |
 | Known issue | Collectible display props → duplicate loot | The [prior live finding](../mods/NightshiftLab/SPEC.md#acceptance-checks) explains why a display cannot serve as a stock counter. [Prop tests](../mods/NightshiftLab/tests/props.test.luau) cover repeated scene updates after collection. |
 | Unverified | Story-mode Fence → inventory and wallet | Check the actual offer, item removal and cash change separately, then save and reload. The [trade layer](../mods/NightshiftLab/scripts/lib/ns_trade.luau) rejects custom sales. |
+
+### Storage and pickup checks for 0.4.3
+
+Two disposable story sessions used VISE 0.9.0 with local changes on `86948b3` before the project layout changed. The test scripts supplied some actions directly to the flow handler. No test scripts or debug positions belong in the regular package.
+
+- **Observed live.** A scheduled VODKA controller press at the stock pickup changed the carried bag and brick counts from zero to one. Two later presses opened lab status. The displayed loot value was $1,200 and the pocket cash balance stayed unchanged. A Fence sale remains unverified.
+- **Observed live with scripted input.** A kit cost $80. The player walked carrying the case. On-time and late batches scored 100 and 49. Storing a two-baggie split left three in the pocket and two at the lab. After reloading the script, withdrawing both left five in the pocket and zero in storage. A repeat did not duplicate them. This did not test a full story save reload or physical key bindings.
+- **Observed live with scripted input.** A full pocket sent two new baggies to storage. A worker then consumed one kit, added two more and earned $45. In a separate shift, leaving the lab after one completed delivery stopped the next batch without another charge.
+- **Observed live.** The item database returned a maximum of five for Coke Baggie in the pocket slot. Keep extra items in storage. The native plugin reserves request codes 71 through 74 for bag operations.
+- **Known site issue.** The side door was locked and the occupant turned hostile. Check access and occupancy on separate saves before selecting a permanent starter site.
+- **Known debug issue.** A player can appear ready during loading and fall through an unstreamed floor. [LabDebug](../mods/LabDebug/README.md) now checks the loading screen and two floor readings before moving. All three positions worked once the room was loaded. The rejected startup case is covered by offline tests.
 
 ## Repeatability on Windows x64
 

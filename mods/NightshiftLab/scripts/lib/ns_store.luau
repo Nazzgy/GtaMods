@@ -4,6 +4,17 @@ Store.__index=Store
 local KEY="NightshiftLab.2"
 local fields={"kits","stock","quality","site","level","workers","batches"}
 
+function Store.capacity(s)
+    return 8+8*s.site
+end
+
+local function validStorage(s)
+    local count,quality=s.stored,s.storedQuality
+    if count==nil and quality==nil then return true end -- Original seed format.
+    return type(count)=="number" and count%1==0 and count>=0 and count<=Store.capacity(s)
+        and type(quality)=="number" and quality%1==0 and quality>=40*count and quality<=100*count
+end
+
 local function valid(s)
     if type(s)~="table" then return false end
     for _,key in fields do
@@ -13,33 +24,48 @@ local function valid(s)
     return (s.ready==nil or (type(s.ready)=="number" and s.ready%1==0 and s.ready>=40 and s.ready<=100))
         and (s.stack==nil or (type(s.stack)=="string" and #s.stack==32 and not s.stack:find("[^0-9a-f]")))
         and s.site<=2 and s.level<=math.min(2,s.site+1) and s.workers<=s.site
-        and s.kits<=4*2^s.site and s.stock<=8+8*s.site
+        and s.kits<=4*2^s.site and s.stock<=8+8*s.site and validStorage(s)
         and s.quality>=40*s.stock and s.quality<=100*s.stock
 end
 
-local function encode(s)
-    local values={if s.ready then "N4" elseif s.stack then "N3" else "N2"}
+-- Old saves still need a canonical byte comparison. All new writes use N5,
+-- with fixed slots for the pocket GUID, ready brick and both storage totals.
+local function serialize(s,legacy)
+    local version="N5"
+    if legacy then version=if s.ready then "N4" elseif s.stack then "N3" else "N2" end
+    local values={version}
     for _,key in fields do table.insert(values,tostring(s[key])) end
-    if s.ready then
-        table.insert(values,s.stack or "-")
-        table.insert(values,tostring(s.ready))
-    elseif s.stack then table.insert(values,s.stack) end
+    if version~="N2" then table.insert(values,s.stack or "-") end
+    if version=="N4" or version=="N5" then table.insert(values,tostring(s.ready or "-")) end
+    if not legacy then
+        table.insert(values,tostring(s.stored or 0))
+        table.insert(values,tostring(s.storedQuality or 0))
+    end
     return table.concat(values,",")
+end
+
+local function encode(s)
+    return serialize(s,false)
 end
 
 local function decode(blob)
     if type(blob)~="string" then return nil end
     local items=string.split(blob,",")
-    if not ((items[1]=="N2" and #items==#fields+1) or (items[1]=="N3" and #items==#fields+2)
-        or (items[1]=="N4" and #items==#fields+3)) then return nil end
-    local s={}
+    local version=items[1]
+    if not ((version=="N2" and #items==#fields+1) or (version=="N3" and #items==#fields+2)
+        or (version=="N4" and #items==#fields+3) or (version=="N5" and #items==#fields+5)) then return nil end
+    -- Old stock is pocket metadata only. Never award it as stored goods.
+    local s={stored=0,storedQuality=0}
     for i,k in fields do s[k]=tonumber(items[i+1]) end
-    if items[1]=="N3" then s.stack=items[#items] end
-    if items[1]=="N4" then
-        s.ready=tonumber(items[#items])
-        if items[#items-1]~="-" then s.stack=items[#items-1] end
+    local stack=items[#fields+2]
+    if stack and stack~="-" then s.stack=stack end
+    if version=="N4" or version=="N5" then s.ready=tonumber(items[#fields+3]) end
+    if version=="N5" then
+        s.stored=tonumber(items[#fields+4])
+        s.storedQuality=tonumber(items[#fields+5])
+        if not s.stored or not s.storedQuality then return nil end
     end
-    if not valid(s) or encode(s)~=blob then return nil end
+    if not valid(s) or serialize(s,version~="N5")~=blob then return nil end
     return s
 end
 
@@ -49,6 +75,8 @@ Store.key=KEY
 
 function Store.new(ui,wallet,seed)
     assert(valid(seed),"invalid local inventory")
+    seed=table.clone(seed)
+    seed.stored,seed.storedQuality=seed.stored or 0,seed.storedQuality or 0
     return setmetatable({ui=ui,wallet=wallet,seed=seed},Store)
 end
 

@@ -251,6 +251,36 @@ T.test("collecting a display cannot farm more world loot from the same batch",fu
     T.equal(g.objects[brick],nil)
 end)
 
+T.test("only a different save can reuse a collected batch number",function()
+    local p,g=fake()
+    local s={ready=96,batches=32,stock=2}
+    for _=1,12 do p:tick(.2,true,s,1) end
+    assert(p:available(32))
+    g.objects[brick]=nil
+    p:tick(.01,true,s,1)
+    T.equal(p.brick.consumed,true)
+    p:tick(.1,false)
+    for _=1,12 do p:tick(.2,true,s,1) end
+    T.equal(g.created[brick],1)
+    p:tick(.1,false)
+    p:tick(.01,false,s,2)
+    T.equal(p.brick.consumed,false)
+    for _=1,12 do p:tick(.2,true,s,2) end
+    T.equal(g.created[brick],2)
+    assert(p:available(32))
+end)
+
+T.test("a pending split in another save cannot hide the new save's pickup",function()
+    local p,g=fake()
+    local s={ready=96,batches=32,stock=2}
+    for _=1,12 do p:tick(.2,true,s,1) end
+    assert(p:reserveSplit(32))
+    for _=1,12 do p:tick(.2,true,s,2) end
+    T.equal(g.created[brick],2)
+    assert(p:available(32))
+    assert(not p:removedForSplit())
+end)
+
 T.test("splitting must remove the real pickup before a pocket grant",function()
     local p,g=fake()
     local s={ready=96,batches=32,stock=2}

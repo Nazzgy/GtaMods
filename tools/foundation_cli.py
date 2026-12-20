@@ -191,7 +191,7 @@ def register(commands):
     for cmd in (doctor, init):
         cmd.add_argument("--vodka-zip", type=Path, help="Local original vodka-win64.zip for v0.8.1")
     test = command("test", _build, "Run the offline platform suite or a single named project")
-    test.add_argument("mod", nargs="?", help="Project directory. Omit to test the four platform examples")
+    test.add_argument("mod", nargs="?", help="Project name, e.g. NightshiftLab or LabDebug. Omit to test the four platform examples")
     build = command("build", _build, "Build and test one named project, recording its file hashes")
     build.add_argument("mod")
     for cmd in (test, build):
