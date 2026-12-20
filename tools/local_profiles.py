@@ -11,6 +11,7 @@ import stat
 import subprocess
 import sys
 import tempfile
+import time
 import zipfile
 
 from gtamods import (BUNDLE, PACKAGES, ROOT, RUNNER_ZIP, SDK, VISE_VERSION,
@@ -52,7 +53,19 @@ def save(path, data):
     with tempfile.NamedTemporaryFile("w", dir=path.parent, encoding="utf-8", delete=False) as out:
         json.dump(data, out, indent=2, ensure_ascii=False, allow_nan=False)
         out.write("\n")
-    os.replace(out.name, path)
+    # A Windows monitor can briefly hold the live snapshot without delete sharing.
+    try:
+        for attempt in range(6):
+            try:
+                os.replace(out.name, path)
+                return
+            except PermissionError as exc:
+                if Path(path).name != "result.json" or getattr(exc, "winerror", None) not in (5, 32) or attempt == 5:
+                    raise
+                time.sleep(0.02 * (attempt + 1))
+    except OSError:
+        Path(out.name).unlink(missing_ok=True)
+        raise
 
 
 def plain(path):

@@ -28,6 +28,32 @@ def put(path, data=b"fixture"):
 
 
 class ProfileGuardTests(unittest.TestCase):
+    def test_only_live_snapshot_retries_a_transient_windows_lock(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "result.json"
+            profiles.save(path, {"tick": 1})
+            locked = PermissionError("test lock")
+            locked.winerror = 5
+            replace = os.replace
+            with patch.object(profiles.time, "sleep"), patch.object(profiles.os, "replace") as swap:
+                def once(src, dst):
+                    if swap.call_count == 1:
+                        raise locked
+                    replace(src, dst)
+                swap.side_effect = once
+                profiles.save(path, {"tick": 2})
+                self.assertEqual(swap.call_count, 2)
+                self.assertEqual(profiles.load(path), {"tick": 2})
+                swap.side_effect = locked
+                with self.assertRaises(PermissionError):
+                    profiles.save(path, {"tick": 3})
+                self.assertEqual(swap.call_count, 8)
+                with self.assertRaises(PermissionError):
+                    profiles.save(path.with_name("profile.json"), {})
+                self.assertEqual(swap.call_count, 9)
+            self.assertEqual(profiles.load(path), {"tick": 2})
+            self.assertEqual(list(path.parent.iterdir()), [path])
+
     def test_cli_selects_doctor_mode_and_defaults_to_live(self):
         parser = argparse.ArgumentParser()
         cli.register(parser.add_subparsers(dest="action", required=True))

@@ -18,6 +18,73 @@ The platform covers the offline CLI, templates, shared modules, developer profil
 | **Unverified** | The named outcome needs direct evidence. |
 | **Known issue** | Prior evidence documents a failure mode. Keep its trigger and regression check together. |
 
+### NPC knockout, carry and vehicle entry
+
+[Abduction Mod #3, stage 1](https://github.com/Nazzgy/GtaMods/issues/3) · GtaMods `d3eaec8`, GTA VI Xbox Series 1.0.2.1 (`xboxsx-930`), VISE 0.9.1. The [live trial](#carrylab-in-the-authoring-profile) covers knockout, explicit wake-up and carrying. The [vehicle trials](#carrylab-vehicle-interactions) confirm a trunk handoff. The rear-seat handoff remains open.
+
+| Status | Check | Result and limit |
+| --- | --- | --- |
+| Verified offline | [VISE profile][npc-profile] → local x64 image | SHA-256 `e95020b2fa4a721db3df59fdecf75621730ac559d8835252f6c3b658d5a08993`, image size and PE timestamp matched. At each [catalog][npc-natives] RVA, the function bounded by the PE exception table contained its native ID for `TASK_KNOCKED_OUT`, `TASK_CARRIABLE` and `TASK_ENTER_VEHICLE`. This checks identity only. |
+| Source only | [Unarmed KO pairs][npc-melee] → recovery | In `gameplay@melee@unarmed@chr_jason@noncombat` and the corresponding `chr_lucia` dictionary, `takedown_front_d2_v1_ko_punch_att` and `_vic` have matching durations within each pair. The clips alone establish neither survival nor recovery. |
+| Source only | [Injured character][npc-pairs] → carry | Under `gameplay@interaction_ped@carry@injured`, `pickup_body`, `carried` and `putdown_body@to_ground` each have matching `ped1` and `ped2` clips. Separate `carry@loco` dictionaries cover walking, turning and stopping. The [Nightshift gesture](../mods/NightshiftLab/scripts/lib/ns_motion.luau) handles a box. A human carry still needs two aligned actors and working controls. |
+| Source only | [Sedan storage][npc-pairs] → [rear seat][npc-car] | `veh_storage@car@sedan` has paired `stow` and `remove` clips. Both standard rear seats have an `unconscious` clip under `normal@base` (8.433 s). Filtering `gameplay@vehicles@car@enter@` for `@rear_` found 348 clips in 83 dictionaries. None clearly identifies a carrier placing a passive passenger. Storage, entry and a seated pose are separate findings. |
+| Source only | [Script index][npc-scripts] → candidate scenarios | Intersect the program rows containing all three task IDs above. Twenty of 746 match, including `motelgetpainkillers` and `bankheistprepcartelkidnap`. Counts give no actor or execution order. [Story scenes][npc-story] explicitly reference a trunk in `mtl_pain@ig13_into_trunk_igsc` and `ban_carte@ig11_remove_from_trunk`. They do not establish rear-seat placement. |
+
+**Seat acceptance.** Observe both actors at a rear door and verify the same NPC occupies the intended seat. A forced seat assignment, a trunk interaction or a successful animation request cannot pass the rear-door check.
+
+[npc-profile]: https://github.com/letilav0/VISE/blob/9fea479fcf67e9f4b1d04b67640e50acb59873b8/profiles/1.0.2.1.json
+[npc-natives]: https://github.com/letilav0/VISE/blob/9fea479fcf67e9f4b1d04b67640e50acb59873b8/profiles/natives.1.0.2.1.json
+[npc-melee]: https://github.com/ragetools/vi-data/blob/83e3ab27f58fd6afef54bd1ba0d0a09052468b33/clips/anim/ingame/gameplay/clip_melee.json
+[npc-pairs]: https://github.com/ragetools/vi-data/blob/83e3ab27f58fd6afef54bd1ba0d0a09052468b33/clips/anim/ingame/gameplay/interaction_ped/clip_interaction_ped.json
+[npc-car]: https://github.com/ragetools/vi-data/blob/83e3ab27f58fd6afef54bd1ba0d0a09052468b33/clips/anim/ingame/gameplay/vehicles/clip_car.json
+[npc-scripts]: https://github.com/ragetools/vi-data/blob/83e3ab27f58fd6afef54bd1ba0d0a09052468b33/scripts.json
+[npc-story]: https://github.com/ragetools/vi-data/blob/83e3ab27f58fd6afef54bd1ba0d0a09052468b33/clips/anim/ingame/scripted/clip_story.json
+
+### CarryLab in the authoring profile
+
+[Trial procedure](../mods/CarryLab/README.md) for [#3](https://github.com/Nazzgy/GtaMods/issues/3). Local changes on `d3eaec8`, GTA VI 1.0.2.1, VODKA 0.8.1, VISE 0.9.1, Series X, 2560×1440, hardware RT, RTX 4070 Ti SUPER, driver 621.40. Each trial used `launch authoring --scenario carry --title-a --frames --hud-dx12 --hold 110 --timeout 225 --close`. The trigger, actor placement and carry method changed during development. These are functional observations.
+
+| Check | Observation | Limit |
+| --- | --- | --- |
+| Setup | The first scan found no eligible NPC. On the second run an ambient civilian stayed 22.7 units away. | Both sessions passed startup only. Later trials placed the selected civilian beside the player before measuring. |
+| Knockout and wake | On the fourth run, the same subject fell, retained 10 HP and set `WAS_PED_KNOCKED_OUT`. The renderer showed **Pick Up** and **Loot**. After `_REMOVE_KNOCKED_OUT_STATE` the flag cleared, health read 75 and the subject stood up. | `IS_PED_INCAPACITATED` stayed false during KO. This was an explicit wake request. |
+| Manual animation experiment | In trial three the original paired clips played with the NPC too low and the player stationary. Trial four corrected height and allowed movement by shortening the carrier's clip. | The hold looked unsupported and the NPC became mission-owned during release. The script stopped. This path was removed in favor of stock interaction. |
+| First stock attempt | The fifth run recorded a second knockout and 3.09 units of player movement, with no carry link in 13 samples. **Pick Up** appeared after the player moved closer. | A Windows lock interrupted the result snapshot after the sequence. The test now retries a transient snapshot replacement and a fixture checks that a persistent failure still surfaces. |
+| Stock pickup and walk | The sixth run added one approach step and held Y. The game lifted the same NPC without scripted attachment or paired playback. All 12 carry samples reported a link, with 2.68 units of travel and a 135° turn. | Y did not release the NPC. The **Drop** prompt showed Space, mapped to X on this setup. The check correctly failed. |
+| Observed live · complete trial | Trial seven used X for **Drop**. One ambient civilian survived KO, stood after explicit wake-up, then remained knocked out during the second pickup. The game supplied the entire pickup, shoulder carry and put-down. All 12 carry samples confirmed the same linked passenger. Maximum displacement from the start of carrying was 1.78 world units and peak angular deviation was 177.2°. Renderer frames showed the approach, lift, movement, turn, stop and release. | This covers one complete trial with a prepared starting position. After release the NPC had 10 HP, remained knocked out and was no longer linked. Spontaneous recovery, a second wake after release and vehicle entry were not checked. |
+
+All seven processes closed with exit code 0 and passed the original-file check. The final session ran for 190.8 s. The [script](../mods/CarryLab/scripts/CarryLab.luau) had SHA-256 `ed9602f795d097dfb97fb70605e1fcfa37a02890d68efd42894f65c3e728387a`. The [observer](../tools/local_carry.py) checks signals separately from visual review. The [scenario tests](../tools/tests/test_scenarios.py) include a negative case for walking without a subject.
+
+### CarryLab vehicle interactions
+
+Local changes on `d3eaec8`, GTA VI Xbox Series 1.0.2.1, VISE 0.9.1, VODKA 0.8.1. Same Series X, 2560×1440, hardware RT, RTX 4070 Ti SUPER and 621.40 driver as the ground trial. [Run each route separately](../mods/CarryLab/README.md#vehicle-trials) in the disposable authoring profile. The script prepared the NPC and a Vapid Stanier G2, then used the game's own controls for the handoff. No seat warp or scripted attachment was involved.
+
+| Check | Observation | Limit |
+| --- | --- | --- |
+| Approach | The first attempt from behind the sedan dropped the NPC and put the player in the car. Two setup attempts missed the pickup or lost the returning subject. | A closer approach produced **Open**. The first open-trunk trial exposed **Clear & Stow Body**. Opening the lid alone left the NPC on the player's shoulder. |
+| Observed live · trunk | After **Open**, tapping X selected **Clear & Stow Body**. The game switched cameras, animated the lift into the trunk and offered **Remove Body**. The same civilian stayed alive at 10 HP with KO set. In 26 consecutive samples both the parent and attachment checks matched the sedan and the seat check returned no occupant matching the NPC. | Only a stationary Stanier G2 was checked. This route can clear existing trunk contents. Use a disposable test vehicle. |
+| Observed live · trunk cycle | The next successful stow used the same user interface. Y closed the loaded trunk, Y reopened it and X triggered **Remove Body**. The observer saw 22 samples in the trunk and 18 back on the carrier. The renderer showed both animations. | The NPC was still alive at the end of telemetry. The final frame showed a matching pedestrian walking away after sampling ended. The cause of release is unknown. |
+| Observed live · right rear | The actor approached the right rear door, put down the NPC and entered the vehicle. The door opened. Across 60 vehicle samples the player appeared inside 21 times and the NPC occupied no seat. The renderer showed **Pick Up** again on the ground. | Applies to this position, model and input only. |
+| Observed live · front passenger side | Holding Y beside the front passenger position dropped the same NPC outside and put the player in the car. None of the 59 samples placed that NPC on a seat. The final prompt offered pickup on the ground. | The sampled front-door angle stayed zero. The test establishes where both actors ended up. It does not establish how the door moved or rule out other scripted passenger interactions. |
+
+Eight isolated sessions on the same initial save closed with exit code 0 and passed the original-file check. Two met their gameplay criteria, both using the trunk. The 198.3 s stow trial used script SHA-256 `2a460eec2ef122105b17721779b1b62019f3af7c60233f7d37e07c972921ac89`. The 213.1 s cycle and 200.0 s front test used `de1df50b9b95aff82381d2bb119900ee2962a6c637a69530e65955a17ea5f8f2`. These eight sessions covered stationary vehicles. See the [subsequent driving trials](#carrylab-closed-trunk-drive-and-recovery).
+
+### CarryLab closed-trunk drive and recovery
+
+[Driving procedure](../mods/CarryLab/README.md#closed-trunk-driving-trials) · [Roadmap #3](https://github.com/Nazzgy/GtaMods/issues/3). Three additional `authoring` sessions with local changes on `d3eaec8`, GTA VI 1.0.2.1, VISE 0.9.1, VODKA 0.8.1, Series X, 2560×1440, hardware RT, RTX 4070 Ti SUPER, driver 621.40. Each used the same initial save in a disposable copy. The script prepared one ambient civilian and one Stanier G2. The game handled pickup, stow, lid closure, driver entry and driving via `TASK_VEHICLE_DRIVE_WANDER`. No passenger warp, scripted attachment, escape task or lid command was issued during driving.
+
+| Session | Observation | Interpretation |
+| --- | --- | --- |
+| Observed live · `trunk-drive`, 268.0 s | Over 67.3 s from first motion the sampled path covered 556.38 world units. KO stayed set, HP stayed at 10 and the same NPC remained attached. | No spontaneous recovery during this interval. This does not establish a permanent state. |
+| Observed live · `drive-wake`, 266.4 s | Requested KO removal at 2.97 m/s. The next sample showed 75 HP and KO cleared at 0.37 m/s. The civilian remained inside for 61.5 s after recovery. | The original runner accepted the session. Replaying with the stricter [observer](../tools/local_carry.py) excludes it as a moving wake. |
+| Observed live · `drive-wake`, 267.7 s | Three consecutive speeds exceeded 6 m/s. A single `PED::_REMOVE_KNOCKED_OUT_STATE` call at 9.34 m/s preceded a clear KO flag and HP rising from 10 to 75 at 9.14 m/s, 0.5 s later. All 112 subsequent samples including the first clear sample showed movement and the same occupant inside for 57.7 s. | No renewed KO, running, fleeing, lid opening or separation appeared during the observed interval. The sampled path from first motion covered 557.18 world units. |
+
+The lid angle stayed at zero and the carry state stayed at 7 from first motion on all three drives. The renderer showed external views only. Internal attempts without a visible or measured signal remain unverified. A complete drive followed by retrieval and independent movement still needs a single uninterrupted trial.
+
+All three sessions closed with exit code 0 and verified the original files unchanged. Script SHA-256 for the first two sessions was `5b86df140288200a28f4d5161a9e2466c860e4c1474035da0eb272426e1db392`. The final trial used `e2eb8de08507d6bc3170a08efff765c31cff639cda4dc93a14b9c562f621d596`. [Scenario tests](../tools/tests/test_scenarios.py) distinguish a requested wake from a measured change, movement from a stop, and detachment from a flee signal.
+
+The separate scene checker passed on the first two sessions. On the third it failed the recorded startup frame (a loading fade at contrast 0.01375, below 0.02). The recorded result is unchanged. Six later frames from the drive and shutdown window were checked independently with the same contrast threshold. Their contrasts ranged from 0.135626 to 0.255600. NPC state inside the closed compartment comes from telemetry.
+
 ### VISE 0.9.1 upgrade
 
 | Status | Check | Scope |

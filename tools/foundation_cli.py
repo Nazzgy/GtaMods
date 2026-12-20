@@ -211,8 +211,8 @@ def register(commands):
     launch.add_argument("--frames", action="store_true", help="Enable VODKA renderer captures in the private run")
     launch.add_argument("--hud-dx12", action="store_true", help="Force the VISE overlay in the disposable copy, which can disable frame generation")
     launch.add_argument("--title-a", action="store_true", help="Opt in to one virtual A press at frame 720 in this isolated VODKA session")
-    launch.add_argument("--scenario", choices=("startup", "walk"), default="startup",
-                        help="Walk uses a brief, timed virtual left-stick movement. Requires --title-a and --close")
+    launch.add_argument("--scenario", choices=("startup", "walk", "carry", "trunk", "trunk-cycle", "passenger", "front-seat", "trunk-drive", "drive-wake"), default="startup",
+                        help="Timed input needs --title-a and --close. CarryLab scenarios require authoring and --frames.")
     launch.add_argument("--ack-marker", nargs="?", const="r3", choices=("r3", "axis"),
                         help="Verify an Interaction marker by right-stick click or sustained walking input")
     launch.add_argument("--release-idle", action="store_true",

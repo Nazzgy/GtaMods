@@ -90,6 +90,12 @@ The first failure stops the sequence. External program failures keep the program
 
 For a live setup start with the [authoring profile](profiles.md). The [manual Nightshift build](../mods/NightshiftLab/README.md#build-and-stage) and [gameplay checks](live-verification.md) are specific to that project.
 
+## NPC trial
+
+Use the [CarryLab procedure](../mods/CarryLab/README.md) for a timed test with one civilian. The `carry` scenario and the [vehicle trials](../mods/CarryLab/README.md#vehicle-trials) require a verified CarryLab deployment in `authoring`, DevTools, frame capture and automatic shutdown. [The observer](../tools/local_carry.py) summarizes a single sequence and rejects missing phases. Review both actors in the captured frames before reporting gameplay results.
+
+On Windows the live snapshot writer briefly retries a sharing or access error during replacement of `result.json`. A persistent lock still fails the run. The [profile tests](../tools/tests/test_profiles.py) check that the previous snapshot survives and other profile files are unaffected.
+
 ## Extending the local tools
 
 When a task needs evidence that the CLI cannot provide, Codex can add the smallest useful check and run it as part of the task. First inspect `python -I -B tools\gtamods.py --help` and the existing mod tools. Keep a one-off check local if the existing commands already cover normal use.

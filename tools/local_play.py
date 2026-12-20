@@ -12,6 +12,7 @@ import time
 
 from gtamods import ROOT, dependencies, digest, require
 import local_deploy
+import local_carry
 import local_movement
 import local_profiles as profiles
 from local_telemetry import analyze, read_vodka
@@ -68,6 +69,8 @@ def environment(warm, run, frames, title_a=False, scenario="startup", ack_marker
         # All steps are fixed and process-local. Never replay arbitrary input files.
         script = run / "title-input.txt"
         steps = "f720 press A 150\n"
+        if scenario in local_carry.SCENARIOS:
+            steps += local_carry.script_text(scenario)
         if scenario == "walk":
             if release_idle:
                 steps += RELEASE_IDLE
@@ -260,6 +263,7 @@ def await_ready(run, proc, metadata, args):
     initial_files = initial_frame = movement = None
     offsets = {}
     previous_frames = final_frame = None
+    capture_second = -1
     while True:
         now = time.monotonic()
         evidence = observe(run, metadata)
@@ -289,6 +293,14 @@ def await_ready(run, proc, metadata, args):
         if changed or counter != last:
             last_progress = now
         last_poll, last, last_ms, last_instance = now, counter, ms, instance
+        if metadata.get("scenario") in local_carry.SCENARIOS and initial_frame:
+            age = int(now - started)
+            end = 161 if metadata["scenario"] == "carry" else 191
+            if metadata["scenario"] in local_carry.DRIVES:
+                end = 248
+            if 105 <= age <= end and age != capture_second and previous_frames is None:
+                (run / "frames" / "now").touch(exist_ok=True)
+                capture_second = age
         if metadata.get("scenario") == "walk":
             movement = check_walk(run, now - started, metadata, evidence, offsets)
         if initial_files is not None and not initial_frame:
@@ -336,6 +348,13 @@ def await_ready(run, proc, metadata, args):
                    "elapsed_seconds": round(now - started, 1), "evidence": evidence,
                    "initial_frame": initial_frame, "final_frame": final_frame, "movement": movement,
                    "pixels_verified": False, "gameplay_inputs_verified": bool(movement and movement["passed"])}
+        if metadata.get("scenario") in local_carry.SCENARIOS and status != "waiting":
+            path = run / "runner" / "vise.log"
+            summary["carry"] = local_carry.inspect(path.read_text(encoding="utf-8", errors="replace")
+                                                   if path.is_file() else "", metadata["scenario"])
+            if status == "passed" and not summary["carry"].get("signals_passed"):
+                status = summary["status"] = "failed"
+                evidence["reasons"].append("CarryLab trial incomplete or missing required gameplay signals")
         if status != "passed":
             profiles.save(run / "result.json", summary)
         message = (status, evidence["reasons"])
@@ -372,6 +391,14 @@ def launch(home, args):
     if scenario == "walk":
         require(args.profile != "clean" and args.title_a and args.close and args.timeout >= 120,
                 "Walk requires a mod profile, --title-a --close and at least 120 seconds")
+    if scenario in local_carry.SCENARIOS:
+        if scenario in local_carry.DRIVES:
+            require(args.hold >= 185 and args.timeout >= 285, "Driving requires --hold 185 and --timeout 285 or more")
+        if scenario == "trunk-cycle":
+            require(args.hold >= 130, "Use --hold 130 or more for trunk-cycle")
+        require(args.profile == "authoring" and args.title_a and args.close and args.frames
+                and 110 <= args.hold and args.timeout >= 215,
+                "Carry requires authoring --title-a --frames --close --hold 110 or more --timeout 215 or more")
     dependencies(home)
     settings, cfg, launcher = profiles.configuration(home)
     profile = profiles.check_profile(home, args.profile)
@@ -395,6 +422,10 @@ def launch(home, args):
         nightshift = "scripts/NightshiftLab.luau" in files
         plugins = {} if args.profile == "clean" else deployment_provenance(profile, files, ack)
         require(nightshift == ("plugins/NightshiftPocket.asi" in files), "Incomplete Nightshift deployment")
+        if scenario in local_carry.SCENARIOS:
+            owned = local_deploy.deployed_projects(profile).get("CarryLab", {})
+            require("scripts/CarryLab.luau" in owned and owned.items() <= files.items(),
+                    "Deploy a verified CarryLab build first")
         hashes = copy_save(source, run / "data" / source.name)
         env = environment(warm, run, args.frames, args.title_a, scenario, ack, release_idle)
         inputs = env.get("LARP_INPUT_SCRIPT")
@@ -472,6 +503,8 @@ def review(home, args):
                   "scenario": meta.get("scenario", "startup"), "release_idle": meta.get("release_idle", False),
                   "movement": result.get("movement"),
                   "pixels_verified": False, "gameplay_inputs_verified": result.get("gameplay_inputs_verified", False)}
+        if meta.get("scenario") in local_carry.SCENARIOS:
+            report["carry"] = result.get("carry")
         profiles.save(run / "report.json", report)
         print(json.dumps(report, indent=2))
     return 0 if result["status"] == "passed" else 1
