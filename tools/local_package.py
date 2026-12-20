@@ -18,7 +18,7 @@ NIGHTSHIFT_SCRIPTS = {
     "scripts/lib/vise_helpers.luau", "scripts/lib/world_nav.luau", "scripts/lib/prompt_helpers.luau",
     *(f"scripts/lib/ns_{name}.luau" for name in (
         "bag", "case", "collection", "flow", "garage", "motion", "phone", "pocket",
-        "prompt", "props", "seed", "store", "trade", "wallet")),
+        "prompt", "props", "seed", "store", "supply", "trade", "van", "wallet")),
 }
 NIGHTSHIFT_FILES = NIGHTSHIFT_SCRIPTS | {
     "plugins/NightshiftPocket.asi", "licenses/KEROSENE-LICENSE.txt",

@@ -52,7 +52,7 @@ Start with [Hello](examples/Hello/scripts/hello_vodka.luau) for a minimal script
 
 ## Nightshift Lab
 
-[Nightshift Lab](mods/NightshiftLab/README.md) is the first part of a single-player GTA VI mod about building a criminal empire. In version 0.4.3, you run one starter lab inside the Abandoned Garage near VCIA. Make batches by hand and invest your earnings in equipment, [lab storage](mods/NightshiftLab/README.md#lab-storage) and a crew.
+[Nightshift Lab](mods/NightshiftLab/README.md) is the first part of a single-player GTA VI mod about building a criminal empire. In version 0.4.5, you run one starter lab inside the Abandoned Garage near VCIA. Call Mia outside to try [supply runs](mods/NightshiftLab/README.md#supply-runs), make batches by hand and invest your earnings in equipment, [lab storage](mods/NightshiftLab/README.md#lab-storage) and a crew.
 
 The [drug operation roadmap](https://github.com/Nazzgy/GtaMods/issues/2) includes buying higher-tier labs in different types of buildings. The [longer-term plans](mods/NightshiftLab/README.md#where-the-mod-is-headed) include hitman contracts, nightclub ownership and gang wars over territory.
 

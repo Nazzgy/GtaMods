@@ -2,7 +2,7 @@
 
 Use [Graphify for source relationships and REA when needed](analysis.md). Record the checkout revision and its local changes. For artifact-specific claims include a digest and the observed build identity.
 
-Use this register to find an existing implementation, its tests and the limit of each result. The shared target is Windows x64, offline story mode, GTA VI 1.0.2.1, VODKA 0.8.1 and VISE 0.9.1. [Nightshift Lab](../mods/NightshiftLab/README.md) pairs its 0.4.3 entry script with Nightshift Pocket 0.4.1. The [specification](../mods/NightshiftLab/SPEC.md) defines gameplay acceptance.
+Use this register to find an existing implementation, its tests and the limit of each result. The shared target is Windows x64, offline story mode, GTA VI 1.0.2.1, VODKA 0.8.1 and VISE 0.9.1. [Nightshift Lab](../mods/NightshiftLab/README.md) pairs its 0.4.5 entry script with Nightshift Pocket 0.4.1. The [specification](../mods/NightshiftLab/SPEC.md) defines gameplay acceptance.
 
 ## Evidence register
 
@@ -153,6 +153,32 @@ The [offline checks](../mods/DevTools/README.md#check-the-probe-offline) exercis
 | Unverified | HUD callback count → visible VISE overlay | A rising counter only establishes callback activity. Verify the actual overlay separately in the [live checklist](live-verification.md#gameplay-checklist). |
 
 ### Nightshift gameplay
+
+#### Supply runs in 0.4.5
+
+The local changes on `e355fac` passed the native CTest and 109 Luau tests, repeated on the extracted ZIP for Luau. The new tests cover matching the active map destination before clearing it, timing each leg independently and refusing extra time on reboarding. A new player waypoint at the same coordinates cannot be distinguished from the mission waypoint.
+
+The supervised checks used disposable development sessions, PhaseOnePad, the inventory probe, renderer captures and temporary scripts for walking, entering vehicles, AI driving and braking. The operator monitored the route, adjusted driving tasks and used the phone and station prompts. La Perle used continuous travel. The operator shortened part of the Port Gellhorn return trip and the later walk to the cooler with debug moves. Neither handoff used a teleport into the delivery zone, an inventory grant or a save edit. Elapsed times include stops for inspection and cannot establish the economic balance of these jobs.
+
+| Check | Observation |
+| --- | --- |
+| Earlier 0.4.4 trial | Frame generation safe mode prevented the startup HUD check from passing. The game continued running. Death at the pickup and a later crash that destroyed the van both left kit stock at two. The route to VCIA remained active after vehicle loss. The child exited with code zero and the original files matched. |
+| 0.4.5 startup and cancellation | With the disposable DX12 overlay enabled the readiness check passed. Calling Mia outside marked La Perle. A second call removed that waypoint and kept both kits. A third call started a new pickup. |
+| La Perle | The vehicle marker appeared on the road by the stash house. Driving the marked Burrito changed the destination to VCIA. The on-road approach passed about 60 m from the shutter. A separate low-speed drive reached the marker in the yard. The 868 s receipt showed two Flux kits delivered and zero free slots. The probe went from 2/4 to 4/4 once. Leaving and re-entering the drop area kept 4/4. |
+| Storage | Mia refused another job at 4/4. After an encounter with the resident, a stock collectible prompt temporarily took priority over the workbench. Once clear, Dani's upgrade deducted $900 in pocket cash and changed the storage level from zero to one with four kits retained. Mia then offered the Port Gellhorn run. |
+| Port Gellhorn | The first Burrito drove to the second pickup. The objective switched to VCIA only after the player left it and boarded the marked second Burrito. On the way back a test script moved the stopped van and driver to the already surveyed approach, about 49 m short of the delivery point. The count was still 4/8 there. After driving the final stretch and stopping, the 952 s receipt showed four Nyx kits delivered and zero free slots. The count remained 8/8 on a second stop after reversing out of the zone. |
+| First batch and persistence | A LabDebug move reached the cooler. A supervised workbench cycle reduced 8 kits to 7, recorded batch 1 and confirmed one carried brick. A manual save and reload in the disposable copy restored 7/8 kits at storage level one. Both the phone and the probe confirmed the count. The carried bag was absent after reload. The trunk was not checked in this session. |
+| Shutdown | Both test children closed normally with exit code zero. The original settings, saves and storage matched the pre-launch hashes. The 0.4.5 check reported zero Nightshift tick errors. Both temporary development deployments were rolled back. |
+
+Compare money immediately around each handoff. A separate bank balance change occurred near the starting car well before the first pickup. Its cause is unknown. Both balances were stable over both handoffs. The tests did not exercise a save during an active run, a shortfall that develops after dispatch, or the repaired loss route in traffic. The same waypoint cleanup was observed on cancellation and tested offline for vehicle loss.
+
+#### Supply test coverage in 0.4.4
+
+**Verified offline.** Local changes on `e355fac` passed the native CTest and 106 Luau cases, including all 106 on the extracted ZIP. The [supply tests](../mods/NightshiftLab/tests/supply.test.luau) use the actual store, trade and workbench logic with a simulated save and vehicle. They cover both loads, a first batch after reload, storage pressure, an interrupted stop, loss, cancellation and an interrupted booking. The [vehicle tests](../mods/NightshiftLab/tests/van.test.luau) simulate road probes, delayed creation, identity checks, driver changes and cleanup.
+
+**Vehicle identity.** The [stash house records](https://github.com/ragetools/vi-data/blob/83e3ab27f58fd6afef54bd1ba0d0a09052468b33/locations.json) and [VISE POI catalog](https://github.com/letilav0/VISE/blob/v0.9.1/plugins/vise-menu/src/world_poi_catalog.hpp) identify search origins. They do not establish road access, nearby occupants or safe parking. [VISE vehicle creation](https://github.com/letilav0/VISE/blob/v0.9.1/docs/luau-cookbook.md) returns queue status without a vehicle handle. The [adapter](../mods/NightshiftLab/scripts/lib/ns_van.luau) infers the initial match from the previously clear spot, model, occupancy, position and heading. Test late arrivals after cancellation and complete the remaining [drive and reload checks](live-verification.md#collecting-the-remaining-evidence) before removing the cooler fallback.
+
+#### Existing garage and inventory
 
 The [offline Nightshift run](development.md#routine-checks) for 0.4.3 passed 89 staged Luau cases and the native CTest `guarded_grant`. The separate LabDebug test run passed 11 cases.
 

@@ -2,7 +2,7 @@
   "schema": "gtamods.project.v2",
   "name": "NightshiftLab",
   "kind": "hybrid",
-  "version": "0.4.3",
+  "version": "0.4.5",
   "author": "GtaMods contributors",
   "compatibility": {
     "game": "1.0.2.1",
@@ -33,7 +33,9 @@
     "scripts/lib/ns_props.luau",
     "scripts/lib/ns_seed.luau",
     "scripts/lib/ns_store.luau",
+    "scripts/lib/ns_supply.luau",
     "scripts/lib/ns_trade.luau",
+    "scripts/lib/ns_van.luau",
     "scripts/lib/ns_wallet.luau"
   ]
 }

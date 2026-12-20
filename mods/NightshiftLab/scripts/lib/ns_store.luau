@@ -8,6 +8,10 @@ function Store.capacity(s)
     return 8+8*s.site
 end
 
+function Store.kitCapacity(s)
+    return 4*2^s.site
+end
+
 local function validStorage(s)
     local count,quality=s.stored,s.storedQuality
     if count==nil and quality==nil then return true end -- Original seed format.
@@ -24,7 +28,7 @@ local function valid(s)
     return (s.ready==nil or (type(s.ready)=="number" and s.ready%1==0 and s.ready>=40 and s.ready<=100))
         and (s.stack==nil or (type(s.stack)=="string" and #s.stack==32 and not s.stack:find("[^0-9a-f]")))
         and s.site<=2 and s.level<=math.min(2,s.site+1) and s.workers<=s.site
-        and s.kits<=4*2^s.site and s.stock<=8+8*s.site and validStorage(s)
+        and s.kits<=Store.kitCapacity(s) and s.stock<=8+8*s.site and validStorage(s)
         and s.quality>=40*s.stock and s.quality<=100*s.stock
 end
 

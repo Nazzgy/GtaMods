@@ -1,8 +1,8 @@
-# Nightshift Lab 0.4.3
+# Nightshift Lab 0.4.5
 
 Nightshift Lab is the first step toward building a criminal empire in GTA VI story mode. Make your first batch by hand and decide whether to take a whole brick to a Fence or split it into baggies for your own use. Spend your earnings on better equipment, more storage and a crew.
 
-**Version 0.4.3 has one lab**, inside the Abandoned Garage near VCIA. The building can be occupied. Its side door may be locked and an occupant may react to your presence.
+**Version 0.4.5 has one lab**, inside the Abandoned Garage near VCIA. The building can be occupied. Its side door may be locked and an occupant may react to your presence. See [supply runs](#supply-runs) for the two pickup locations.
 
 **Requirements.** This version targets GTA VI **1.0.2.1** on Windows x64, VODKA 0.8.1 and [VISE 0.9.1](https://github.com/letilav0/VISE/releases/tag/v0.9.1). It requires both `vise-luau.asi` and the included `NightshiftPocket.asi` (0.4.1). Keep a separate story save before trying this build. Use it offline only.
 
@@ -10,12 +10,27 @@ Nightshift Lab is the first step toward building a criminal empire in GTA VI sto
 
 The [current roadmap](https://github.com/Nazzgy/GtaMods/issues/2) focuses on growing the drug operation.
 
-- **Story unlock.** The plan is to open Nightshift after the protagonists move to Vice City in the story. Version 0.4.3 still allows earlier access for testing.
-- **Supply runs.** Replace cooler purchases with jobs to steal a loaded van from a gang location and drive it back to the lab. See the [item and cargo asset guide](SUPPLY_ASSETS.md) for candidate models, sizes and the first proposed loadout.
+- **Story unlock.** The plan is to open Nightshift after the protagonists move to Vice City in the story. Early access stays available for testing.
+- **Supply runs.** Retire the cooler purchase once a new player can complete a first batch from a van and recover from a failed run in story mode. See the [item and cargo asset guide](SUPPLY_ASSETS.md) for candidate models, sizes and the first proposed loadout.
 - **Lab ownership.** Buy labs across multiple tiers in different types of buildings. Compare the price, storage capacity and room for equipment before buying.
 - **Staffed workstations.** Install equipment and put hired workers at the benches while keeping the option to make batches yourself.
 
-Longer term, the plan is to let you **take on hitman contracts**, **own a nightclub** and **fight rival gangs for territory**. The guide below covers version 0.4.3.
+Longer term, the plan is to let you **take on hitman contracts**, **own a nightclub** and **fight rival gangs for territory**.
+
+## Supply runs
+
+1. Finish or cancel any pending order. Call **Mia outside** the garage. She marks a stash house and tells you what the van carries. The first run goes to La Perle. Subsequent calls alternate between loads that fit.
+2. Approach the marker and look for the marked **Burrito** on a nearby road. Get into the driver's seat at the pickup. Selecting **Nightshift** during a run restores the current destination and shows kit storage.
+3. Drive back to VCIA. Near the **Mala Fruit Farm** sign, look for the small white garage across the yard. The GPS can send you past the turn. Follow the marker off the road and stop **outside the garage shutter** for one second. The receipt shows elapsed time, kits delivered and remaining space. Walk in through the side door and take a kit from the cooler.
+
+| Pickup | In-game cargo | Kit slots needed |
+| --- | --- | --- |
+| San4San stash house, La Perle | Flux cases | 2 |
+| Kolt stash house, Port Gellhorn | Nyx drums | 4 |
+
+The garage holds **4 kits**. Dani's upgrades raise that to **8** and **16**, independently of the baggie count. The load stays in the van if it no longer fits. Free space or expand storage, then return to the driver's seat. Cargo is tracked by the job and becomes regular kits at handoff.
+
+You have 15 minutes of active play to reach the van and another 15 minutes to drive it back. Getting out and back in does not restart the timer. Call Mia again to cancel. A wrecked or abandoned van or a failed pickup ends the job. Call again outside to retry. Switching characters or reloading a save or script cancels the current run. Save normally after delivery to retain the kits. The $80 cooler purchase remains available even if a run fails.
 
 ## Your first batch
 
@@ -51,11 +66,12 @@ If you reload and the bag is missing, check **Storage** in your personal vehicle
 
 ## Phone contacts
 
-Calls queue requests. Money and items change hands only after you confirm at the correct station. Select the same contact again to cancel. A request expires after 15 active minutes or when you switch characters. Cancel a pending request to bring back the usual station prompt.
+Station requests require confirmation in person. Select the same contact again to cancel. A request expires after 15 active minutes or when you switch characters. Cancel a pending request to bring back the usual station prompt.
 
 | Contact | Request | Confirm at |
 | --- | --- | --- |
-| Mia | Buy a kit for $80 | Supply cooler |
+| Mia outside | Start a supply run | Stop the marked van at the shutter |
+| Mia inside, with no active run | Buy a kit for $80 | Supply cooler |
 | Nico | Upgrade the workbench | Workbench |
 | Dani | Expand kit and baggie storage and unlock a crew slot | Workbench |
 | Nightshift Crew | Hire a worker | Workbench |
@@ -65,7 +81,7 @@ The crew produces **baggies** and sends any excess to the lab. Make a manual bat
 
 ## Cash and saves
 
-Supplies, upgrades, hiring and wages use the active character's [pocket cash](https://github.com/letilav0/VISE/blob/v0.9.0/docs/luau-cookbook.md#money). Nightshift leaves bank funds alone.
+Cooler purchases, upgrades, hiring and wages use the active character's [pocket cash](https://github.com/letilav0/VISE/blob/v0.9.0/docs/luau-cookbook.md#money). Supply runs have no cash charge. Nightshift leaves bank funds alone.
 
 The mod checks the inventory and wallet before reporting a completed transfer. The built-in money display can lag behind the inventory. The receipt shows the verified wallet balance. If the pocket changes before confirmation, review the new offer. **If a transfer is unconfirmed, do not repeat it.** Load the previous story save. Save the game after successful changes to retain your progress.
 

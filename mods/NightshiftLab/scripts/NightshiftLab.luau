@@ -1,4 +1,4 @@
--- Nightshift Lab 0.4.3 | VISE 0.9.1 | offline story mode
+-- Nightshift Lab 0.4.5 | VISE 0.9.1 | offline story mode
 local H=require("vise_helpers")
 local Nav=require("world_nav")
 local Wallet=require("ns_wallet").new(vise.native)
@@ -47,7 +47,17 @@ local function position()
     end
     return p
 end
+local function navigate(q)
+    -- This waypoint belongs to the player. Never clear a later player waypoint on unload.
+    local ok=pcall(vise.native.call,"HUD::_SET_NEW_WAYPOINT_AT_COORD","f32,f32,f32,i32->",q.x,q.y,q.z,0)
+    if not ok then log("waypoint unavailable") end
+    return ok
+end
+local Van=require("ns_van")
+local Supply=require("ns_supply")
+local supply=Supply.new(Store,Van.new(vise),Supply.marker(Nav,navigate,H.get_waypoint_coords))
 local function pause()
+    supply:reset()
     Collection:reset()
     Prompt:hide()
     flow:reset()
@@ -55,12 +65,6 @@ local function pause()
     Motion:tick(.1,nil,"idle")
     Case:tick(.1,nil,"idle")
     Props:tick(.1,false)
-end
-local function navigate()
-    -- This waypoint belongs to the player. Never clear a later player waypoint on unload.
-    local q=Garage.drive
-    local ok=pcall(vise.native.call,"HUD::_SET_NEW_WAYPOINT_AT_COORD","f32,f32,f32,i32->",q.x,q.y,q.z,0)
-    if not ok then log("waypoint unavailable") end
 end
 local function mapTick(dt)
     Nav.tick()
@@ -89,7 +93,7 @@ local function tick(dt)
     probe=0
     local p=position()
     if not p then
-        if wasClose or flow.owner then pause() end
+        if wasClose or flow.owner or supply.job then pause() end
         status("waiting for player")
         return
     end
@@ -101,7 +105,7 @@ local function tick(dt)
         notice(receipt)
     end
     if not ready then
-        if wasClose or flow.owner then pause() end
+        if wasClose or flow.owner or supply.job then pause() end
         status("save unavailable: "..tostring(reason))
         if request then notice(reason) end
         return
@@ -129,18 +133,20 @@ local function tick(dt)
         if summary~=lastStatusLine then log(summary) lastStatusLine=summary end
         if not announced and Phone.tile and navId then
             announced=true
-            notice("Select Nightshift on your phone. Use the side door at the Abandoned Garage.")
+            notice("Select Nightshift for the garage. Call Mia outside for a supply run.")
         end
     end
-    if request=="route" then navigate() end
     if request then log("phone action: "..request) end
+    local supplyMessage
+    request,supplyMessage=supply:update(elapsed,p,request,flow.pending)
+    if request=="route" then navigate(Garage.drive) end
     local offer=flow:update(elapsed,p,request)
     local inside=Flow.inside(p)
-    if inside and not wasInside then
+    if inside and not wasInside and Store.state then
         log("arrived inside the Abandoned Garage")
         if Store.state.ready then notice("Your brick is waiting on the workbench.")
         elseif Store.state.stored>0 then notice("Lab storage: "..Store.state.stored.." baggies. Refill at the workbench.")
-        else notice("Start at the supply cooler. Call Mia for supplies.") end
+        else notice("Start at the cooler. Call Mia inside for a kit or outside for a van.") end
     end
     wasInside=inside
     local phoneOpen=vise.gameui.phone and vise.gameui.phone.is_open and vise.gameui.phone.is_open()
@@ -162,7 +168,9 @@ local function tick(dt)
     end
     Motion:tick(elapsed,p.ped,flow.phase)
     Case:tick(elapsed,p.ped,flow.phase)
-    notice(flow:takeNotice())
+    local message=flow:takeNotice()
+    if supplyMessage then log(supplyMessage) end
+    notice(supplyMessage or message)
 end
 local retry=0
 vise.on_tick(function(dt)
@@ -177,6 +185,7 @@ vise.on_tick(function(dt)
 end)
 vise.on_unload(function(reason)
     if reason~="shutdown" then
+        pcall(supply.reset,supply)
         pcall(Collection.reset,Collection)
         pcall(Prompt.hide,Prompt)
         pcall(Motion.cleanup,Motion,reason)

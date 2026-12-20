@@ -1,15 +1,23 @@
-# Nightshift Lab 0.4.3
+# Nightshift Lab 0.4.5
 
 Target GTA VI 1.0.2.1 in offline story mode on Windows x64 with VISE 0.9.1. Load a single Luau entry point and the NightshiftPocket plugin. Use the game's phone, map and interaction prompts. Do not bind F4, display a desktop panel, move the player or change the garage doors.
 
 ## Planned story unlock
 
-The intended unlock is the story move to Vice City. Verify a reliable story flag on both sides of that transition before enforcing it. Do not infer the move from map position, progress percentage or availability of one buyer. The 0.4.3 test build remains accessible before the move.
+The intended unlock is the story move to Vice City. Verify a reliable story flag on both sides of that transition before enforcing it. Do not infer the move from map position, progress percentage or availability of one buyer. The test build remains accessible before the move.
+
+## Supply runs
+
+- Calling Mia outside the garage starts a run if no station request or inventory transfer is pending. A second call cancels the active run anywhere. Inside, keep Mia's $80 cooler order available when no run is active. The Nightshift tile targets the current objective during a run.
+- Allow 15 active minutes for pickup and a fresh 15 minutes on first taking the driver's seat. Track total time for the receipt. Reboarding cannot extend the return leg. On completion, cancellation or loss, clear the route only if the player still targets the current job marker. Leave other destinations alone.
+- Choose a complete load that fits. Alternate between San4San in La Perle (two kits) and Kolt in Port Gellhorn (four kits). Use the stash houses as search origins. Request one Burrito on a nearby road after checking the ground, nearby people and traffic. No scripted enemies or physical cargo pickups.
+- VISE queues a vehicle without returning its handle. Match an empty, newly observed van by model, position and heading, then follow only that handle. Check the driver's seat and the player's current vehicle. The player must first drive it near the pickup and stop outside the shutter for one continuous second at no more than 0.5 m/s.
+- Recheck space at handoff. Keep the entire load pending if blocked. Retire the job before booking kits through the existing save guard, with no money or pocket transfer. Do not replay an uncertain write. Never transfer an unfinished job across saves, player switches or reloads. Release the job marker on exit and leave occupied vehicles alone.
 
 ## Garage and phone
 
-- Route the player to the side entrance of the Abandoned Garage near VCIA when they select Nightshift. The player opens the stock shutter from inside.
-- Mia, Nico, Dani, Nightshift Crew and Shift Manager queue requests. A phone selection never spends cash or transfers an item. Recheck the active character, story save, location, station, current offer and on-foot state when the player confirms.
+- Outside a supply run, route the player to the side entrance of the Abandoned Garage near VCIA when they select Nightshift. The player opens the stock shutter from inside.
+- Mia, Nico, Dani, Nightshift Crew and Shift Manager queue station requests. A phone selection never spends cash or grants cargo. Recheck the active character, story save, location, station, current offer and on-foot state when the player confirms.
 - Keep the doorway clear. Offer work only inside the garage at floor level. Do not accept an interaction from the street, roof, a vehicle or a different station.
 - Carry a kit from the supply cooler to the workbench, start the batch and show the timed **NOW!** cue. Leave the finished brick on the same workbench as the scale and test tubes. No second mod table or packing step.
 - Expand storage and staff capacity within this garage. Charge the crew wage only for completed work. End the shift when the player leaves or changes character or save.

@@ -3,7 +3,7 @@ local Phone = {}
 Phone.__index = Phone
 
 local contacts = {
-    {"Mia", "Nightshift / Supplies", "order"},
+    {"Mia", "Nightshift / Supply run or kit in lab", "order"},
     {"Nico", "Nightshift / Equipment", "upgrade"},
     {"Dani", "Nightshift / Lab storage", "move"},
     {"Nightshift Crew", "Nightshift / Hiring", "hire"},

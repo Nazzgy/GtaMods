@@ -55,7 +55,7 @@ end
 
 local function quote(action,s,on)
     if action=="order" then
-        if s.kits>=4*2^s.site then return nil,"Kit storage is full." end
+        if s.kits>=Store.kitCapacity(s) then return nil,"Kit storage is full." end
         return "Buy a Flux + Nyx kit  -$80",-80
     elseif action=="move" then
         if s.site>=2 then return nil,"Lab storage and crew capacity are fully upgraded." end
@@ -171,7 +171,7 @@ end
 function Flow:summary()
     local s=self.store.state
     if not s then return "Waiting for the game to load." end
-    return "Abandoned Garage  /  Kits "..s.kits.."  /  Pocket "..s.stock.."/5  /  Lab "..labCount(s).."  /  Crew "..s.workers
+    return "Abandoned Garage  /  Kits "..s.kits.."/"..Store.kitCapacity(s).."  /  Pocket "..s.stock.."/5  /  Lab "..labCount(s).."  /  Crew "..s.workers
 end
 
 function Flow:update(dt,p,request)

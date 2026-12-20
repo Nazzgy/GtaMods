@@ -53,6 +53,8 @@ Use the [open checklist](https://github.com/Nazzgy/GtaMods/issues/1). A short sc
 | Scenario | Record before and after the action |
 | --- | --- |
 | Navigation and entry | Select the tile, inspect the waypoint, use the side door and confirm each station prompt appears at floor level. Registration alone does not satisfy this check. |
+| Supply pickup | Call Mia outside. Visit each stash house and verify a single accessible Burrito, the van marker and the return waypoint from the driver's seat. Try another vehicle, leave the van behind and retry. Record traffic conflicts and any van left after cancellation. |
+| Supply delivery | Record journey time, kit counts and free space. Drive past, then stop in the marked van. Revisit and reload before and after delivery. Confirm a single credit, unchanged pocket and bank balances and a first batch using delivered stock. Repeat with insufficient room, then free space and retry. Keep the cooler fallback until both success and recovery are observed. |
 | Pickup and timing | Walk immediately after pickup. Use separate batches to test the timing cue and the late action. Verify the resulting state rather than relying on the prompt. |
 | Collection and capacity | Record the original quantity, actual carried bag or pocket count, and whether the same batch can be taken twice. Repeat with no space. |
 | Crew | Record output and wages for a completed batch, then check interruption, full pockets and loss of supplies. |
@@ -61,4 +63,4 @@ Use the [open checklist](https://github.com/Nazzgy/GtaMods/issues/1). A short sc
 
 Use synthetic tests for repeatability and gameplay evidence for the actual result. Keep private details out of GitHub. Do not teleport the player, grant items, edit a save or force a station state to satisfy an acceptance check.
 
-For [Nightshift's phase-one checklist](https://github.com/Nazzgy/GtaMods/issues/2), check the door and resident after every reload. A cleared room may reset. If a carried bag vanishes, inspect the personal car's trunk before concluding it was lost. Record debug positioning, manual assistance and virtual inputs separately. The [supervised gamepad guide](../mods/PhaseOnePad/README.md) covers the optional test driver and inventory probe.
+For [Nightshift's gameplay checklist](https://github.com/Nazzgy/GtaMods/issues/2), check the door and resident after every reload. A cleared room may reset. If a carried bag vanishes, inspect the personal car's trunk before concluding it was lost. Record debug positioning, manual assistance and virtual inputs separately. The [supervised gamepad guide](../mods/PhaseOnePad/README.md) covers the optional test driver and inventory probe.
