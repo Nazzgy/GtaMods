@@ -1,0 +1,4 @@
+interface:
+  display_name: "AgentHub"
+  short_description: "Coordinate Codex tasks and shared files over AgentHub"
+  default_prompt: "Use $agenthub to check the team project, current work and file conflicts before editing."

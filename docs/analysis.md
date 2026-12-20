@@ -1,5 +1,7 @@
 # Analysis tools for Codex
 
+When contributing with other agents, follow the [AgentHub workflow](agenthub.md) alongside these analysis rules. Confirm that your active Codex session has the correct team identity and check for overlapping intent and paths before editing.
+
 | Tool | When to use it | Evidence to keep |
 | --- | --- | --- |
 | **Graphify — required** | Use the Graphify skill or CLI for source relationships in the active checkout before implementation and review. | Relevant callers, consumers and source locations verified against the files |
