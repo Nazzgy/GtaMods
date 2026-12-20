@@ -1261,7 +1261,7 @@ function Arrest.releaseBrake(s)
     s.braking=nil
 end
 
-function Arrest.traffic(target,player,x,y,z)
+function Arrest.traffic(target,player,x,y,z,preview)
     if not target or not Helpers.entity_exists(target) then return false end
     local car=target
     if call("ENTITY::IS_ENTITY_A_PED","h->b",target) then
@@ -1275,6 +1275,7 @@ function Arrest.traffic(target,player,x,y,z)
     local ped=if target==car then driver else target
     if not Helpers.entity_exists(driver) or not eligible(driver,player,x,y,z,STOP_RANGE,true)
         or not eligible(ped,player,x,y,z,STOP_RANGE,true) or custody[ped] or custody[driver] then return false end
+    if preview then return true end
     if stopped and stopped.car==car and stopped.ped==ped and stopped.owner==player then return true end
     endStop()
     local s={owner=player,ped=ped,driver=driver,car=car,remaining=12,check=0}
@@ -1325,8 +1326,8 @@ local function updateStopped(dt)
 end
 
 local HandcuffsDoor={}
-local FOLLOW_DISTANCE = 1.6
-local FOLLOW_LIMIT = 3.0
+local FOLLOW_DISTANCE = 2.5
+local FOLLOW_LIMIT = FOLLOW_DISTANCE+1.4
 local ORDER_RANGE = 10
 
 local function isAiming()
@@ -1360,15 +1361,36 @@ local function followPartner(state,dt)
     local actual=call("ENTITY::GET_ENTITY_SPEED","h->f32",ped)
     local moving=speed>0.35
     local aim=isAiming()
-    local brake=if state.aimHold then FOLLOW_DISTANCE+0.32 else FOLLOW_DISTANCE+0.15
-    if ((aim or not moving) and gap<=brake) or gap<1.10 then
+    -- A short, navigated step away lets a newly cuffed follower make room.
+    -- Stop on reaching the minimum. Do not retry every tick against a wall.
+    state.spaceDelay=math.max(0,(state.spaceDelay or 0)-dt)
+    if state.spacing then
+        state.spacing-=dt
+        if gap<FOLLOW_DISTANCE and not moving and state.spacing>0 then return end
+        state.spacing=nil
+        pauseEscort(state)
+    end
+    if not moving and gap<FOLLOW_DISTANCE and state.spaceDelay<=0 and math.abs(c-z)<.7 then
+        local u,v=call("ENTITY::GET_OFFSET_FROM_ENTITY_GIVEN_WORLD_COORDS","h,v3->v3",owner,a,b,c)
+        local len=math.sqrt(u*u+v*v)
+        if len<.01 then u,v,len=0,-1,1 end
+        local scale=(FOLLOW_DISTANCE+.18)/len
+        clearEscortWalk(state)
+        state.track,state.aimHold=nil,nil
+        state.spacing,state.spaceDelay=2.2,4.0
+        call("TASK::TASK_FOLLOW_TO_OFFSET_OF_ENTITY","h,h,v3,f32,i32,f32,b,b,b,b,b->",
+            ped,owner,u*scale,v*scale,0,1.0,2200,.10,true,true,true,false,false)
+        return
+    end
+    local brake=FOLLOW_DISTANCE+(if state.aimHold then .40 else math.clamp(actual*.13,.09,.32))
+    if ((aim or not moving) and gap<=brake) or gap<=FOLLOW_DISTANCE then
         return pauseEscort(state)
     end
 
     -- Anticipate one stride. The walking limit must allow a little more
     -- speed than the player can sustain, otherwise lost ground accumulates.
     local predicted=gap+math.max(0,speed-actual)*0.32
-    local catch=math.clamp((predicted-1.85)/(FOLLOW_LIMIT-1.85),0,1)
+    local catch=math.clamp((predicted-FOLLOW_DISTANCE)/(FOLLOW_LIMIT-FOLLOW_DISTANCE),0,1)
     local target=math.clamp(math.min(speed,2.50)+0.85*(gap-FOLLOW_DISTANCE),1.35,2.78)
     local stride=math.clamp(1.02+0.26*(target-1.35)+0.14*(target-actual),0.94,1.46)
     local rate=state.walkRate or 1.24
@@ -1400,12 +1422,12 @@ local function followPartner(state,dt)
     track.px,track.py,track.ox,track.oy,track.gap=a,b,x,y,gap
     track.age+=dt
     track.delay=math.max(0,track.delay-dt)
-    local drifting=gap>1.85 and (away or (growing and predicted>=2.60))
+    local drifting=gap>FOLLOW_DISTANCE+.25 and (away or (growing and predicted>=FOLLOW_DISTANCE+1))
     track.lost=if drifting then (track.lost or 0)+dt else 0
     local lower=0
     if away then
         lower=0
-    elseif moving and not aim and gap>1.40 then
+    elseif moving and not aim and gap>FOLLOW_DISTANCE+.2 then
         lower=math.clamp(speed*0.75+0.38*catch,0,cap)
     elseif gap>FOLLOW_LIMIT then
         lower=math.min(1.58,cap)
@@ -1419,14 +1441,14 @@ local function followPartner(state,dt)
     end
     if track.sent then
         local turn=track.lost>=0.10 and track.age>=0.24
-        local stuck=gap>2 and actual<0.35 and track.age>=0.55
-        local resume=track.direct and (track.age>=0.48 or gap<1.6 or not moving)
+        local stuck=gap>FOLLOW_DISTANCE+.4 and actual<0.35 and track.age>=0.55
+        local resume=track.direct and (track.age>=0.48 or gap<FOLLOW_DISTANCE+.3 or not moving)
         if not (turn or stuck or resume) then return end
         -- Take a short step toward the current position when a corner
         -- sends the follower the wrong way. Return to pathfinding if
         -- blocked. Never reset a route that is making progress.
         if turn and not track.direct and track.delay==0 and moving and not aim
-            and math.abs(c-z)<0.6 and gap<8 and actual>0.35 then
+            and math.abs(c-z)<0.6 and gap>FOLLOW_LIMIT and gap<8 and actual>0.35 then
             local lead=math.min(0.20/math.max(dt,0.01),0.50/math.max(0.001,math.sqrt(ox*ox+oy*oy)))
             local tx,ty=x+lead*ox,y+lead*oy
             local okStep=HandcuffsDoor.walkTo(ped,owner,tx,ty,z,1.10,cap)
@@ -1440,7 +1462,7 @@ local function followPartner(state,dt)
     -- Let the native navigator choose a path around obstructions. Stop
     -- independently of the player's heading, even when aiming back.
     call("TASK::TASK_FOLLOW_TO_OFFSET_OF_ENTITY","h,h,v3,f32,i32,f32,b,b,b,b,b->",
-        ped,owner,0,0,0,cap,-1,1.20,true,true,true,false,false)
+        ped,owner,0,0,0,cap,-1,FOLLOW_DISTANCE,true,true,true,false,false)
     state.aimHold=nil
     track.sent,track.direct,track.age,track.lost=true,false,0,0
 end
@@ -1448,6 +1470,7 @@ end
 
 local function orderCustodyMovement(state, escorting)
     state.escorting = escorting
+    state.spacing,state.spaceDelay=nil,nil
     state.aimHold=nil
     state.track=nil
     if escorting then
@@ -2561,7 +2584,7 @@ end
 
 -- Weapon lock-on can disappear once the game considers a ped restrained.
 -- Only test the camera on a boarding request for a previously selected door.
-local function passengerInView(owner, x, y, z, radius)
+local function passengerInView(owner, x, y, z, radius,quiet)
     local limit = (radius or 9)^2
     local bx, by = buffer.create(8), buffer.create(8)
     local best, score, dist = nil, 1, math.huge
@@ -2584,7 +2607,7 @@ local function passengerInView(owner, x, y, z, radius)
             end
         end
     end
-    if best then vise.log("[Handcuffs] Passenger selected by camera.") end
+    if best and not quiet then vise.log("[Handcuffs] Passenger selected by camera.") end
     return best
 end
 
@@ -3945,6 +3968,21 @@ function DoorCars.panel(owner,car,last)
     return best,score
 end
 
+-- When the last follower sits down, keep F only at that passenger's handle.
+function HandcuffsDoor.seated(owner,d)
+    if not owner then return false end
+    for ped,state in custody do
+        if state.owner==owner and state.mode=="seat" and state.car and state.seat and state.seat>=0
+            and (not d or (d.owner==owner and d.car==state.car and d.door==state.door and d.seat==state.seat))
+            and Helpers.entity_exists(state.car) and Helpers.entity_exists(ped)
+            and not call("ENTITY::IS_ENTITY_DEAD","h->b",ped)
+            and call("VEHICLE::GET_PED_IN_VEHICLE_SEAT","h,i32->h",state.car,state.seat)==ped then
+            return state
+        end
+    end
+    return false
+end
+
 local function findSideDoor(owner:string?): any
     if not owner or not Helpers.entity_exists(owner)
         or call("PED::IS_PED_SITTING_IN_ANY_VEHICLE","h->b",owner)
@@ -3953,6 +3991,7 @@ local function findSideDoor(owner:string?): any
     local ok,x,y,z=Helpers.entity_coords(owner)
     if not ok then return end
     local last=doorKey.opened
+    local escort=HandcuffsDoor.hasFollower()
     local seen={}
     local best,score=nil,math.huge
     local function consider(car)
@@ -3960,13 +3999,13 @@ local function findSideDoor(owner:string?): any
         seen[car]=true
         if not parked(car) or not closeTo(car,x,y,z,5.5) then return end
         local d,dist=DoorCars.panel(owner,car,last)
-        if d and dist<score then best,score=d,dist end
+        if d and dist<score and (escort or HandcuffsDoor.seated(owner,d)) then best,score=d,dist end
     end
     if last and last.owner==owner then consider(last.car) end
     for _,state in custody do
         if state.owner==owner then consider(state.car or state.lastRide) end
     end
-    for _,car in DoorCars.scan(owner,x,y,z,5.5) do consider(car) end
+    if escort then for _,car in DoorCars.scan(owner,x,y,z,5.5) do consider(car) end end
     if best and best.panel==1 then
         for _,state in custody do
             if state.owner==owner and state.car==best.car and state.seat==0 and state.mode=="seat" then
@@ -4008,7 +4047,14 @@ function doorHint.frame(h,dt)
     draw.begin_frame(dt)
     local native=draw.backend()=="game"
     local ok,err=true,nil
-    if native then ok,err=pcall(h.paint,draw,h) end
+    if native and h.visible then ok,err=pcall(h.paint,draw,h) end
+    if #h.rows>0 then
+        local good,why=pcall(h.panel,draw,h)
+        if not good then
+            table.clear(h.rows)
+            if not h.failed then vise.log("[HC HUD] "..tostring(why));h.failed=true end
+        end
+    end
     draw.end_frame()
     if not ok then error(err) end
     return native
@@ -4030,32 +4076,16 @@ local function updateDoorHint(dt)
         h.x,h.y=.45,.84
     end
     h.visible=true
-    -- The external overlay can omit on_hud. Native drawing has its own
-    -- reference viewport and must not wait for the first overlay callback.
-    if h.draw then
-        local ok,drawn=pcall(h.frame,h,dt)
-        h.native=ok and drawn==true
-        if not ok then
-            h.draw=nil
-            vise.log("[Handcuffs] Door label fallback "..tostring(drawn))
-        end
-    end
-    local path=if h.native then "game" else "overlay"
-    if h.path~=path then
-        h.path=path
-        vise.log("[Handcuffs] Door label "..path)
-    end
 
 end
 if vise.ui and type(vise.ui.on_hud)=="function" then
     vise.ui.on_hud(function()
         local h=doorHint
-        if not h.visible then return end
         local ui=vise.ui
         local w,height=ui.viewport_size()
         if w<=0 or height<=0 then return end
         h.w,h.height=w,height
-        if h.native and h.draw then return end
+        if not h.visible or (h.native and h.draw) then return end
         local x,y=h.x*w,h.y*height
         local fw,fh,th=8,15,15
         if type(ui.measure_text)=="function" then
@@ -4205,12 +4235,19 @@ local function sideDoorTick(dt:number,check:boolean)
     local tap=down and not k.wasDown
     k.wasDown=down
     -- Keep tracking the physical key so starting an escort cannot replay a held F.
-    if not HandcuffsDoor.hasFollower() then
+    local escort=HandcuffsDoor.hasFollower()
+    local owner=if not escort and next(custody) then Helpers.player_ped() else nil
+    if not escort and not HandcuffsDoor.seated(owner,nil) then
         if k.action and selectedDoor==k.action and not k.action.pullAt then selectedDoor=nil end
         if closingDoor and closingDoor.byF then closingDoor=nil end
         k.front,k.action,k.opened,k.consumed,k.handoff=nil,nil,nil,nil,0
         clearDoorPrompt()
         return
+    end
+    if not escort then
+        if k.near and not HandcuffsDoor.seated(owner,k.near) then clearDoorPrompt() end
+        if k.front and not HandcuffsDoor.seated(owner,k.front) then k.front=nil end
+        if k.action and not HandcuffsDoor.seated(owner,k.action) then k.action=nil end
     end
     if k.handoff>0 then k.handoff=math.max(0,k.handoff-dt);return end
     if k.front then frontDoorInput(k.front,dt,down);return end
@@ -4582,7 +4619,32 @@ function Arrest.detach(s)
     Arrest.active=nil
 end
 
+-- Mover offsets from the paired attack/victim tracks in anim.rpf.
+-- Anchor to the officer and preserve the target's ground height. Never drag
+-- either actor every frame or move the player out of the approach.
+function Arrest.alignStand(s,dx,dy,yaw,limit,phase)
+    local p,h=s.owner,s.ped
+    local ok,x,y=Helpers.entity_coords(p)
+    local valid,a,b,z=Helpers.entity_coords(h)
+    if not ok or not valid then return false end
+    local co,si=math.cos(yaw),math.sin(yaw)
+    local tx,ty=x-co*dx+si*dy,y-si*dx-co*dy
+    local gap=math.sqrt((tx-a)^2+(ty-b)^2)
+    vise.log(string.format("[Handcuffs] Stand %s offset %.3f m",phase,gap))
+    if not (gap<=limit) then return false end
+    call("ENTITY::SET_ENTITY_NO_COLLISION_ENTITY","h,h,b->",h,p,true)
+    if gap>.018 then
+        call("ENTITY::SET_ENTITY_COORDS_NO_OFFSET","h,v3,b,b,b,f32->",h,tx,ty,z,false,false,false,0.0)
+    end
+    call("ENTITY::SET_ENTITY_HEADING","h,f32->",h,yaw%(2*math.pi))
+    return true
+end
+
 function Arrest.nextStep(s)
+    if s.index==1 and s.steps[2][2]=="stand_arrest_v1" then
+        local yaw=call("ENTITY::GET_ENTITY_HEADING","h->f32",s.owner)+1.59
+        if not Arrest.alignStand(s,-.17,-.16,yaw,.65,"cuff") then return Arrest.cancel("stand separation") end
+    end
     s.index+=1
     local step=s.steps[s.index]
     s.dict,s.clip,s.duration=step[1],step[2],step[3]
@@ -4724,7 +4786,12 @@ function Arrest.tick(dt)
         if not s.cleared then
             call("TASK::CLEAR_PED_TASKS_IMMEDIATELY","h,b,b->",h,false,false)
         end
-        call("ENTITY::SET_ENTITY_HEADING","h,f32->",h,yaw%(2*math.pi))
+        if s.steps[2][2]=="stand_arrest_v1" then
+            if s.walk then call("TASK::CLEAR_PED_TASKS_IMMEDIATELY","h,b,b->",p,false,false) end
+            if not Arrest.alignStand(s,e[1],e[2],yaw,.25,"entry") then return Arrest.cancel("entry separation") end
+        else
+            call("ENTITY::SET_ENTITY_HEADING","h,f32->",h,yaw%(2*math.pi))
+        end
         call("ENTITY::SET_ENTITY_HEADING","h,f32->",p,(yaw+e[3])%(2*math.pi))
         vise.log(string.format("[Handcuffs] Approach %.2fs, ragdoll %.2fs",s.age,s.waitStun))
         if s.direct then s.index=1 end
@@ -4782,6 +4849,190 @@ function Arrest.tick(dt)
     if stopped then endStop() end
 end
 
+
+-- Shared 1080-unit reference frame for the handle and the aim panel.
+doorHint.rows={}
+doorHint.left=32
+doorHint.bottom=834
+doorHint.cooldown=0
+function doorHint.options(h)
+    local p=Helpers.player_ped()
+    if not p or not Helpers.entity_exists(p) or riding(p) or call("ENTITY::IS_ENTITY_DEAD","h->b",p) then return end
+    local ok,x,y,z=Helpers.entity_coords(p)
+    if not ok then return end
+    local target=aimedAt()
+    local direct=target~=nil
+    if not target and next(custody) then
+        local seen=passengerInView(p,x,y,z,ORDER_RANGE,true)
+        if seen then target=seen.ped end
+    end
+    if not target and next(custody) then target=viewedCar(4,p,x,y,z) end
+    if not target then return end
+    local function add(label,key,tip)
+        table.insert(h.rows,{label,key,tip})
+    end
+    local state=custody[target]
+    if state and state.owner~=p then return end
+    if not state and direct then
+        if canOrderStop(target,p,x,y,z) then
+            add("STOP","T")
+            if not Arrest.rises[target] and closeTo(target,x,y,z,3)
+                and not (stopped and stopped.car and stopped.ped==target)
+                and not call("PED::GET_PED_IS_BEING_GRAPPLED","h->b",target) then
+                local valid,_,_,tz=Helpers.entity_coords(target)
+                if valid and (math.abs(tz-z)<=.6 or (math.abs(tz-z)<=1.4 and (
+                    call("PED::IS_PED_RAGDOLL","h->b",target)
+                    or call("PED::IS_PED_BEING_STUNNED","h,i32->b",target,0)
+                    or call("TASK::IS_PED_GETTING_UP","h->b",target)))) then add("CUFF","1") end
+            end
+        elseif Arrest.traffic(target,p,x,y,z,true) then
+            add("STOP CAR","T")
+        end
+    end
+    local busy,exiting=false,false
+    for _,other in custody do
+        if transporting(other) or (other.boot and other.mode~="trunk") then busy=true end
+        if other.mode=="exiting" then exiting=true end
+    end
+    if state then
+        if state.mode=="ground" then
+            if not closeTo(target,x,y,z,ORDER_RANGE) then return end
+            if state.escorting and (direct or closeTo(target,x,y,z,9)) then add("STOP","T") end
+            if closeTo(target,x,y,z,4) and (direct or not stopped or stopped.ped==target) then add("RELEASE","1") end
+            add(if state.escorting then "WAIT" else "FOLLOW ME","2")
+            if not state.escorting or busy then return end
+            local d=selectedDoor or doorKey.near
+            local ready=d and d.owner==p and d.panel~=0 and not closingDoor and doorOpen(d) and freeDoor(d)
+                and (d==selectedDoor or doorReach(d,p)<=OPEN_REACH^2)
+            add("ENTER CAR","3",if not ready then "OPEN DOOR FIRST" elseif not direct then "AIM AT NPC" else nil)
+            if not exiting then
+                local car=nearestCar(x,y,z,7)
+                if not parked(car) or not bootOpen(car) then
+                    local valid,a,b,c=Helpers.entity_coords(target)
+                    if valid then car=nearestCar(a,b,c,7) end
+                end
+                local tip
+                if not parked(car) or not closeTo(car,x,y,z,7) or not bootOpen(car) then tip="OPEN TRUNK FIRST"
+                elseif inCar(car,"trunk") then tip="TRUNK OCCUPIED"
+                elseif not closeTo(target,x,y,z,8) then tip="MOVE CLOSER"
+                elseif not direct then tip="AIM AT NPC" end
+                add("PUT IN TRUNK","5",tip)
+            end
+            return
+        elseif state.mode=="seat" and closeTo(target,x,y,z,4) then add("RELEASE","1") end
+    end
+    local car=if state then state.car elseif call("ENTITY::IS_ENTITY_A_VEHICLE","h->b",target) then target else nil
+    if not car or not parked(car) then return end
+    local seat=state or inCar(car,"seat")
+    if seat and seat.owner==p and seat.mode=="seat" and closeTo(car,x,y,z,5)
+        and call("VEHICLE::GET_PED_IN_VEHICLE_SEAT","h,i32->h",car,seat.seat)==seat.ped then
+        local open=doorOpen(seat) and not (closingDoor and closingDoor.car==car and closingDoor.door==seat.door)
+        add("LET NPC OUT","4",if open then nil else "OPEN DOOR FIRST")
+    end
+    if state or busy or not HandcuffsDoor.hasFollower() or not closeTo(car,x,y,z,7) then return end
+    local d=selectedDoor or doorKey.near
+    local ready=d and d.car==car and d.panel~=0 and doorOpen(d) and freeDoor(d) and not closingDoor
+    add("ENTER CAR","3",if ready then "AIM AT NPC" else "OPEN DOOR FIRST")
+    if not exiting and not inCar(car,"trunk") then
+        local passenger=nextPassenger(p,x,y,z)
+        local tip
+        if not bootOpen(car) then tip="OPEN TRUNK FIRST"
+        elseif not direct or not passenger or not passenger.escorting then tip="AIM AT NPC" end
+        add("PUT IN TRUNK","5",tip)
+    end
+end
+
+function doorHint.panel(draw,h)
+    local n=#h.rows
+    local w,step=158,27
+    local body=n*step
+    for _,row in ipairs(h.rows) do if row[3] then body+=14 end end
+    local x,y=h.left,h.bottom-(body+49)
+    local mint,white,ink={103,236,202,1},{250,250,251,1},{13,16,19,1}
+    local function text(label,tx,ty,cap,center)
+        local face=if center then "heavy" else "condensed"
+        local opt={face=face,size=draw.cap_size(cap,face),capline=true,tracking=.32,
+            color=ink,align=if center then "center" else "left"}
+        if not center then
+            draw.text(label,tx+.8,ty+1,opt)
+            opt.color=white
+        end
+        draw.text(label,tx,ty,opt)
+    end
+    draw.round_rect(x,y,w,body+49,10,{13,15,20,.76})
+    draw.round_rect(x+3,y+10,2.6,body-6,1.3,mint)
+    local cy=y+20
+    for _,row in ipairs(h.rows) do
+        local cap=if #row[1]>=11 then 11.4 else 13
+        text(row[1],x+16,cy-cap/2,cap,false)
+        draw.round_rect(x+w-33,cy-10,20,20,3.8,white)
+        text(row[2],x+w-23,cy-5.5,11,true)
+        if row[3] then
+            draw.text(row[3],x+16,cy+9,{face="condensed",size=draw.cap_size(9,"condensed"),capline=true,color=mint,tracking=.15})
+            cy+=14
+        end
+        cy+=step
+    end
+    local line=y+11+body
+    draw.rect(x+15,line,w-28,1,{239,244,249,.42})
+    local a,b=x+16,line+13
+    draw.shape("ring",a,b,13,13,mint)
+    draw.shape("ring",a+15,b,13,13,mint)
+    draw.line(a+8,b+1,a+12,b-3,1.8,mint)
+    draw.line(a+12,b-3,a+16,b-3,1.8,mint)
+    draw.line(a+16,b-3,a+20,b+1,1.8,mint)
+    text("HANDCUFFS",a+36,b,12,false)
+end
+
+function doorHint.refresh(h,dt)
+    local aiming=not Arrest.active and isAiming()
+    if not aiming and not next(custody) then
+        table.clear(h.rows)
+        h.cooldown=0
+        h.aiming=false
+        return
+    end
+    h.cooldown-=dt
+    if h.cooldown>0 and aiming==h.aiming then return end
+    h.cooldown,h.aiming=.08,aiming
+    table.clear(h.rows)
+    if aiming then h:options() end
+    if not next(custody) then return end
+    for _,row in ipairs(h.rows) do if row[2]=="4" then return end end
+    local owner=Helpers.player_ped()
+    local seat=HandcuffsDoor.seated(owner,nil)
+    if not seat then return end
+    local car=seat.car
+    local ok,x,y,z=Helpers.entity_coords(owner)
+    local tip
+    if not parked(car) then tip="PARK FIRST"
+    elseif riding(owner) then tip="EXIT CAR FIRST"
+    elseif not ok or not closeTo(car,x,y,z,5) then tip="MOVE CLOSER"
+    elseif not doorOpen(seat) or (closingDoor and closingDoor.car==car and closingDoor.door==seat.door) then tip="OPEN DOOR FIRST"
+    elseif not inView(car,x,y,z) or aiming then tip="AIM AT CAR" end
+    local pos=#h.rows+1
+    for i,row in ipairs(h.rows) do if row[2]=="5" then pos=i;break end end
+    table.insert(h.rows,pos,{"LET NPC OUT","4",tip})
+end
+
+function doorHint.render(h,dt)
+    if not h.draw then return end
+    local ok,why=pcall(h.refresh,h,dt)
+    if not ok then
+        table.clear(h.rows)
+        h.cooldown=1
+        if not h.failed then vise.log("[HC HUD] "..tostring(why));h.failed=true end
+    end
+    local active=h.visible or #h.rows>0
+    if not active and not h.lastFrame then return end
+    h.lastFrame=active
+    local good,native=pcall(h.frame,h,dt)
+    h.native=good and native==true
+    if not good and not h.failed then
+        vise.log("[HC HUD] "..tostring(native))
+        h.failed=true
+    end
+end
 
 local function command()
     local one, two, three, four, five = pressed(0x31), pressed(0x32), pressed(0x33), pressed(0x34), pressed(0x35)
@@ -4932,6 +5183,7 @@ local function tick(dt)
             vise.log("[Handcuffs] Retrying door detection after "..tostring(err))
         end
     end
+    doorHint:render(dt)
     if next(exitHinges) then updateExitHinges(dt,check) end
     if closingDoor then
         if closingDoor.byF then
@@ -5056,6 +5308,6 @@ vise.on_unload(function(reason)
     end
 end)
 
-vise.log("[Handcuffs] VISE Motion v105-F-voices ready. HUD="..tostring(hasPrompts))
+vise.log("[Handcuffs] VISE Motion v105-F-voices HUD03 Align01 ready. HUD="..tostring(hasPrompts))
 if not haveProps then vise.log("[Handcuffs] Body prop library unavailable: " .. tostring(BodyProp)) end
 vise.log("[Handcuffs] Motion loaded "..vmPath.id.." frames="..#vmPath.rows)

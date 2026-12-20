@@ -1,4 +1,4 @@
-# Original v105-F-voices setup
+# Original movement with HUD03 and Align01
 
 Use this variant to reproduce the original approach behavior and local animation files. The [standard project](../README.md) uses a different approach task. Install only one variant. Both omit the radio.
 
@@ -18,7 +18,7 @@ $dest=New-Item -ItemType Directory (Join-Path $work Handcuffs)
 Push-Location $dest
 try {
     New-Item -ItemType Directory scripts | Out-Null
-    foreach($name in 'Handcuffs','HandcuffsSpawn','HandcuffsLoadout'){
+    foreach($name in 'Handcuffs','HandcuffsSpawn','HandcuffsLoadout','HandcuffsWindows'){
         $text=[IO.File]::ReadAllText("$root/scripts/$name.luau").Replace("`r`n","`n")
         [IO.File]::WriteAllText("$dest/scripts/$name.luau",$text)
     }
@@ -38,4 +38,4 @@ try {
 } finally { Pop-Location }
 ```
 
-The printed folder contains the three scripts and both animation dictionaries. Use the same relative paths in an isolated offline VISE 0.9.1 profile with vise_helpers, body_prop, ui_kit_draw and ui_kit_font installed. The original script uses built-in clips and scripted posing. It does not explicitly request hc_sit, hc_rise or tuck. The dictionaries are included for setup parity. Rebuilding the files does not establish that the engine plays those clips.
+The printed folder contains the four scripts and both animation dictionaries. Use the same relative paths in an isolated offline VISE 0.9.1 profile with vise_helpers, body_prop, ui_kit_draw and ui_kit_font installed. The original script uses built-in clips and scripted posing. It does not explicitly request hc_sit, hc_rise or tuck. The dictionaries are included for setup parity. Rebuilding the files does not establish that the engine plays those clips.

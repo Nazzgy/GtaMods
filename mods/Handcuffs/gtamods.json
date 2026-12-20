@@ -2,7 +2,7 @@
   "schema": "gtamods.project.v2",
   "name": "Handcuffs",
   "kind": "luau",
-  "version": "1.0.5",
+  "version": "1.1.0",
   "author": "GtaMods contributors",
   "compatibility": {
     "game": "1.0.2.1",
@@ -14,6 +14,7 @@
     "vise": ["vise_helpers", "body_prop", "ui_kit_draw", "ui_kit_font"]
   },
   "files": [
-    "scripts/Handcuffs.luau", "scripts/HandcuffsLoadout.luau", "scripts/HandcuffsSpawn.luau"
+    "scripts/Handcuffs.luau", "scripts/HandcuffsLoadout.luau", "scripts/HandcuffsSpawn.luau",
+    "scripts/HandcuffsWindows.luau"
   ]
 }
