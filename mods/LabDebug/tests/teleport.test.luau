@@ -7,6 +7,7 @@ local function setup()
         moves=0,loads=0,requests=0,ctrl=false,visible=true,screen=false,probes=0}
     local host={gameui={phone={is_open=function() return f.phone end}},native={},events={},input={}}
     function host.on_tick(fn) f.tick=fn end
+    function host.on_unload(fn) f.unload=fn end
     function host.events.on(key,fn)
         T.equal(key,"nightshift.debug.goto.v1")
         f.request=fn
@@ -19,6 +20,8 @@ local function setup()
         if name=="CAMERA::IS_SCREEN_FADED_IN" then return f.visible end
         if name=="DLC::GET_IS_LOADING_SCREEN_ACTIVE" then return f.screen end
         if name=="STREAMING::IS_PLAYER_SWITCH_IN_PROGRESS" then return f.switch end
+        if name=="STREAMING::SET_FOCUS_POS_AND_VEL" then f.focus=true return end
+        if name=="STREAMING::CLEAR_FOCUS" then f.focus=false return end
         if name=="STREAMING::REQUEST_COLLISION_AT_COORD" then
             f.requests+=1
             f.q={x=ped,y=y,z=z}
@@ -39,6 +42,9 @@ local function setup()
         error(name)
     end
     local h={}
+    function h.is_load_scene_active() return f.busy end
+    function h.load_scene_start_sphere() f.scene=true return true end
+    function h.load_scene_stop() f.scene=false end
     function h.player_ped() return f.ped end
     function h.teleport_entity(ped,x,y,z,yaw)
         assert(ped==f.ped)
@@ -47,7 +53,10 @@ local function setup()
         f.x,f.y,f.z,f.yaw=x,y,z,yaw
         return true
     end
-    function h.entity_coords() return true,f.x,f.y,f.z end
+    function h.entity_coords()
+        if f.far and f.moves==0 then return true,-2951,-1702,2.75 end
+        return true,f.x,f.y,f.z
+    end
     Debug.start(host,function()
         f.loads+=1
         if f.missing then error("missing garage") end
@@ -59,13 +68,57 @@ local function setup()
     return f
 end
 
-T.test("no automatic moves and only three numeric debug destinations",function()
+T.test("no automatic moves and only four numeric debug destinations",function()
     local f=setup()
     f.key="1"
     f.advance()
-    for _,value in {0,4,1.5,"2",true} do f.request(value) f.advance() end
+    for _,value in {0,5,1.5,"2",true} do f.request(value) f.advance() end
     T.equal(f.loads,0)
     T.equal(f.moves,0)
+end)
+
+T.test("Tyrone shortcut lands on the upper walkway and rejects the street below",function()
+    local f=setup()
+    f.floor=6.017
+    f.ctrl,f.key=true,"4"
+    f.tick(.1)
+    f.key=nil
+    f.advance()
+    T.equal(f.moves,1)
+    T.near(f.x,-815.63,.01)
+    T.near(f.y,1418.31,.01)
+    T.near(f.z,7.15,.01)
+    T.near(f.yaw,5.566,.001)
+    T.equal(Garage.inside(f),false)
+    local low=setup()
+    low.floor=2.76
+    low.request(4)
+    low.advance()
+    low.advance()
+    T.equal(low.moves,0)
+    assert(low.log:find("floor unavailable"))
+end)
+
+T.test("stream a distant walkway only for this request and release focus on cancellation",function()
+    for _,mode in {"success","switch","timeout","unload","busy"} do
+        local f=setup()
+        f.far=true
+        f.floor=6.017
+        f.busy=mode=="busy"
+        f.request(4)
+        f.tick(.1)
+        if f.busy then
+            assert(not f.scene and not f.focus)
+        else
+            assert(f.scene and f.focus)
+        end
+        if mode=="switch" then f.switch=true end
+        if mode=="timeout" then f.noFloor=true end
+        if mode=="unload" then f.unload("removed") end
+        for _=1,7 do f.advance() end
+        assert(not f.scene and not f.focus)
+        T.equal(f.moves,if mode=="success" then 1 else 0)
+    end
 end)
 
 T.test("Ctrl shortcuts queue the requested approach, cooler and workbench",function()

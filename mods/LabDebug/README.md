@@ -7,8 +7,9 @@ Use this optional development add-on with Nightshift Lab and VISE 0.9.1 in a sep
 | Ctrl + 1 | Outside the side door |
 | Ctrl + 2 | Supply cooler |
 | Ctrl + 3 | Workbench |
+| Ctrl + 4 | Upper walkway outside Tyrone's apartment |
 
-Wait for normal gameplay, close the phone and stand on foot. Each request checks the same living character, asks for collision data and checks the floor twice. If the destination has not streamed in, approach the site and try again. A blocked request expires. The script never opens the door, disables NPCs or transfers items.
+Wait for normal gameplay, close the phone and stand on foot. Each request checks the same living character, asks for collision data and checks the floor twice. Distant targets allow up to 12 seconds for streaming. A ground-level hit below Tyrone's walkway cancels the move if the correct floor never loads. The door is outside the apartment and the shortcut cannot unlock a buyer who is unavailable in this story slot. The script never opens doors, disables NPCs or transfers items.
 
 ## Test and deploy
 
@@ -22,4 +23,4 @@ python -I -B tools/gtamods.py deploy development $test.projects.LabDebug.run
 
 Review the preview before repeating the deployment with `--apply`. The [manifest](gtamods.json) uses the [same coordinates as Nightshift](../NightshiftLab/scripts/lib/ns_garage.luau) and the pinned VISE helpers. Rebuild both projects together if either library changes. Only `scripts/NightshiftDebug.luau` and `scripts/lib/lab_debug.luau` are specific to this add-on. Disable the debug entry point to turn off the shortcuts.
 
-An isolated test script can request the same positions with `vise.events.emit("nightshift.debug.goto.v1", id)` for numeric IDs 1, 2 or 3. Check the subsequent log for `landed`, `blocked`, `missed` or `failed`. A successful debug move establishes position only. Test normal access, walking and the phone separately.
+An isolated test script can request the same positions with `vise.events.emit("nightshift.debug.goto.v1", id)` for numeric IDs 1 through 4. Check the subsequent log for `landed`, `blocked`, `missed` or `failed`. A successful debug move establishes position only. Test normal access, walking and the phone separately.

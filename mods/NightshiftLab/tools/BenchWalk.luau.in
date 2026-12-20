@@ -1,0 +1,30 @@
+local H=require("vise_helpers")
+local G=require("ns_garage")
+-- Test-only one-shot walk. The capacity runner supplies one of two targets.
+local dest=G.point(DEPTH,LATERAL)
+local ud=vise.joaat("INPUT_MOVE_UD")
+local lr=vise.joaat("INPUT_MOVE_LR")
+local t,done=0,false
+local owner
+vise.on_tick(function(dt)
+    if done or not vise.native.available() then return end
+    if vise.input.is_down("ESCAPE") or vise.gameui.phone.is_open() then done=true return end
+    local ped=H.player_ped()
+    if not ped or H.is_player_switch_in_progress() or owner and owner~=ped then done=true return end
+    owner=ped
+    local good,x,y,z=H.entity_coords(ped,true)
+    local ok,_,_,rz=pcall(vise.native.call,"CAMERA::GET_GAMEPLAY_CAM_ROT","i32->v3",2)
+    if not ok or not good or not rz then done=true return end
+    local dx,dy=dest.x-x,dest.y-y
+    local r=math.sqrt(dx*dx+dy*dy)
+    t+=dt
+    if r>4.5 or t>4.6 then done=true return end
+    local aim=if LATERAL>0 then .20 else -2.91
+    local angle=math.atan2(math.sin(rz-aim),math.cos(rz-aim))
+    if math.abs(angle)>.15 then pcall(vise.native.call,"PAD::SET_CONTROL_VALUE_NEXT_FRAME","i32,u32,f32->b",0,vise.joaat("INPUT_LOOK_LR"),math.clamp(angle*1.1,-.95,.95)) end
+    if r<.19 then if math.abs(angle)<.15 then done=true end return end
+    local c,s=math.cos(rz),math.sin(rz)
+    local u=math.min(.72,math.max(.39,r*.88))/r
+    pcall(vise.native.call,"PAD::SET_CONTROL_VALUE_NEXT_FRAME","i32,u32,f32->b",0,ud,(s*dx-c*dy)*u)
+    pcall(vise.native.call,"PAD::SET_CONTROL_VALUE_NEXT_FRAME","i32,u32,f32->b",0,lr,(c*dx+s*dy)*u)
+end)

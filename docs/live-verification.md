@@ -41,7 +41,7 @@ Use the [specification](../mods/NightshiftLab/SPEC.md) for acceptance. Keep Esca
 1. Verify the phone entry, waypoint and garage side entrance. Check that the player can walk immediately after the kit pickup.
 2. Check the timing prompt at the bench. Test collecting a whole brick and splitting a different batch separately. Confirm no second collection, including after reload.
 3. Exercise missing bag space and full pockets. Verify crew output and stop conditions.
-4. Record the Fence offer, actual inventory removal and wallet balance change separately. Do not retry an uncertain transfer. Reload the previous save.
+4. Record the Fence offer, actual inventory removal and changes to both the bank and pocket cash separately. Do not retry an uncertain transfer. Reload the previous save.
 5. Check persistence after a save and reload. Document what you actually saw. A green log check does not establish a visible HUD, a payout or a successful gameplay interaction.
 
 For handoff include the source commit and local edits, versions, commands, test counts, verified scenario and limitations. Keep original logs, stages, private profiles and captures outside Git.
@@ -56,7 +56,9 @@ Use the [open checklist](https://github.com/Nazzgy/GtaMods/issues/1). A short sc
 | Pickup and timing | Walk immediately after pickup. Use separate batches to test the timing cue and the late action. Verify the resulting state rather than relying on the prompt. |
 | Collection and capacity | Record the original quantity, actual carried bag or pocket count, and whether the same batch can be taken twice. Repeat with no space. |
 | Crew | Record output and wages for a completed batch, then check interruption, full pockets and loss of supplies. |
-| Sale | Record the offer, verify removal and check the wallet independently. Treat an uncertain transfer as unresolved. Do not retry it. |
+| Sale | Record the offer, verify removal and read the bank and pocket cash independently after the HUD settles. Treat an uncertain transfer as unresolved. Do not retry it. |
 | Persistence | Save normally and reload the specific slot in the same disposable session. Recheck quantities and the workbench. Starting a new test copies the original profile again and cannot prove persistence. |
 
 Use synthetic tests for repeatability and gameplay evidence for the actual result. Keep private details out of GitHub. Do not teleport the player, grant items, edit a save or force a station state to satisfy an acceptance check.
+
+For [Nightshift's phase-one checklist](https://github.com/Nazzgy/GtaMods/issues/2), check the door and resident after every reload. A cleared room may reset. If a carried bag vanishes, inspect the personal car's trunk before concluding it was lost. Record debug positioning, manual assistance and virtual inputs separately. The [supervised gamepad guide](../mods/PhaseOnePad/README.md) covers the optional test driver and inventory probe.

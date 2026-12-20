@@ -2,6 +2,10 @@
 
 Target GTA VI 1.0.2.1 in offline story mode on Windows x64 with VISE 0.9.1. Load a single Luau entry point and the NightshiftPocket plugin. Use the game's phone, map and interaction prompts. Do not bind F4, display a desktop panel, move the player or change the garage doors.
 
+## Planned story unlock
+
+The intended unlock is the story move to Vice City. Verify a reliable story flag on both sides of that transition before enforcing it. Do not infer the move from map position, progress percentage or availability of one buyer. The 0.4.3 test build remains accessible before the move.
+
 ## Garage and phone
 
 - Route the player to the side entrance of the Abandoned Garage near VCIA when they select Nightshift. The player opens the stock shutter from inside.
@@ -22,9 +26,9 @@ Target GTA VI 1.0.2.1 in offline story mode on Windows x64 with VISE 0.9.1. Load
 
 ## Acceptance checks
 
-The optional LabDebug project runs only when explicitly installed for testing. It may move a living player on foot to the approach, cooler or workbench on request. Block movement on load, during character changes, in vehicles and while the phone is open. Do not include it in the Nightshift release. Debug positioning cannot establish a walk through the side door or movement during pickup.
+The optional LabDebug project runs only when explicitly installed for testing. It may move a living player on foot to the approach, cooler, workbench or upper walkway outside Tyrone's apartment on request. Block movement on load, during character changes, in vehicles and while the phone is open. Do not include it in the Nightshift release. Debug positioning cannot establish a walk through the side door or movement during pickup.
 
-Run the offline VISE suite and native tests. In a separate story save, verify navigation, side-door access, station alignment, timing, both workbench choices, missing-bag behavior, full pockets, crew output and save reload. Check that one brick cannot be collected twice. Verify the Fence offer, commodity removal and wallet change independently before reporting any payout. Record in-game observations separately from offline test results.
+Run the offline VISE suite and native tests. In a separate story save, verify navigation, side-door access, station alignment, timing, both workbench choices, missing-bag behavior, full pockets, crew output and save reload. Check that one brick cannot be collected twice. Verify the Fence offer, commodity removal, bank deposit and pocket cash independently before reporting any payout. Check the personal vehicle's trunk after a reload before reporting a missing bag. Record in-game observations separately from offline test results.
 
 During live tests, leave Escape available for the pause and save menus. If it interrupts desktop automation, stop those inputs and report exactly which checks finished. Do not infer the player's intent from the key alone.
 

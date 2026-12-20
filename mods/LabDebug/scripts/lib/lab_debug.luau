@@ -3,6 +3,8 @@ local destinations={
     {name="outside",depth=5.45,lateral=-5.70,z=3.15,floor=1.807},
     {name="cooler",depth=1.20,lateral=-.52,z=3.10,floor=1.927,turn=math.pi},
     {name="bench",depth=3.21,lateral=.26,z=3.10,floor=1.927},
+    -- Measured on the upper walkway, facing the door from the outside.
+    {name="tyrone",world={x=-815.63,y=1418.31,z=7.15,yaw=5.566},floor=6.017},
 }
 
 -- A ready player can precede the collision mesh. Probe below the roof at
@@ -30,15 +32,25 @@ end
 function Debug.start(host,dependencies)
     local job
     local function log(message) host.log("[NightshiftDebug] "..message) end
+    local function release()
+        if not job then return end
+        if job.scene then pcall(job.h.load_scene_stop) job.scene=false end
+        if job.focus then pcall(host.native.call,"STREAMING::CLEAR_FOCUS","->") job.focus=false end
+    end
+    local function cancel()
+        release()
+        job=nil
+    end
     local function request(id)
         -- The event callback may be outside the game tick. Only queue an ID.
-        if not job and (id==1 or id==2 or id==3) then job={target=destinations[id]} end
+        if not job and type(id)=="number" and destinations[id] then job={target=destinations[id]} end
     end
     local function tick(dt)
         if not job and host.input.is_down("CTRL") then
             if host.input.just_pressed("1") then request(1)
             elseif host.input.just_pressed("2") then request(2)
-            elseif host.input.just_pressed("3") then request(3) end
+            elseif host.input.just_pressed("3") then request(3)
+            elseif host.input.just_pressed("4") then request(4) end
         end
         if not job then return end
         local dest=job.target
@@ -46,21 +58,34 @@ function Debug.start(host,dependencies)
         local h=job.h
         local ped=player(host,h)
         if not ped or (job.ped and job.ped~=ped) then
-            job=nil
+            cancel()
             log("blocked "..dest.name)
             return
         end
         if not job.ped then
-            local q=job.garage.point(dest.depth,dest.lateral,dest.z)
+            local q=dest.world or job.garage.point(dest.depth,dest.lateral,dest.z)
             job.ped,job.point,job.wait=ped,q,.25
             job.remaining,job.hits=3,0
+            local ok,x,y=h.entity_coords(ped,true)
+            if ok and x and y and (q.x-x)^2+(q.y-y)^2>60^2 then
+                if h.is_load_scene_active() then
+                    cancel()
+                    log("blocked "..dest.name.." | another scene is loading")
+                    return
+                end
+                -- A street-level hit below a balcony is never a valid fallback.
+                job.remaining,job.wait=12,2.5
+                host.native.call("STREAMING::SET_FOCUS_POS_AND_VEL","v3,v3->",q.x,q.y,q.z,0,0,0)
+                job.focus=true
+                job.scene=h.load_scene_start_sphere(q.x,q.y,q.z,65,0)
+            end
             host.native.call("STREAMING::REQUEST_COLLISION_AT_COORD","v3->",q.x,q.y,q.z)
             return
         end
         if not job.moved then
             job.remaining-=dt
             if job.remaining<=0 then
-                job=nil
+                cancel()
                 log("blocked "..dest.name.." | floor unavailable")
                 return
             end
@@ -76,7 +101,9 @@ function Debug.start(host,dependencies)
                 return
             end
             job.moved,job.wait=true,1
-            if not h.teleport_entity(ped,q.x,q.y,q.z,q.yaw+(dest.turn or 0)) then
+            local moved=h.teleport_entity(ped,q.x,q.y,q.z,q.yaw+(dest.turn or 0))
+            release()
+            if not moved then
                 job=nil
                 log("failed "..dest.name)
             end
@@ -90,14 +117,17 @@ function Debug.start(host,dependencies)
         log(string.format("%s %s x=%.3f y=%.3f z=%.3f",if landed then "landed" else "missed",dest.name,x,y,z))
     end
     host.events.on("nightshift.debug.goto.v1",request)
+    host.on_unload(function(reason)
+        if reason~="shutdown" then cancel() end
+    end)
     host.on_tick(function(dt)
         local ok,reason=pcall(tick,dt)
         if not ok then
-            job=nil
+            cancel()
             log("failed "..tostring(reason))
         end
     end)
-    log("ready | Ctrl+1 outside, Ctrl+2 cooler, Ctrl+3 bench")
+    log("ready | Ctrl+1 outside, Ctrl+2 cooler, Ctrl+3 bench, Ctrl+4 Tyrone's door")
 end
 
 return Debug

@@ -10,6 +10,7 @@ Nightshift Lab is the first step toward building a criminal empire in GTA VI sto
 
 The [current roadmap](https://github.com/Nazzgy/GtaMods/issues/2) focuses on growing the drug operation.
 
+- **Story unlock.** The plan is to open Nightshift after the protagonists move to Vice City in the story. Version 0.4.3 still allows earlier access for testing.
 - **Supply runs.** Replace cooler purchases with jobs to steal a loaded van from a gang location and drive it back to the lab.
 - **Lab ownership.** Buy labs across multiple tiers in different types of buildings. Compare the price, storage capacity and room for equipment before buying.
 - **Staffed workstations.** Install equipment and put hired workers at the benches while keeping the option to make batches yourself.
@@ -44,7 +45,9 @@ Older saves start with an empty lab stockpile and keep their existing progress. 
 
 ## Selling a whole brick
 
-Take the whole brick to a story-mode **Fence** and look under **Narcotics** for **Cocaine**. The game decides whether the Fence accepts it and what price to offer. Nightshift has no buyer contact or sale prompt and pays no cash for finished goods. Pocket baggies are consumables for the item wheel.
+Take your Stash Bag to a story-mode **Fence** who accepts **Narcotics**. Once Tyrone is available, find him on the map under **Robberies → Drop-offs – Goods**. Go upstairs and enter his apartment. Interact with Tyrone inside and review **Sell Stash**. The game sets the offer and handles the sale. In the verified sale the payment went to the bank, while pocket cash stayed unchanged. Pocket baggies are consumables for the item wheel.
+
+If you reload and the bag is missing, check **Storage** in your personal vehicle's trunk. Take the Stash Bag out before approaching the buyer. An empty-handed character may see **No goods to sell** while the bag is in the car.
 
 ## Phone contacts
 
@@ -109,7 +112,7 @@ For a first migration only, append `--legacy <path-to-v0.1-save.txt>` to the sta
 
 ## Verification
 
-For isolated development sessions, the [optional LabDebug add-on](../LabDebug/README.md) provides three test positions. The standard Nightshift package excludes it.
+For isolated development sessions, [LabDebug](../LabDebug/README.md) provides four test positions and [PhaseOnePad](../PhaseOnePad/README.md) provides controller input. The standard Nightshift package excludes both.
 
 For a manual build, run the offline checks from the same PowerShell session. Use a fresh support directory with only the test harness so a missing runtime library fails the test.
 
@@ -125,6 +128,6 @@ if ($LASTEXITCODE -ne 0) { throw 'Luau tests failed' }
 
 Check `vise.log` for script and plugin startup errors. After a hot reload, VISE can temporarily retain old contact rows. If fewer than five Nightshift contacts appear, close and reopen the phone. A clean game launch resets these registrations.
 
-In a separate story save, check the waypoint, side entrance, station alignment and timing cue. Test each workbench action on a separate batch. Check the Stash Bag after taking a brick and the pocket count after splitting one. Verify any Fence offer, item removal and cash change in the game, then save and reload. Offline tests alone cannot establish a Fence payout.
+In a separate story save, check the waypoint, side entrance, station alignment and timing cue. Test each workbench action on a separate batch. Check the Stash Bag after taking a brick and the pocket count after splitting one. Verify the Fence offer, item removal, bank balance and pocket cash in the game, then save and reload. Offline tests alone cannot establish a Fence payout.
 
 The [VISE garage catalog](https://github.com/letilav0/VISE/blob/v0.9.0/plugins/vise-menu/src/world_poi_catalog.hpp) and [RAGE Tools data](https://github.com/ragetools/vi-data) informed the site and object selection. Geometry, items and animation clips come from your installed game. The companion plugin is build-specific. Leave it disabled on other builds.

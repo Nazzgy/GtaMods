@@ -75,7 +75,7 @@ The [offline checks](../mods/DevTools/README.md#check-the-probe-offline) exercis
 
 ### Nightshift gameplay
 
-The [offline Nightshift run](development.md#routine-checks) for 0.4.3 passed 89 staged Luau cases and the native CTest `guarded_grant`. The separate LabDebug test run passed nine cases.
+The [offline Nightshift run](development.md#routine-checks) for 0.4.3 passed 89 staged Luau cases and the native CTest `guarded_grant`. The separate LabDebug test run passed 11 cases.
 
 | Status | Producer and consumer | What the evidence covers |
 | --- | --- | --- |
@@ -86,9 +86,24 @@ The [offline Nightshift run](development.md#routine-checks) for 0.4.3 passed 89 
 | Verified offline | [Save journal](../mods/NightshiftLab/scripts/lib/ns_store.luau) → [wallet](../mods/NightshiftLab/scripts/lib/ns_wallet.luau) | [Save tests](../mods/NightshiftLab/tests/store.test.luau) isolate generations and block replay of interrupted payments. [Wallet tests](../mods/NightshiftLab/tests/wallet.test.luau) check the cash balance independently of HUD refresh. |
 | Known issue | Looping grip → walking interrupted | The [specification](../mods/NightshiftLab/SPEC.md#acceptance-checks) records this on 1.0.2.1. Keep the gesture short and retest immediate movement after taking supplies. |
 | Known issue | Collectible display props → duplicate loot | The [prior live finding](../mods/NightshiftLab/SPEC.md#acceptance-checks) explains why a display cannot serve as a stock counter. [Prop tests](../mods/NightshiftLab/tests/props.test.luau) cover repeated scene updates after collection. |
-| Unverified | Story-mode Fence → inventory and wallet | Check the actual offer, item removal and cash change separately, then save and reload. The [trade layer](../mods/NightshiftLab/scripts/lib/ns_trade.luau) rejects custom sales. |
+| Observed live | Story-mode Fence → inventory and bank | Tyrone's sale removed one brick and paid the full offer to the bank. Pocket cash was unchanged. The [trade layer](../mods/NightshiftLab/scripts/lib/ns_trade.luau) rejects custom sales. |
 
-### Storage and pickup checks for 0.4.3
+### Phase one on VISE 0.9.1
+
+The supervised test used [a6f519a](https://github.com/Nazzgy/GtaMods/commit/a6f519ab5f88e54330f6039572b5faaf6c4508cc), Nightshift 0.4.3, a disposable development profile, local diagnostic scripts and a virtual SDL controller. Debug moves shortened travel between locations. The phone, final approach, station prompts and sale were observed separately. A player helped with a hostile resident, keyboard input, finding the apartment and confirming the sale.
+
+| Observed result | Evidence and limits |
+| --- | --- |
+| Phone and entry | The waypoint matched the side entrance within one metre. Break Open allowed entry. The lock and resident returned after a reload. Both the cooler purchase and the workbench pickup prompts appeared. |
+| Three manual saves during one session | Reloading before collection restored a single waiting brick. After collection the personal vehicle held one bag with one brick. After sale the bank retained the payment, the carried count was zero and the bench remained empty. |
+| Credit Check | Tyrone offered $1,200 inside his apartment. After the handoff the bank rose by $1,200 and pocket cash did not change. The earlier pickup value was a loot estimate. Other Fences or story slots may differ. |
+| Storage | A physical Shift + E and virtual A + D-pad right each stored two baggies in independent runs. Loading a manual save restored two stored baggies and an empty pocket. Withdrawing delivered two once. Physical controller timing remains unverified. |
+| Thrillbillies | Jason filled one Stash Bag with eight bricks and a second with eight more. The 17th remained on the bench through repeated attempts at Cocaine (Full). A virtual D-pad right split raised the pocket count from three to five and left 16 carried bricks. This earlier story slot was used for capacity only. |
+| Diagnostics | LabDebug reached the upper walkway from the lab. The virtual pad's LT, RT, combined presses and neutral release passed a separate SDL check. The trigger extension was built after the game started. It was not used for this sale. |
+
+The original settings and save hashes matched after normal exit. VODKA again logged a suspension timeout on close. That message alone does not establish a save failure.
+
+### Earlier storage and pickup checks for 0.4.3
 
 Two disposable story sessions used VISE 0.9.0 with local changes on `86948b3` before the project layout changed. The test scripts supplied some actions directly to the flow handler. No test scripts or debug positions belong in the regular package.
 
