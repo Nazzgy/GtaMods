@@ -1,0 +1,10 @@
+[package]
+name="motionreader"
+version="0.1.0"
+edition="2024"
+license="GPL-3.0-only"
+[dependencies]
+rage-rpf={path="openRAGE/crates/rage-rpf"}
+rage-formats={path="openRAGE/crates/rage-formats"}
+rage-resource={path="openRAGE/crates/rage-resource"}
+rage-core={path="openRAGE/crates/rage-core"}

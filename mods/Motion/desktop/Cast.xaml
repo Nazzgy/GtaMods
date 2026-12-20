@@ -1,0 +1,39 @@
+<UserControl xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" Background="#0F1620" Foreground="#E8EFF8" FontFamily="Segoe UI" FontSize="13">
+<UserControl.Resources>
+<Style TargetType="Button"><Setter Property="Background" Value="#28384B"/><Setter Property="Foreground" Value="#F0F6FF"/><Setter Property="Padding" Value="12,8"/><Setter Property="Margin" Value="0,0,6,0"/><Setter Property="Cursor" Value="Hand"/><Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button"><Border x:Name="Box" CornerRadius="6" Padding="{TemplateBinding Padding}" Background="{TemplateBinding Background}"><ContentPresenter HorizontalAlignment="Center"/></Border><ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Box" Property="Opacity" Value=".78"/></Trigger><Trigger Property="IsEnabled" Value="False"><Setter TargetName="Box" Property="Opacity" Value=".4"/></Trigger></ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter></Style>
+<Style TargetType="ComboBox"><Setter Property="Padding" Value="7,5"/><Setter Property="Margin" Value="0,6,0,9"/></Style>
+<Style TargetType="CheckBox"><Setter Property="Foreground" Value="#CFDBEB"/><Setter Property="Margin" Value="0,4,10,8"/></Style>
+<Style TargetType="ListBoxItem"><Setter Property="Padding" Value="9,6"/><Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ListBoxItem"><Border x:Name="Row" Background="Transparent" CornerRadius="5" Padding="{TemplateBinding Padding}"><ContentPresenter/></Border><ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Row" Property="Background" Value="#223144"/></Trigger><Trigger Property="IsSelected" Value="True"><Setter TargetName="Row" Property="Background" Value="#15564F"/></Trigger></ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter></Style>
+</UserControl.Resources>
+<DockPanel>
+<Border DockPanel.Dock="Top" Background="#141F2D" Padding="16,12"><DockPanel>
+<Button DockPanel.Dock="Right" Name="BackStudio" Margin="0">Zpět do studia</Button>
+<Image Name="Brand" Width="34" Height="34"/><TextBlock Margin="9,0,24,0" VerticalAlignment="Center" FontWeight="SemiBold" FontSize="19">Motion Studio</TextBlock>
+<StackPanel Orientation="Horizontal"><Button Name="Bones" IsEnabled="False">Kostra</Button><Button Name="Ward">Šatník</Button><Button Name="Game">Ze hry</Button><Button Name="Expand">Skrýt panel</Button></StackPanel>
+</DockPanel></Border>
+<Border Name="Sidebar" DockPanel.Dock="Left" Width="296" Background="#172230" Padding="14">
+<DockPanel>
+<StackPanel DockPanel.Dock="Top">
+<DockPanel Margin="0,0,0,10"><TextBlock DockPanel.Dock="Right" Name="Total" VerticalAlignment="Center" Foreground="#A1B3C9"/><TextBlock FontSize="19" FontWeight="SemiBold">Postavy</TextBlock></DockPanel>
+<UniformGrid Columns="3" Margin="0,0,-6,9"><Button Name="Mandy">Mandy</Button><Button Name="Viki">Viki</Button><Button Name="Fav">★ Moje</Button></UniformGrid>
+<TextBlock Foreground="#A1B3C9" Margin="0,0,0,4">Jméno, oblečení, skupina nebo ID</TextBlock><DockPanel><Button DockPanel.Dock="Right" Name="ClearSearch" Margin="4,0,0,0" ToolTip="Zrušit filtry">×</Button><TextBox Name="Search" Padding="9,7" Background="#0C1521" Foreground="White" CaretBrush="White" BorderBrush="#42546B" ToolTip="Hledej jméno, skupinu nebo model"/></DockPanel>
+<ComboBox Name="Group" MaxDropDownHeight="370"/>
+</StackPanel>
+<StackPanel DockPanel.Dock="Bottom" Margin="0,10,0,0">
+<Button Name="Star" DockPanel.Dock="Right" Margin="0,0,0,7">☆ Přidat do oblíbených</Button>
+<TextBlock Name="Selected" FontSize="16" Foreground="#75E1C9" TextTrimming="CharacterEllipsis"/>
+<ComboBox Name="Looks" MaxDropDownHeight="300"/>
+<TextBlock Name="Parts" TextWrapping="Wrap" MaxHeight="48" TextTrimming="CharacterEllipsis" Foreground="#AEC2DA"/>
+
+</StackPanel>
+<ListBox Name="People" Background="#0F1926" Foreground="White" BorderThickness="0" ScrollViewer.HorizontalScrollBarVisibility="Disabled" VirtualizingPanel.VirtualizationMode="Recycling">
+<ListBox.ItemTemplate><DataTemplate><StackPanel><TextBlock ToolTip="{Binding Summary}" Text="{Binding Label}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/><TextBlock Text="{Binding Info}" FontSize="11" Foreground="#9FB6CA" TextTrimming="CharacterEllipsis"/></StackPanel></DataTemplate></ListBox.ItemTemplate>
+</ListBox></DockPanel></Border>
+<Border DockPanel.Dock="Bottom" Padding="14,8"><DockPanel><TextBlock Name="State" DockPanel.Dock="Right" Foreground="#9EB4CC"/><TextBlock Name="Active" Foreground="#75E1C9" TextTrimming="CharacterEllipsis"/></DockPanel></Border>
+<Border DockPanel.Dock="Right" Width="172" Background="#141F2D" Padding="10">
+<DockPanel><TextBlock DockPanel.Dock="Top" Margin="4,2,0,12" FontSize="16" FontWeight="SemiBold">Díly sestavy</TextBlock>
+<Button DockPanel.Dock="Bottom" Name="Whole" Margin="0,10,0,0">Celá sestava</Button>
+<ScrollViewer HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto"><StackPanel Name="Cards"/></ScrollViewer></DockPanel></Border>
+<TextBlock DockPanel.Dock="Bottom" HorizontalAlignment="Center" Margin="5,10" Foreground="#B4C4D8">Tažení otáčí  ·  Kolečko přibližuje  ·  Kliknutím na díl zobrazíš detail</TextBlock>
+<Grid Name="Screen" ClipToBounds="True"><Grid.Background><RadialGradientBrush RadiusX=".8" RadiusY=".8"><GradientStop Color="#33465D" Offset="0"/><GradientStop Color="#101926" Offset="1"/></RadialGradientBrush></Grid.Background></Grid>
+</DockPanel></UserControl>
