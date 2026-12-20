@@ -1,0 +1,60 @@
+{
+ "dict": "hc_legroom106",
+ "fps": 30,
+ "clips": [
+  {
+   "name": "tuck",
+   "frames": 31,
+   "tracks": [
+    {
+     "bone": "skel_l_thigh",
+     "kind": "boneRotation",
+     "keyframes": [
+      [
+       0,
+       0,
+       0.14943813247359922,
+       0.9887710779360422
+      ]
+     ]
+    },
+    {
+     "bone": "skel_l_calf",
+     "kind": "boneRotation",
+     "keyframes": [
+      [
+       0,
+       0,
+       -0.34289780745545134,
+       0.9393727128473789
+      ]
+     ]
+    },
+    {
+     "bone": "skel_r_thigh",
+     "kind": "boneRotation",
+     "keyframes": [
+      [
+       0,
+       0,
+       0.14943813247359922,
+       0.9887710779360422
+      ]
+     ]
+    },
+    {
+     "bone": "skel_r_calf",
+     "kind": "boneRotation",
+     "keyframes": [
+      [
+       0,
+       0,
+       -0.34289780745545134,
+       0.9393727128473789
+      ]
+     ]
+    }
+   ]
+  }
+ ]
+}

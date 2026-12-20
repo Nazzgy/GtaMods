@@ -1,0 +1,88 @@
+--- a/scripts/Handcuffs.luau
++++ b/scripts/Handcuffs.luau
+@@ -1,3 +1,3 @@
+--- Offline VISE 0.9.1 / game build 1.0.2.1.
++-- Offline VISE 0.6.2 / game build 1.0.2.1.
+ local Helpers = require("vise_helpers")
+ local call = vise.native.call
+@@ -1037,4 +1037,5 @@
+         and (not call("TASK::IS_PED_CUFFED", "h->b", ped)
+             or (prepared and prepared.ped==ped and prepared.owner==player and prepared.rising and prepared.boundArms))
++        and not call("TASK::IS_PED_BEING_ARRESTED", "h->b", ped)
+         and (allowVehicle or not riding(ped)) and closeTo(ped, x, y, z, radius)
+ end
+@@ -1430,5 +1431,5 @@
+             local lead=math.min(0.20/math.max(dt,0.01),0.50/math.max(0.001,math.sqrt(ox*ox+oy*oy)))
+             local tx,ty=x+lead*ox,y+lead*oy
+-            local okStep=HandcuffsDoor.walkTo(ped,owner,tx,ty,z,1.10,cap)
++            local okStep=HandcuffsDoor.walkTo(ped,tx,ty,z,tx-a,ty-b,z,1.10,cap)
+             if okStep then
+                 track.age,track.lost,track.delay,track.direct=0,0,0.90,true
+@@ -2295,5 +2296,6 @@
+                     if (clearLine or distance<1.1) and distance<3.6 then
+                         local tx,ty,tz=call("ENTITY::GET_OFFSET_FROM_ENTITY_IN_WORLD_COORDS","h,v3->v3",car,b.cx,b.walkY,z)
+-                        if not HandcuffsDoor.walkTo(ped,car,tx,ty,tz,3.5,1.1) then
++                        local fx,fy=call("ENTITY::GET_OFFSET_FROM_ENTITY_IN_WORLD_COORDS","h,v3->v3",car,b.cx,b.walkY-1,z)
++                        if not HandcuffsDoor.walkTo(ped,tx,ty,tz,fx-tx,fy-ty,tz,3.5,1.1) then
+                             walkToHatch(state,z)
+                         end
+@@ -2999,10 +3001,23 @@
+ end
+
+--- Use the same entity-relative pathfinding as the hatch approach. The
+--- straight-line task takes an unsafe by-value structure on this build.
+-function HandcuffsDoor.walkTo(ped,anchor,tx,ty,tz,seconds,pace)
+-    local x,y,z=call("ENTITY::GET_OFFSET_FROM_ENTITY_GIVEN_WORLD_COORDS","h,v3->v3",anchor,tx,ty,tz)
+-    return pcall(call,"TASK::TASK_FOLLOW_TO_OFFSET_OF_ENTITY","h,h,v3,f32,i32,f32,b,b,b,b,b->",
+-        ped,anchor,x,y,z,pace or 1.0,math.floor(seconds*1000),0.10,true,true,true,false,false)
++-- Build 1.0.2.1 passes ten packed cells by value (not a buffer pointer).
++-- The last vector sets the facing direction at the end of the walk.
++function HandcuffsDoor.walkTo(ped,tx,ty,pz,vx,vy,z,seconds,pace)
++    local b=buffer.create(80)
++    buffer.writef32(b,0,tx)
++    buffer.writef32(b,4,ty)
++    buffer.writef32(b,8,pz)
++    buffer.writef32(b,16,pace or 1.0)
++    buffer.writei32(b,20,math.floor(seconds*1000))
++    buffer.writeu8(b,24,1)
++    buffer.writef32(b,32,math.atan2(-vx,vy))
++    buffer.writef32(b,64,tx+vx)
++    buffer.writef32(b,68,ty+vy)
++    buffer.writef32(b,72,z)
++    local function cell(i)
++        return string.format("0x%08X%08X",buffer.readu32(b,i+4),buffer.readu32(b,i))
++    end
++    return pcall(call,"TASK::TASK_GO_STRAIGHT_TO_COORD","h,u64,u64,u64,u64,u64,u64,u64,u64,u64,u64->",
++        ped,cell(0),cell(8),cell(16),cell(24),cell(32),cell(40),cell(48),cell(56),cell(64),cell(72))
+ end
+
+@@ -3058,9 +3073,10 @@
+     end
+     local tx,ty=call("ENTITY::GET_OFFSET_FROM_ENTITY_IN_WORLD_COORDS","h,v3->v3",d.car,sx,sy,az)
++    local vx,vy=HandcuffsDoor.facing(x-tx,y-ty,side,d.pulling and d.car)
+     d.step=math.clamp(0.35+math.sqrt(travel2)/1.35,0.52,1.52)
+     d.walkUntil=d.elapsed+d.step
+     d.tx,d.ty=tx,ty
+     d.bestWalk,d.walkProgress=math.sqrt(travel2),d.elapsed
+-    local sent,err=HandcuffsDoor.walkTo(d.owner,d.car,tx,ty,pz,d.step)
++    local sent,err=HandcuffsDoor.walkTo(d.owner,tx,ty,pz,vx,vy,z,d.step)
+     if not sent then
+         vise.log("[Handcuffs] Step unavailable "..tostring(err))
+@@ -3505,8 +3521,9 @@
+     end
+     local tx,ty,tz=call("ENTITY::GET_OFFSET_FROM_ENTITY_IN_WORLD_COORDS","h,v3->v3",state.car,goal.x,goal.y,z)
++    local a,b=call("ENTITY::GET_OFFSET_FROM_ENTITY_IN_WORLD_COORDS","h,v3->v3",state.car,goal.x,goal.y+1,z)
+     local seconds=math.clamp(1.0+distance,1.25,23)
+     local sent=false
+     if r.retries%2==0 then
+-        sent=HandcuffsDoor.walkTo(state.ped,state.car,tx,ty,tz,seconds)
++        sent=HandcuffsDoor.walkTo(state.ped,tx,ty,tz,a-tx,b-ty,tz,seconds)
+     end
+     if not sent then
+@@ -4695,5 +4712,5 @@
+             end
+             if not s.walk or (s.axis and (s.age-s.sentAt>.85 or (tx-s.tx)^2+(ty-s.ty)^2>.16^2)) then
+-                s.walk=HandcuffsDoor.walkTo(p,h,tx,ty,z,if s.direct then 3 else 1.8,if s.axis then 1.45 else 1.2)
++                s.walk=HandcuffsDoor.walkTo(p,tx,ty,z,a-tx,b-ty,c,if s.direct then 3 else 1.8,if s.axis then 1.45 else 1.2)
+                 s.tx,s.ty,s.sentAt=tx,ty,s.age
+                 if not s.walk then return Arrest.cancel("approach") end

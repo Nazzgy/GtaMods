@@ -2,6 +2,8 @@
 
 Detain pedestrians, escort them on foot and transport them in a vehicle in offline story mode. This project packages the v105-F-voices controls for VODKA 0.8.1 and VISE 0.9.1 on Windows x64, game build 1.0.2.1.
 
+For the original movement and both custom animation sources, see [Original v105 setup](original/README.md). Read the compatibility warning before choosing that variant.
+
 ## Controls
 
 | Input | Action |
