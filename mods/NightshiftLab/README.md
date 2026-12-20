@@ -11,7 +11,7 @@ Nightshift Lab is the first step toward building a criminal empire in GTA VI sto
 The [current roadmap](https://github.com/Nazzgy/GtaMods/issues/2) focuses on growing the drug operation.
 
 - **Story unlock.** The plan is to open Nightshift after the protagonists move to Vice City in the story. Version 0.4.3 still allows earlier access for testing.
-- **Supply runs.** Replace cooler purchases with jobs to steal a loaded van from a gang location and drive it back to the lab.
+- **Supply runs.** Replace cooler purchases with jobs to steal a loaded van from a gang location and drive it back to the lab. See the [item and cargo asset guide](SUPPLY_ASSETS.md) for candidate models, sizes and the first proposed loadout.
 - **Lab ownership.** Buy labs across multiple tiers in different types of buildings. Compare the price, storage capacity and room for equipment before buying.
 - **Staffed workstations.** Install equipment and put hired workers at the benches while keeping the option to make batches yourself.
 
