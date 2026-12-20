@@ -25,7 +25,8 @@ class ToolTests(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
-        self.root = Path(tmp.name)
+        # Match the CLI's canonical home when Windows supplies an 8.3 TEMP alias.
+        self.root = Path(tmp.name).resolve()
 
     def test_lab_debug_uses_only_the_two_runtime_dependencies(self):
         import local_manifest as manifest
