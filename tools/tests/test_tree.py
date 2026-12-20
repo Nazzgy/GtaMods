@@ -153,6 +153,38 @@ class TreeTests(unittest.TestCase):
         self.assertIn("docs/guide.md", output)
         self.assertIn("line 6", output)
 
+    def test_machine_paths_in_active_text_and_staged_changes(self):
+        drive = "Q" + ":"
+        unc = "\\" * 2 + "\\".join(("host", "share", "PRIVATE_DATA"))
+        paths = {
+            "docs/guide.md": "[checkout](" + drive + "/PRIVATE_DATA)",
+            "README.md": "[game](" + "file:" + "///PRIVATE_DATA)",
+            ".github/workflows/job.yml": "  run: " + drive.lower() + "\\PRIVATE_DATA",
+            "tools/script.py": "target = " + repr(unc),
+            "tools/launch.ps1": "Set-Location " + drive + "\\PRIVATE_DATA",
+            "tools/templates/main.cpp.in": "/* " + unc + " */",
+            "mods/Demo/scripts/Demo.luau": 'local root = "/' + 'Users/PRIVATE_DATA"',
+            "mods/Demo/gtamods.json": '{"path": "/' + 'home/PRIVATE_DATA"}',
+        }
+        for name, line in paths.items():
+            self.write(name, "\n" + line + "\n")
+        self.git("add", "docs/guide.md", "README.md")
+        self.write("docs/guide.md", "safe replacement")
+        (self.root / "README.md").unlink()
+        output = self.check(1)
+        for name in paths:
+            location = "index" if name.endswith(".md") else "checkout"
+            self.assertIn(f"{name!a} | machine-specific path in {location} on line 2", output)
+
+    def test_portable_paths_urls_and_archived_sources_remain_allowed(self):
+        self.write("legacy/example.cpp", "Q" + ":/archive")
+        route = "/".join(("", "home", "demo"))
+        self.write("docs/help.md", "[project](../mods/NightshiftLab/)\n"
+                   f"[source](https://example.org{route}) [guide](https://example.org/?next={route})\n")
+        self.write("tools/script.py", f'target = "..{route}"  # Relative to the checkout')
+        self.git("add", ".")
+        self.check(0)
+
 
 if __name__ == "__main__":
     unittest.main()

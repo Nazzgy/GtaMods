@@ -24,10 +24,10 @@ NIGHTSHIFT_FILES = NIGHTSHIFT_SCRIPTS | {
     "plugins/NightshiftPocket.asi", "licenses/KEROSENE-LICENSE.txt",
     "licenses/VISE.txt", "licenses/Luau.txt",
 }
-INSTALL = """Nightshift Lab for GTA VI 1.0.2.1, VODKA 0.8.1 and Windows x64
+INSTALL = f"""Nightshift Lab for GTA VI 1.0.2.1, VODKA 0.8.1 and Windows x64
 Offline story mode only. Back up your save and close the game before updating.
 
-Requires an existing VISE 0.9.0 installation with vise-luau.asi enabled.
+Requires an existing VISE {gm.VISE_VERSION} installation with vise-luau.asi enabled.
 Extract to a temporary directory. Merge plugins, scripts and licenses beside
 vodka.exe. Preserve the existing VISE loader, configuration and other mods.
 Keep your existing scripts/lib/ns_seed.luau when updating. Copy the supplied
@@ -77,7 +77,7 @@ end)
 ''',
         "README.md": f"""# {name}
 
-A VISE 0.9.0 Luau mod for GTA VI 1.0.2.1 offline story mode on Windows x64.
+A VISE {gm.VISE_VERSION} Luau mod for GTA VI 1.0.2.1 offline story mode on Windows x64.
 Edit [the entry script](scripts/{name}.luau) and [the startup test](tests/{name}.test.luau)
 together. Keep reusable modules in `scripts/lib/` and tests outside the runtime scripts.
 List libraries and assets in [gtamods.json](gtamods.json). See [file rules](../../docs/manifests.md).

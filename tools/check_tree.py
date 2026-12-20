@@ -25,6 +25,15 @@ LOCAL_FILES = {
     "profile.json", "launcher-config.json", "vise.ini", "vise-bundle.json", "tested.json",
     "session.json", "result.json", "report.json", "settings.ini", "bindings.ini", "title-input.txt",
 }
+TEXT_FILES = set("""
+    .md .rst .txt .html .py .luau .lua .cpp .hpp .c .h .cmake .in .ps1 .bat .cmd .sh
+    .json .yaml .yml .toml .ini .cfg .xml .gitignore .gitattributes .gitmodules .editorconfig
+""".split())
+MACHINE_PATH = re.compile(
+    r"\b(?:[a-z]|file):[/\\]|"
+    r"(?<![\w:./\\])(?:[/\\](?:home|users)[/\\]|(?:\\{2,4}|//)[\w.-]+[/\\]+)[\w$.-]",
+    re.IGNORECASE,
+)
 
 
 def default_seed(data: bytes) -> bool:
@@ -47,6 +56,10 @@ def local_artifact(name: str) -> bool:
 
 def git(*args):
     return subprocess.run(["git", *args], capture_output=True, check=True).stdout
+
+
+def git_names(*args):
+    return set(git(*args, "-z").decode("utf-8", "surrogateescape").split("\0")) - {""}
 
 
 def read(name):
@@ -79,6 +92,17 @@ def broken_links(name, visible):
                 yield f"unresolved local link on line {number}"
 
 
+def path_issues(name, location):
+    try:
+        data = read(name) if location == "checkout" else git("cat-file", "blob", ":" + name)
+        for number, line in enumerate(data.decode("utf-8-sig").splitlines(), 1):
+            local = re.sub(r"\b(?:https?|ftp)://[^\s)<>]+", " ", line, flags=re.IGNORECASE)
+            if MACHINE_PATH.search(unquote(local)):
+                yield name, f"machine-specific path in {location} on line {number}"
+    except (OSError, ValueError):
+        yield name, f"unreadable {location} text"
+
+
 def issues(names):
     for name in (SEED, LICENSE):
         # A clean working file can hide a personalized seed staged in the index.
@@ -93,15 +117,21 @@ def issues(names):
         if name == LICENSE and not (indexed.strip() and current.strip()):
             yield name, "empty license"
 
+    # Check the index separately when a subsequent edit or deletion hides a staged change.
+    hidden = git_names("diff", "--cached", "--name-only", "--no-renames", "--diff-filter=AMT")
+    if hidden:
+        hidden &= git_names("ls-files", "--modified")
     visible = {name for name in names if Path(name).is_file()}
     visible.update(str(parent) for name in tuple(visible) for parent in PurePosixPath(name).parents)
     for name in sorted(names):
-        parts = PurePosixPath(name.casefold()).parts
+        path = PurePosixPath(name.casefold())
+        parts = path.parts
         if local_artifact(name):
             yield name, "keep generated or private files outside Git"
-        elif ((len(parts) == 2 and parts[1] == "gtamods.json") or
-              (len(parts) == 3 and parts[1] == "scripts" and parts[2].endswith(".luau")) or
-              (len(parts) == 3 and parts[1:] == ("native", "cmakelists.txt"))):
+            continue
+        if ((len(parts) == 2 and parts[1] == "gtamods.json") or
+            (len(parts) == 3 and parts[1] == "scripts" and parts[2].endswith(".luau")) or
+            (len(parts) == 3 and parts[1:] == ("native", "cmakelists.txt"))):
             yield name, "put mod projects under mods/<name>/"
         elif name.lower().endswith(".md") and name in visible:
             try:
@@ -109,6 +139,12 @@ def issues(names):
                     yield name, problem
             except (OSError, ValueError):
                 yield name, "unreadable Markdown"
+        if parts[0] == "legacy" or (path.suffix or path.name) not in TEXT_FILES:
+            continue
+        if name in visible:
+            yield from path_issues(name, "checkout")
+        if name in hidden:
+            yield from path_issues(name, "index")
 
 
 def main():
@@ -117,8 +153,7 @@ def main():
         if git("rev-parse", "--show-prefix").strip():
             print("Run from the checkout root.", file=sys.stderr)
             return 2
-        raw = git("ls-files", "-z", "--cached", "--others", "--exclude-standard")
-        names = set(raw.decode("utf-8", "surrogateescape").split("\0")) - {""}
+        names = git_names("ls-files", "--cached", "--others", "--exclude-standard")
         problems = list(issues(names))
     except subprocess.CalledProcessError as exc:
         print("Git could not inspect the checkout.", file=sys.stderr)

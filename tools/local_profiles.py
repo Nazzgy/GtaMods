@@ -1,6 +1,8 @@
 """Create independent VODKA test runners from a pinned release and local runtimes."""
 from contextlib import redirect_stdout
 import csv
+import hashlib
+from io import BytesIO
 import json
 import os
 from pathlib import Path
@@ -11,7 +13,8 @@ import sys
 import tempfile
 import zipfile
 
-from gtamods import BUNDLE, ROOT, SDK, cmake_tools, dependencies, digest, require
+from gtamods import (BUNDLE, PACKAGES, ROOT, RUNNER_ZIP, SDK, VISE_VERSION,
+                     cmake_tools, configured_path, dependencies, digest, require)
 
 NAMES = ("clean", "authoring", "development", "regression")
 PROFILE_SCHEMA = "gtamods.profile.v1"
@@ -93,9 +96,23 @@ def idle():
     require(not active, f"Game already running: {sorted(active)}")
 
 
+def launcher_config():
+    override = os.environ.get("GTAMODS_VODKA_SETTINGS")
+    if override:
+        settings = configured_path(override)
+    else:
+        appdata = os.environ.get("APPDATA")
+        require(appdata and Path(appdata).is_absolute(),
+                "Set GTAMODS_VODKA_SETTINGS to the folder containing launcher-config.json")
+        settings = Path(appdata) / "app.skuza.vodka"
+    return settings / "launcher-config.json"
+
+
 def configuration(home):
-    settings = Path(os.environ["APPDATA"]) / "app.skuza.vodka"
-    cfg = load(settings / "launcher-config.json")
+    config = launcher_config()
+    settings = config.parent
+    require(config.is_file(), f"Missing {config}. Set GTAMODS_VODKA_SETTINGS to the launcher settings folder.")
+    cfg = load(config)
     paths = cfg["paths"]
     exe = Path(paths["larpExe"])
     require(exe.is_absolute() and exe.name.lower() == "vodka.exe" and digest(exe) == RUNNER_SHA,
@@ -138,8 +155,22 @@ def archive(home, source=None):
     return target
 
 
-def check_profile(home, name, *, verify_deployments=False):
-    """Keep the baseline check available for rollback, including a pending transaction."""
+def vise_hashes(home):
+    """Derive expected files from the same ZIP bytes we verified, independently of vendor and profile."""
+    data = plain(child(home, "downloads", RUNNER_ZIP)).read_bytes()
+    require(hashlib.sha256(data).hexdigest() == PACKAGES[RUNNER_ZIP][0],
+            f"Unexpected SHA-256 for {RUNNER_ZIP}")
+    with zipfile.ZipFile(BytesIO(data)) as bundle:
+        return {rel: hashlib.sha256(bundle.read(f"{BUNDLE}/{rel}")).hexdigest() for rel in VISE}
+
+
+def _check_vise(home, files):
+    for rel, expected in vise_hashes(home).items():
+        require(files.get(rel) == expected, f"Profile requires VISE {VISE_VERSION}. Missing or mismatched {rel}")
+
+
+def check_profile(home, name, *, verify_deployments=False, for_rollback=False):
+    """Recovery still verifies the recorded baseline, even for an older or interrupted deployment."""
     require(name in NAMES, "Unknown profile")
     folder = plain(child(home, "profiles"))
     profile = plain(child(folder, name))
@@ -148,6 +179,8 @@ def check_profile(home, name, *, verify_deployments=False):
             "Profile identity mismatch")
     files = info.get("files")
     require(isinstance(files, dict) and files.get("vodka.exe") == RUNNER_SHA, "Invalid profile baseline")
+    if name != "clean" and not for_rollback:
+        _check_vise(home, files)
     runner = plain(child(profile, "runner"))
     if verify_deployments:
         import local_deploy
@@ -233,7 +266,7 @@ def doctor(home, source=None, mode="live"):
     require(mode == "live" or source is None, "--vodka-zip is only used in live mode")
     with redirect_stdout(sys.stderr):
         dependencies(home)
-    report = {"mode": mode, "vise": "0.9.0", "sdk": (home / "vendor" / SDK).is_dir(),
+    report = {"mode": mode, "vise": VISE_VERSION, "sdk": (home / "vendor" / SDK).is_dir(),
               "free_gib": round(shutil.disk_usage(home).free / 2**30, 2)}
     if mode == "native":
         report.update(_native_tools(home))
@@ -275,6 +308,8 @@ def create(home, name, source=None):
             (runner / "vise.ini").write_text(INI, encoding="ascii")
         files = inventory(runner)
         require(files["vodka.exe"] == RUNNER_SHA, "Unexpected runner")
+        if name != "clean":
+            _check_vise(home, files)
         save(base / "profile.json", {"schema": PROFILE_SCHEMA, "name": name, "files": files})
         base.rename(dest)
     print(f"Created: {check_profile(home, name)}")

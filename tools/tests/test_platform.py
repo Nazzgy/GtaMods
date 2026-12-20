@@ -4,6 +4,8 @@ import io
 import json
 import os
 from pathlib import Path
+import shutil
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -32,6 +34,24 @@ class PlatformTests(unittest.TestCase):
         with patch.dict(os.environ, GTAMODS_HOME=str(self.home)), patch.object(
                 sys, "argv", ["gtamods.py", *map(str, args)]), redirect_stdout(self.out), redirect_stderr(io.StringIO()):
             return gm.main()
+
+    def test_paths_follow_renamed_checkout_from_an_unrelated_directory(self):
+        checkout = self.home / "příspěvky" / "Mods [東京]"
+        shutil.copytree(gm.ROOT / "tools", checkout / "tools", ignore=shutil.ignore_patterns("tests", "__pycache__"))
+        cli_path = checkout / "tools/gtamods.py"
+        separate = self.home / "work data"
+        default = checkout.with_name(checkout.name + ".local")
+        for value, expected in (("", default), (str(separate), separate), ("../../work data", separate)):
+            with self.subTest(home=value):
+                command = [*gm.PY, cli_path, "paths", "--json"]
+                env = dict(os.environ, GTAMODS_HOME=value, APPDATA="", GTAMODS_VODKA_SETTINGS="")
+                result = json.loads(subprocess.check_output(command, cwd=self.runner, env=env))
+                self.assertEqual(Path(result["checkout"]), checkout)
+                self.assertEqual(Path(result["home"]), expected)
+                self.assertEqual(Path(result["sdk"]), expected / "vendor" / gm.SDK)
+                self.assertEqual(Path(result["runner_zip"]), expected / "downloads" / gm.RUNNER_ZIP)
+                self.assertNotIn("game", result)
+                self.assertFalse(expected.exists())
 
     def record(self, name="scripts/Example.luau"):
         script = self.stage / name
@@ -132,12 +152,14 @@ class PlatformTests(unittest.TestCase):
 
     def test_runtime_scope_does_not_require_a_gameplay_mod(self):
         path = self.home / "vise.log"
-        runtime = ("[INFO] vise_core bootstrap started; version=0.9.0;\n"
+        runtime = (f"[INFO] vise_core bootstrap started; version={gm.VISE_VERSION};\n"
                    "[INFO] matched target image: build='1.0.2.1'\n"
                    "[INFO] loaded plugin 'vise-luau.asi'\n")
         path.write_text(runtime)
         self.assertEqual(self.command("check-log", path, "--scope", "luau"), 0)
         self.assertEqual(self.command("check-log", path), 1)
+        path.write_text(runtime + runtime.replace(gm.VISE_VERSION, "0.9.0"))
+        self.assertEqual(self.command("check-log", path, "--scope", "luau"), 1)
         for error in ("[FATAL] stopped", "[INFO] unloaded plugin 'vise-luau.asi'"):
             path.write_text(runtime + error + "\n")
             self.assertEqual(self.command("check-log", path, "--scope", "luau"), 1)

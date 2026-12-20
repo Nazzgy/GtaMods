@@ -4,7 +4,7 @@ Nightshift Lab is the first step toward building a criminal empire in GTA VI sto
 
 **Version 0.4.2 has one lab**, inside the Abandoned Garage near VCIA. You can upgrade the workbench and storage at this location.
 
-**Requirements.** This version targets GTA VI **1.0.2.1** on Windows x64, VODKA 0.8.1 and [VISE 0.9.0](https://github.com/letilav0/VISE/releases/tag/v0.9.0). It requires both `vise-luau.asi` and the included `NightshiftPocket.asi` (0.4.1). Keep a separate story save before trying this build. Use it offline only.
+**Requirements.** This version targets GTA VI **1.0.2.1** on Windows x64, VODKA 0.8.1 and [VISE 0.9.1](https://github.com/letilav0/VISE/releases/tag/v0.9.1). It requires both `vise-luau.asi` and the included `NightshiftPocket.asi` (0.4.1). Keep a separate story save before trying this build. Use it offline only.
 
 ## Where the mod is headed
 
@@ -59,22 +59,32 @@ The mod checks the inventory and wallet before reporting a completed transfer. T
 
 ## Build and stage
 
-Use CMake 3.21 or newer, Visual Studio with the x64 C++ tools and Windows SDK, and Python 3.10 or newer. Download the Windows x64 **Developer SDK** and **Runner Bundle** ZIPs from the [VISE 0.9.0 release](https://github.com/letilav0/VISE/releases/tag/v0.9.0). Extract both outside the repository. Keep the original runner ZIP for staging.
+After [toolkit setup](../../docs/development.md#first-setup), run `python -I -B tools/gtamods.py test NightshiftLab` from the repository root for the native build, CTest, staging and Luau checks.
 
-Run the following in PowerShell from the `mods/NightshiftLab` folder. Adjust the dependency directory to match your setup. The SDK archive contains a directory named `VISE-Offline-Luau-0.1.0-windows-x64`.
+For a manual build use CMake 3.21 or newer, Visual Studio with the x64 C++ tools and Windows SDK, and Python 3.10 or newer. The commands below use the verified SDK, Runner Bundle and ZIP from [toolkit setup](../../docs/development.md#first-setup).
+
+Run the following in PowerShell from the `mods/NightshiftLab` folder. Use a short external tool home for MSBuild FileTracker. The [toolkit's automatic short path](../../docs/native.md#windows-paths) applies only to CLI builds.
 
 ```powershell
-$deps = 'C:\Dev\VISE'
-$zip = Join-Path $deps 'VISE-Runner-Bundle-0.9.0-windows-x64.zip'
-$sdk = Join-Path $deps 'VISE-Offline-Luau-0.1.0-windows-x64'
-$kit = Join-Path $deps 'VISE-Runner-Bundle-0.9.0-windows-x64'
-$build = Join-Path $deps 'NightshiftPocket-build'
-$stage = Join-Path $deps 'NightshiftLab-stage'
+python -I -B -X utf8 ../../tools/gtamods.py verify
+if ($LASTEXITCODE -ne 0) { throw 'Verify the VISE toolchain first' }
+$paths = python -I -B -X utf8 ../../tools/gtamods.py paths --json | ConvertFrom-Json
+if ($LASTEXITCODE -ne 0) { throw 'Cannot locate the tool home' }
+$zip = $paths.runner_zip
+$sdk = $paths.sdk
+$kit = $paths.bundle
+$work = Join-Path $paths.home ([IO.Path]::GetRandomFileName())
+$build = Join-Path $work 'build'
+$stage = Join-Path $work 'stage'
 
-cmake -S native -B $build -A x64 "-DVISE_SDK=$sdk"
+cmake -S native -B $build -A x64 -DBUILD_TESTING=ON "-DVISE_SDK=$sdk" "-DVISE_INCLUDE=$sdk\include"
+if ($LASTEXITCODE -ne 0) { throw 'CMake configuration failed' }
 cmake --build $build --config Release
-ctest --test-dir $build -C Release --output-on-failure
-python tools\stage.py $zip $stage --pocket "$build\Release\NightshiftPocket.asi"
+if ($LASTEXITCODE -ne 0) { throw 'Build failed' }
+ctest --test-dir $build -C Release --output-on-failure --no-tests=error
+if ($LASTEXITCODE -ne 0) { throw 'CTest failed' }
+python -I -B -X utf8 tools\stage.py $zip $stage --pocket "$build\Release\NightshiftPocket.asi"
+if ($LASTEXITCODE -ne 0) { throw 'Staging failed' }
 ```
 
 Choose a **new staging directory** each time. The tool checks the runner archive digest and creates a minimal install tree. It includes the [Kerosene](https://github.com/ACDevkit/Kerosene) attribution from [KEROSENE-LICENSE.txt](native/KEROSENE-LICENSE.txt), the VISE and Luau licenses, and the two required plugins.
@@ -84,17 +94,22 @@ For a first migration only, append `--legacy <path-to-v0.1-save.txt>` to the sta
 ## Installation
 
 1. Close the game. Disable the old `mods/NightshiftLab.dll` panel if installed.
-2. For a clean installation, copy the **contents** of the staging directory beside `vodka.exe`. If you already have VISE 0.9.0, preserve its loader, configuration and unrelated plugins. Merge the required files below and keep any private seed.
+2. For a clean installation, copy the **contents** of the staging directory beside `vodka.exe`. For an existing installation, use a matching VISE 0.9.1 loader, core, profiles and Luau plugin. Preserve your configuration, unrelated plugins and private seed. Merge only the required Nightshift files below.
 3. Check that `plugins/vise-luau.asi` and `plugins/NightshiftPocket.asi` are enabled under VISE. Keep the attribution in `licenses/KEROSENE-LICENSE.txt`. The plugin belongs in `plugins`, outside the launcher's native `mods` folder.
 4. Keep `scripts/NightshiftLab.luau` as the only Nightshift entry point. Copy its helpers to `scripts/lib`, including `vise_helpers`, `world_nav` and `prompt_helpers`. In VODKA, use **Mods → Scripts → NightshiftLab.luau** to switch gameplay on or off between sessions. There is no F4 panel.
 
 ## Verification
 
-Run the offline checks on the staged scripts from the same PowerShell session.
+For a manual build, run the offline checks from the same PowerShell session. Use a fresh support directory with only the test harness so a missing runtime library fails the test.
 
 ```powershell
-python "$kit\tools\validate-luau-scripts.py" --strict --check "$stage\scripts"
-& "$sdk\bin\vise-mod-test.exe" "$stage\scripts" --tests "$PWD\tests" --lib "$kit\scripts\lib" --natives "$kit\profiles\natives.1.0.2.1.json" --plugin "$kit\plugins\vise-luau.asi" --seconds 6
+$support = New-Item -ItemType Directory -Path "$stage-harness" -ErrorAction Stop
+Copy-Item -LiteralPath "$kit\scripts\lib\vise_test.luau" -Destination $support.FullName -ErrorAction Stop
+$natives = Join-Path $kit 'profiles\natives.1.0.2.1.json'
+python -I -B -X utf8 "$kit\tools\validate-luau-scripts.py" --natives $natives --patches "$kit\tools\ragetools-pr-patches.json" --strict --check "$stage\scripts"
+if ($LASTEXITCODE -ne 0) { throw 'Luau validation failed' }
+& "$sdk\bin\vise-mod-test.exe" "$stage\scripts" --tests "$PWD\tests" --lib $support.FullName --natives $natives --plugin "$kit\plugins\vise-luau.asi" --seconds 6
+if ($LASTEXITCODE -ne 0) { throw 'Luau tests failed' }
 ```
 
 Check `vise.log` for script and plugin startup errors. After a hot reload, VISE can temporarily retain old contact rows. If fewer than five Nightshift contacts appear, close and reopen the phone. A clean game launch resets these registrations.

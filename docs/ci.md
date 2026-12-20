@@ -1,6 +1,6 @@
 # Offline CI
 
-The [Windows x64 workflow](../.github/workflows/offline.yml) checks repository hygiene and runs the Python unit tests before downloading the public [VISE 0.9.0](https://github.com/letilav0/VISE/releases/tag/v0.9.0) Developer SDK and Runner Bundle. The CLI verifies both archives against its pinned SHA-256 hashes before using them.
+The [Windows x64 workflow](../.github/workflows/offline.yml) checks repository hygiene and runs the Python unit tests before downloading the public [VISE 0.9.1](https://github.com/letilav0/VISE/releases/tag/v0.9.1) Developer SDK and Runner Bundle. It reads the release version and archive names from `VISE_VERSION` and `PACKAGES` in [the CLI](../tools/gtamods.py). The CLI verifies both archives against their pinned SHA-256 hashes before extraction.
 
 ## Project selection
 

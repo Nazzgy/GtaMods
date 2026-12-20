@@ -146,7 +146,7 @@ class PackageTests(unittest.TestCase):
             self.assertEqual(set(archive.namelist()), expected | {"INSTALL.txt"})
             for rel in expected:
                 self.assertEqual(archive.read(rel), (self.stage / rel).read_bytes())
-            self.assertIn(b"VISE 0.9.0", archive.read("INSTALL.txt"))
+            self.assertIn(b"VISE 0.9.1", archive.read("INSTALL.txt"))
             self.assertIn(b"ns_seed.luau", archive.read("INSTALL.txt"))
 
     def test_refuse_personal_seed_even_in_passing_stage(self):

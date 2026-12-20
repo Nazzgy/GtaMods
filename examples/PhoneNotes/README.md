@@ -1,6 +1,6 @@
 # PhoneNotes
 
-This offline story mode example for GTA VI 1.0.2.1, VODKA 0.8.1 and VISE 0.9.0 adds a **Notes** tile. Select it to mark “Take a sunset photo” done. Select it again to reopen the reminder. The [script](scripts/lib/phone_notes_app.luau) logs the initial state, then requests a four-second toast after each successful change. It never checks the camera, calls game natives or changes money or story saves.
+This offline story mode example for GTA VI 1.0.2.1, VODKA 0.8.1 and VISE 0.9.1 adds a **Notes** tile. Select it to mark “Take a sunset photo” done. Select it again to reopen the reminder. The [script](scripts/lib/phone_notes_app.luau) logs the initial state, then requests a four-second toast after each successful change. It never checks the camera, calls game natives or changes money or story saves.
 
 ## Test offline
 

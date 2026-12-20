@@ -10,7 +10,7 @@ T.test("reads the current player and world once per sample", function()
     T.fake("INTERIOR::GET_INTERIOR_FROM_ENTITY", "i32", 130)
     T.fake("CLOCK::GET_CLOCK_HOURS", "i32", 0)
     T.fake("CLOCK::GET_CLOCK_MINUTES", "i32", 5)
-    -- The bundled 0.9.0 Runner numbers buffer arguments from 1.
+    -- vise_test numbers buffer arguments from 1.
     T.fake_out_buf("MISC::GET_CURR_WEATHER_STATE", 1, "u32", 3257000000)
     T.wait(2150)
     T.equal(T.log_count('[GtaModsDev] {"schema":1,"event":"sample"'), 2)

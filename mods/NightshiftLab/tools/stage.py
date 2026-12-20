@@ -6,8 +6,8 @@ import shutil
 import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
-BUNDLE = "VISE-Runner-Bundle-0.9.0-windows-x64"
-DIGEST = "267dc614118ade7307a99246eaee01c975920d6eba5134f08eb2efddff7bce6d"
+BUNDLE = "VISE-Runner-Bundle-0.9.1-windows-x64"
+DIGEST = "22237d6acde43eb4e04fc2fcad8d23ce2191569620d764fead37f52ffe84a0b9"
 FILES = (
     "xinput1_4.dll", "vise_core.dll", "plugins/vise-luau.asi",
     "profiles/1.0.2.1.json", "profiles/natives.1.0.2.1.json",
@@ -40,7 +40,7 @@ def stage(archive, dest, pocket, legacy=None):
     if not license_path.is_file():
         raise FileNotFoundError("Missing native/KEROSENE-LICENSE.txt")
     if hashlib.sha256(archive.read_bytes()).hexdigest() != DIGEST:
-        raise ValueError("Unexpected VISE runner archive. Obtain the official 0.9.0 Windows x64 release.")
+        raise ValueError(f"Unexpected VISE runner archive. Obtain the official {BUNDLE}.zip.")
     seed = inventory(legacy) if legacy else None
     dest.mkdir(parents=True,exist_ok=False)
     with zipfile.ZipFile(archive) as z:

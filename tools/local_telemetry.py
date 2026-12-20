@@ -4,7 +4,7 @@ import re
 from pathlib import Path
 from statistics import fmean
 
-from gtamods import inspect_log_text
+from gtamods import VISE_VERSION, inspect_log_text
 
 
 BOOT = "[INFO] vise_core bootstrap started;"
@@ -222,7 +222,7 @@ def analyze(vise: Path, vodka: Path, *, nightshift: bool = True, require_hud: bo
     if not fps["count"]:
         waiting.append("Waiting for host FPS")
     if re.match(r" version=[^;]*;", text.rpartition(BOOT)[2]) and not v["vise"]:
-        failures.append("Expected VISE 0.9.0")
+        failures.append(f"Expected VISE {VISE_VERSION}")
     required = {"vise": "VISE", "target": "game 1.0.2.1", "luau": "vise-luau"}
     if nightshift:
         required.update(pocket="Nightshift Pocket 0.4.1", entry="Nightshift script", player_ready="player and save")

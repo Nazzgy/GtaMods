@@ -11,8 +11,9 @@ Run live checks only when requested. Use offline story mode, a separate backed-u
 Use the stage produced by the most recent successful test of the desired source. Set `$run` to the exact output path printed by `test` in the same PowerShell session. For an unattended check, pass that path directly. Selecting the newest directory can pick a failed or unrelated build. The example reads the active runner path from VODKA's launcher configuration.
 
 ```powershell
-$cfg = Get-Content -Raw -LiteralPath "$env:APPDATA\app.skuza.vodka\launcher-config.json" | ConvertFrom-Json
-$runner = Split-Path -Parent $cfg.paths.larpExe
+$paths = python -I -B -X utf8 tools/gtamods.py paths --live --json | ConvertFrom-Json
+if ($LASTEXITCODE -ne 0) { throw 'Check the launcher configuration' }
+$runner = $paths.runner
 if (-not $run) { throw 'Set $run to the verified Nightshift output directory.' }
 python -I -B tools\gtamods.py compare "$run\stage" $runner
 ```
@@ -27,7 +28,7 @@ The comparison reports missing, disabled or different required files using relat
 python -I -B tools\gtamods.py check-log "$runner\vise.log"
 ```
 
-The command reads only the given file and prints marker flags and error counts. It uses the last VISE bootstrap boundary. Check the log timestamp against the launch you intend to examine. A file can contain a successful earlier session. The checker expects VISE 0.9.0, game 1.0.2.1, the Luau plugin, Nightshift Pocket 0.4.1, the Nightshift 0.4 entry message and a ready player/save. Missing markers, an error line or a Nightshift tick failure give a nonzero result. After a script reload or a save change, the checker requires a fresh ready message. If the player is still loading, wait for the story scene and check again.
+The command reads only the given file and prints marker flags and error counts. It uses the last VISE bootstrap boundary. Check the log timestamp against the launch you intend to examine. A file can contain a successful earlier session. The checker expects VISE 0.9.1, game 1.0.2.1, the Luau plugin, Nightshift Pocket 0.4.1, the Nightshift 0.4 entry message and a ready player/save. Missing markers, an error line or a Nightshift tick failure give a nonzero result. After a script reload or a save change, the checker requires a fresh ready message. If the player is still loading, wait for the story scene and check again.
 
 For an [isolated launch](profiles.md#run-and-inspect), use [`monitor` and `report`](../mods/DevTools/README.md#interpret-a-run) with the exact run directory. The single-file check cannot verify a continuous hold, process exit or original save hashes. For unattended acceptance require a passed result, `shutdown = closed`, exit code zero, unchanged original files and a `final_logs` status of `passed` or `ended`. A readiness snapshot alone cannot rule out shutdown errors.
 

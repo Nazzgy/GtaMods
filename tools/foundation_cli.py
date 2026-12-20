@@ -64,12 +64,35 @@ def _doctor(home, args):
     profiles.doctor(home, args.vodka_zip, mode=args.mode)
 
 
+def _paths(home, args):
+    """Show the same locations used by setup, build and launch without creating files."""
+    paths = dict(checkout=gm.ROOT, home=home, profiles=home / "profiles",
+                 sdk=home / "vendor" / gm.SDK, bundle=home / "vendor" / gm.BUNDLE,
+                 runner_zip=home / "downloads" / gm.RUNNER_ZIP)
+    if args.live:
+        settings, cfg, launcher = profiles.configuration(home)
+        paths.update(settings=settings, runner=launcher.parent, game=cfg["paths"]["gameDir"],
+                     data=cfg["paths"]["dataDir"], cache=cfg["paths"]["cacheDir"])
+    if args.json:
+        print(json.dumps({key: str(path) for key, path in paths.items()}))
+    else:
+        for key, path in paths.items():
+            print(f"{key} = {path}")
+
+
+def _upgrade(home, args):
+    import local_upgrade
+    with redirect_stdout(sys.stderr):
+        result = local_upgrade.upgrade(home, args.profile, args.run, apply=args.apply)
+    print(json.dumps(result, indent=2))
+
+
 def _change(home, args):
     import local_deploy
     profiles.configuration(home)
     if args.apply:
         profiles.idle()
-    profile = profiles.check_profile(home, args.profile)
+    profile = profiles.check_profile(home, args.profile, for_rollback=args.action == "rollback")
     if args.action == "deploy":
         chosen, hashes = sources(home, args.run)
         reserved = profiles.load(profile / "profile.json")["files"]
@@ -156,6 +179,13 @@ def register(commands):
     command("package", _project, "Create a ZIP from a verified test run").add_argument("run", type=Path)
     doctor = command("doctor", _doctor, "Verify development dependencies, saved VODKA configuration and game build")
     doctor.add_argument("--mode", choices=("luau", "native", "live"), default="live")
+    paths = command("paths", _paths, "Show local locations without creating files or starting VODKA")
+    paths.add_argument("--json", action="store_true", help="Return absolute paths for local automation")
+    paths.add_argument("--live", action="store_true", help="Include local paths from the verified launcher configuration")
+    upgrade = command("upgrade-profile", _upgrade, "Upgrade a managed VISE baseline and its tested mods")
+    upgrade.add_argument("profile", choices=tuple(name for name in profiles.NAMES if name != "clean"))
+    upgrade.add_argument("run", nargs="*", type=Path, help="One current build run per installed project")
+    upgrade.add_argument("--apply", action="store_true", help="Archive the old profile and activate the new one")
     init = command("profile", _profile, "Create or check an isolated profile from VODKA 0.8.1")
     init.add_argument("profile", choices=profiles.NAMES)
     for cmd in (doctor, init):
@@ -185,6 +215,8 @@ def register(commands):
                         help="Walk uses a brief, timed virtual left-stick movement. Requires --title-a and --close")
     launch.add_argument("--ack-marker", nargs="?", const="r3", choices=("r3", "axis"),
                         help="Verify an Interaction marker by right-stick click or sustained walking input")
+    launch.add_argument("--release-idle", action="store_true",
+                        help="Walk only. Nudge the left stick right for 200 ms at 96.6 s before the baseline")
     launch.add_argument("--close", action="store_true", help="Request a normal exit of this test child after the check")
     for name in ("monitor", "report"):
         cmd = command(name, _live, "Read structured evidence for one isolated playtest")

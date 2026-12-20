@@ -12,7 +12,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import gtamods as gm
 
 
-BOOT = "[INFO] vise_core bootstrap started; version=0.9.0; root=PRIVATE_PATH\n"
+BOOT = f"[INFO] vise_core bootstrap started; version={gm.VISE_VERSION}; root=PRIVATE_PATH\n"
 HEALTHY = BOOT + """[INFO] matched target image: build='1.0.2.1'
 [INFO] loaded plugin 'vise-luau.asi'
 [INFO] Nightshift Pocket 0.4.1 ready
@@ -37,6 +37,11 @@ class ToolTests(unittest.TestCase):
     def test_latest_start_only(self):
         self.assertTrue(self.evaluate("[ERROR] unrelated\n" + HEALTHY)["passed"])
         self.assertFalse(self.evaluate(HEALTHY + BOOT)["passed"])
+        legacy = HEALTHY.replace(gm.VISE_VERSION, "0.9.0")
+        self.assertFalse(self.evaluate(HEALTHY + legacy)["passed"])
+        note = f"[INFO] Example bootstrap started; version={gm.VISE_VERSION};\n"
+        self.assertFalse(self.evaluate(legacy + note)["vise"])
+        self.assertTrue(self.evaluate(legacy + HEALTHY)["passed"])
 
     def test_entry_is_not_gameplay(self):
         self.assertFalse(self.evaluate(HEALTHY.replace("player and save ready", "waiting for player"))["passed"])
@@ -48,7 +53,7 @@ class ToolTests(unittest.TestCase):
             self.assertTrue(self.evaluate(log + "[INFO] Nightshift 0.4 | player and save ready")["passed"])
 
     def test_wrong_version_and_missing_plugin(self):
-        for old in ("0.9.0", "1.0.2.1", "Pocket 0.4.1", "vise-luau.asi"):
+        for old in (gm.VISE_VERSION, "1.0.2.1", "Pocket 0.4.1", "vise-luau.asi"):
             with self.subTest(old=old):
                 self.assertFalse(self.evaluate(HEALTHY.replace(old, "unknown"))["passed"])
 
@@ -104,6 +109,32 @@ class ToolTests(unittest.TestCase):
             (home / "downloads/kit.zip").write_bytes(b"bad")
             with self.assertRaisesRegex(ValueError, "SHA-256"):
                 gm.dependencies(home)
+
+    def test_sdk_upgrade_keeps_previous_extraction_and_rechecks_versioned_files(self):
+        home = self.root.resolve() / "home"
+        previous = home / "vendor" / gm.SDK_ROOT / "bin/host.exe"
+        previous.parent.mkdir(parents=True)
+        previous.write_bytes(b"old")
+        sdk = self.root / (gm.SDK + ".zip")
+        with zipfile.ZipFile(sdk, "w") as archive:
+            archive.writestr(gm.SDK_ROOT + "/bin/host.exe", b"new")
+        with patch.object(gm, "PACKAGES", {sdk.name: (gm.digest(sdk), gm.SDK)}):
+            gm.dependencies(home, self.root)
+            self.assertEqual(previous.read_bytes(), b"old")
+            current = home / "vendor" / gm.SDK / "bin/host.exe"
+            self.assertEqual(current.read_bytes(), b"new")
+            current.write_bytes(b"old")
+            with self.assertRaisesRegex(ValueError, "Changed VISE file"):
+                gm.dependencies(home, self.root)
+            self.assertEqual(previous.read_bytes(), b"old")
+
+    def test_standalone_nightshift_and_cli_pin_the_same_release(self):
+        import runpy
+        fixture = runpy.run_path(str(gm.LAB / "tools/stage.py"))
+        self.assertEqual(gm.VISE_VERSION, "0.9.1")
+        self.assertEqual(gm.PACKAGES[gm.RUNNER_ZIP], (fixture["DIGEST"], fixture["BUNDLE"]))
+        self.assertEqual(gm.BUNDLE, fixture["BUNDLE"])
+        self.assertIn(gm.VISE_VERSION, gm.SDK)
 
     def test_incomplete_stage_is_not_a_reference(self):
         self.assertRaisesRegex(ValueError, "Incomplete stage", gm.stage_files, self.root)

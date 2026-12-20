@@ -16,7 +16,7 @@ For a Luau counter that calls `require("math_helpers")` and ships a default sett
   "compatibility": {
     "game": "1.0.2.1",
     "vodka": "0.8.1",
-    "vise": "0.9.0"
+    "vise": "0.9.1"
   },
   "dependencies": {
     "shared": [],
@@ -37,7 +37,7 @@ $run = $build.projects.Counter.run
 python -I -B -X utf8 tools/gtamods.py package "$run"
 ```
 
-The CLI copies the declared library from the verified VISE 0.9.0 bundle and includes its VISE and Luau licenses. The isolated profile already owns those licenses. The asset is a packaged default. Your code still needs to read it using a supported runtime API. Verify actual rendering, playback or configuration changes separately.
+The CLI copies the declared library from the verified VISE 0.9.1 bundle and includes its VISE and Luau licenses. The isolated profile already owns those licenses. The asset is a packaged default. Your code still needs to read it using a supported runtime API. Verify actual rendering, playback or configuration changes separately.
 
 ## Choose what ships
 
@@ -65,5 +65,13 @@ Keep personal configuration, test modules, logs, screenshots, saved state and ex
 The manifest and tests stay with the sources and local receipt. The ZIP contains the runtime add-on. Changes to metadata alone can update deployment history while leaving the ZIP identical.
 
 ## Existing projects
+
+For VISE 0.9.1 set `compatibility.vise` to `"0.9.1"` and rebuild. Keep the project's own `version` independent of the runtime version. Old test receipts with a different target fail the manifest check.
+
+### Package formats in VISE 0.9.1
+
+GtaMods continues to produce add-ons with runtime-relative `scripts/`, `plugins/` and license paths. Existing mods share `scripts/lib/`, and deployment verifies each consumer's hashes. The local `gtamods.json` is a build manifest.
+
+[VISE 0.9.1](https://github.com/letilav0/VISE/releases/tag/v0.9.1) also introduces a separate one-folder format under `packages/<id>/vise.mod.json`. Its schema is `vise.mod.v1`. A single entry script uses `require("@/core")` for a package-local module. Bare imports still resolve the shared library directory. Packaged assets use `@/assets/...`. The upstream SDK README describes discovery and storage identity. Avoid installing both layouts for the same project. Moving an existing ZIP under `packages/` would leave imports, entry selection and storage unchecked. The current GtaMods validator, installer and ZIP tests cover the existing flat layout.
 
 Markerless Luau projects and `gtamods.project.v1` native markers retain their legacy script layout. They cannot opt into assets by dropping a file into the tree. For migration, copy the generated structure above, list the local runtime files, and use `kind` and the named ASI appropriate to the project. A native folder requires an explicit native kind. Rebuild older runs before packaging so they include the test inventory. [Earlier profile journals](profiles.md#migrate-an-older-profile) require a separate ownership check.

@@ -77,7 +77,7 @@ class ManifestTests(unittest.TestCase):
                 self.assertEqual((data["kind"], data["name"]), (kind, mod.name))
                 self.assertTrue(data["author"].strip())
                 self.assertTrue(data["version"].strip())
-                self.assertEqual(data["compatibility"], {"game": "1.0.2.1", "vodka": "0.8.1", "vise": "0.9.0"})
+                self.assertEqual(data["compatibility"], {"game": "1.0.2.1", "vodka": "0.8.1", "vise": "0.9.1"})
                 self.assertEqual(data["dependencies"], {"shared": [], "vise": []})
                 expected = [] if kind == "cpp" else ["scripts/*.luau"]
                 if kind != "luau":
@@ -95,7 +95,7 @@ class ManifestTests(unittest.TestCase):
     def test_bad_manifest_fails_before_invoking_hosts(self):
         for key, value in (
             ("schema", "gtamods.project.v0"), ("name", "Other"), ("author", " "), ("version", 1),
-            ("kind", "automatic"), ("compatibility", {**self.manifest["compatibility"], "vise": "0.8.0"}),
+            ("kind", "automatic"), ("compatibility", {**self.manifest["compatibility"], "vise": "0.9.0"}),
             ("dependencies", {"shared": "gm_math", "vise": []}),
             ("dependencies", {"shared": ["../private"], "vise": []}),
             ("dependencies", {"shared": [], "vise": ["vise_test"]}),

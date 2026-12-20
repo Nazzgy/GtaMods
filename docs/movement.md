@@ -8,6 +8,12 @@ python -I -B tools\gtamods.py launch development --scenario walk --title-a --hud
 
 The CLI requires a mod profile, `--title-a`, `--close` and a timeout of at least 120 seconds. It checks the deployed DevTools files against the profile's ownership records. The [fixed script](../tools/local_movement.py) uses VODKA's own `LARP_INPUT_SCRIPT` pad source. It requests one 150 ms A press at frame 720. At process age 105.0 s, the left stick ramps forward through 0.22, 0.45 and 0.65 over 200 ms. It ramps down at 106.3 s and hands control back to the host at 106.5 s. The walk uses no buttons, camera movement, desktop events or direct game-state writes.
 
+## Starting in an idle pose
+
+When a saved character starts leaning against a car, the first stick movement can end the pose before the player starts walking. Confirm that there is room to move to the right and forward. For that case only, add `--release-idle` to the walk command. The runner requests a rightward left-stick movement at 96.6 seconds (X 0.65, Y 0) and neutral at 96.8 seconds. These two steps precede the stationary baseline. All timing, distance, HUD and confirmation checks stay in force. A standard walk has no preparatory movement.
+
+Use the same option in both runs of a comparison. The input hash changes, and `session.json` and `report.json` record `release_idle`. Put a failure of the original walk and a later prepared walk in separate results.
+
 ## Optional interaction
 
 Build and deploy [Interaction](../examples/Interaction/README.md) to the same isolated profile. Both `--ack-marker` options require verified ownership of its files. The evaluator accepts exactly one timed action followed by exactly one `Marker acknowledged` message in the same VISE startup. Events before bootstrap cannot satisfy the check. Without either option, the launcher evaluates movement only.

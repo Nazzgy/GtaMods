@@ -2,9 +2,11 @@
 
 Use [Graphify for source relationships and REA when needed](analysis.md). Record the checkout revision and its local changes. For artifact-specific claims include a digest and the observed build identity.
 
-Use this register to find an existing implementation, its tests and the limit of each result. The shared target is Windows x64, offline story mode, GTA VI 1.0.2.1, VODKA 0.8.1 and VISE 0.9.0. [Nightshift Lab](../mods/NightshiftLab/README.md) pairs its 0.4.2 entry script with Nightshift Pocket 0.4.1. The [specification](../mods/NightshiftLab/SPEC.md) defines gameplay acceptance.
+Use this register to find an existing implementation, its tests and the limit of each result. The shared target is Windows x64, offline story mode, GTA VI 1.0.2.1, VODKA 0.8.1 and VISE 0.9.1. [Nightshift Lab](../mods/NightshiftLab/README.md) pairs its 0.4.2 entry script with Nightshift Pocket 0.4.1. The [specification](../mods/NightshiftLab/SPEC.md) defines gameplay acceptance.
 
 ## Evidence register
+
+**Portable paths, verified offline.** With the local changes on `d62dd6d`, [path discovery](development.md#local-paths) followed a renamed checkout with spaces, accented letters and Japanese characters from a separate working directory. Both the derived home and an explicit checkout-relative home resolved correctly. A relocated launcher configuration selected the same runner, game, cache and data directories. The four Luau projects passed 59 checks, Nightshift passed 66 checks plus CTest, and fresh native and hybrid projects passed SDK and ZIP checks. The [profile fixtures](../tools/tests/test_profiles.py) also use a separate game location. These checks did not move a real game or start it.
 
 The platform covers the offline CLI, templates, shared modules, developer profiles and diagnostics. Nightshift Lab is one integration project. Its gameplay outcomes are tracked separately and do not determine whether the toolkit is ready for another mod.
 
@@ -15,6 +17,26 @@ The platform covers the offline CLI, templates, shared modules, developer profil
 | **Source only** | The implementation contains the described path. Execution still needs checking. |
 | **Unverified** | The named outcome needs direct evidence. |
 | **Known issue** | Prior evidence documents a failure mode. Keep its trigger and regression check together. |
+
+### VISE 0.9.1 upgrade
+
+| Status | Check | Scope |
+| --- | --- | --- |
+| Verified offline | On the upgrade based on `d62dd6d`, [setup and verify](development.md#first-setup) checked both 0.9.1 Windows archives. The versioned SDK directory coexisted with 0.9.0. | The archive still uses `VISE-Offline-Luau-0.1.0-windows-x64` internally. [Setup tests](../tools/tests/test_gtamods.py) cover independent installations and changed extracted files. |
+| Verified offline | The four platform projects passed 56 Luau tests and Nightshift passed 66 plus CTest. The [ZIP verifier](../tools/local_archive.py) repeated the Luau checks on extraction. Fresh Luau, C++ and hybrid builds packaged twice from each tested run produced matching ZIPs. | The add-ons use the existing flat layout. The [one-folder format](manifests.md#package-formats-in-vise-091) has separate runtime semantics. |
+| Verified offline | [Upgrade tests](../tools/tests/test_upgrade.py) cover replacing all owners together, preserving old journals, rejecting changed inputs and restoring the previous profile if activation fails. | The [profile upgrade](profiles.md#upgrade-vise-from-090-to-091) preserved all three backups and left the stock clean profile unchanged. |
+
+### VISE 0.9.1 live verification
+
+On 2026-12-20, local changes on `d62dd6d`, Windows x64, Series X settings, 2560×1440, hardware RT, RTX 4070 Ti SUPER, driver 621.40. Each disposable run used `--title-a --hud-dx12 --frames --close`. The latest bootstrap and all eight pinned VISE components matched 0.9.1. Installed scripts and plugins matched their tested runs.
+
+| Check | Result | Scope |
+| --- | --- | --- |
+| [DevTools](../mods/DevTools/README.md) in `authoring` | 35 s hold, 121.1 s total, 39 consecutive samples, 7 diagnostics and 1,228 HUD callbacks. | The first frame showed loading. The last showed the player leaning against a car. |
+| Standard [walk](movement.md) in `development` and `regression` | Both runs stopped at 109.3 s with 0.324 units of displacement, below 0.5. Both acknowledged the marker once. | The first input released the idle pose. Keep these failed walks separate from the prepared scenario. |
+| Late spawn in `development` | With `--release-idle` the player walked 1.375 units, but the marker remained at the loading position and the run failed after 111.4 s. [Interaction 0.1.1](../examples/Interaction/README.md) detected the early jump on replay with the same save and input. | [The regression test](../examples/Interaction/tests/late_spawn.test.luau) failed before the fix. The updated platform passed 59 offline checks, including 29 for Interaction. |
+| Prepared walks in `development` and `regression` | With `--scenario walk --release-idle --ack-marker axis --hold 20 --timeout 200` both passed in 112.4 and 112.3 s. Each recorded one confirmation after 316 and 308 ms respectively. Displacements were 1.345 and 1.354 units. | Matching input, save and build hashes. [Functional comparison](regression.md) returned `stable`. [Frame comparison](scene.md) passed at 0.027377 against 0.08. This covers the axis gesture and renderer, not R3, the final VISE overlay or mission gameplay. |
+| Shutdown and integrity | All six processes closed with code 0 and the original files remained unchanged. | VODKA reported an incomplete title suspension each time. Persistence in the temporary session was not verified. |
 
 ### Live checks after the DevTools and Interaction update
 

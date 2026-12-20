@@ -1,6 +1,8 @@
 # Interaction
 
-[Interaction.luau](scripts/Interaction.luau) demonstrates a temporary proximity prompt for offline story mode with VISE 0.9.0. Wait on foot for seven consecutive samples within half a metre of the same point. This avoids placing the marker during the transient spawn sequence. The last sample becomes the center of a fixed three-metre sphere. The example creates no map blip or world object.
+[Interaction.luau](scripts/Interaction.luau) demonstrates a temporary proximity prompt for offline story mode with VISE 0.9.1. Wait on foot for seven consecutive samples within half a metre of the same point. This avoids placing the marker during the transient spawn sequence. The last sample becomes the center of a fixed three-metre sphere. The example creates no map blip or world object.
+
+Version 0.1.1 handles a late change from a stationary loading position. During the first two seconds after the first placement, a direct jump from inside the marker to at least 50 units away on foot can discard the unused marker once. The script logs `Rechecking spawn` and requires seven stable samples again. Acknowledgment, an ordinary departure, a missing reading or entering a vehicle ends this short window. The script never moves the player.
 
 Within that sphere and outside a vehicle, center the left stick and **hold it up or down for 0.30 seconds**. Alternatively, release **E** or **R3** and press it once. The HUD shows a one-second confirmation and the script logs `[Interaction] Marker acknowledged`. The script writes no saves and leaves normal game controls active. The stick can move the player and R3 may turn the camera.
 
@@ -11,7 +13,7 @@ Leaving the sphere or entering a vehicle ends the visit. A negative entity exist
 Each input arms independently. The example reads game actions on pad 0 and never sends input. Remapped controls can trigger the same actions.
 
 - **Left stick** uses `PAD::GET_CONTROL_NORMAL` for `INPUT_MOVE_UD`. The [hold detector](scripts/lib/interaction_axis.luau) requires a neutral sample (magnitude at most 0.15), then at least 0.30 seconds in one direction at magnitude 0.30 or higher. A dip or reversal restarts timing. A failed read, a value outside the finite range from −1 to 1 or a tick gap over 0.20 seconds requires a new neutral sample.
-- **R3** uses `PAD::IS_CONTROL_PRESSED` for `INPUT_LOOK_BEHIND`. A successful press logs `[Interaction] R3 acknowledged ms=<integer>` before the marker message. An isolated VODKA run on the Standard layout recorded movement but no R3 acknowledgement after a scripted `RIGHT_STICK` press. The cause remains unknown.
+- **R3** uses `PAD::IS_CONTROL_PRESSED` for `INPUT_LOOK_BEHIND`. A successful press logs `[Interaction] R3 acknowledged ms=<integer>` before the marker message. An isolated VODKA run before the VISE 0.9.1 upgrade recorded movement but no R3 acknowledgement after a scripted `RIGHT_STICK` press on the Standard layout. The cause remains unknown.
 
 Only one action can succeed per visit. If inputs coincide, E takes priority, followed by R3 and the vertical axis. E logs only the marker message. A failed button read disarms R3. Missing or invalid VISE uptime prevents either timed acknowledgement.
 

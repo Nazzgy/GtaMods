@@ -13,6 +13,7 @@ local moveUD = vise.joaat("INPUT_MOVE_UD")
 local radius = 3
 local marker, nearby, acknowledged = nil, false, false
 local candidate, stable = nil, 0
+local firstPlacement, settling = true, 0
 local loggedNearby = false
 local axisStart
 local elapsed = 0
@@ -55,7 +56,17 @@ end
 local function sample()
     local ok, state = pcall(Snapshot.read, vise.native)
     if not ok then state = {} end
-    if state.playerAbsent then marker, acknowledged = nil, false end
+    if state.playerAbsent then marker, acknowledged, settling = nil, false, 0 end
+    -- A temporary loading position can itself remain stable for seven samples.
+    -- Discard the first unused marker only on an immediate, large on-foot jump.
+    if marker and settling > 0 then
+        local distance = Interaction.distance(state.pos, marker)
+        if nearby and distance and distance >= 50 and Interaction.eligible(state, state.pos, 0) then
+            marker, loggedNearby = nil, false
+            report("Rechecking spawn")
+        end
+        if not Interaction.eligible(state, marker, radius) then settling = 0 end
+    end
     if not marker then
         if not Interaction.eligible(state, state.pos, 0) then
             candidate, stable = nil, 0
@@ -66,6 +77,7 @@ local function sample()
             stable += 1
             if stable >= 7 then
                 marker, candidate, stable = state.pos, nil, 0
+                if firstPlacement then firstPlacement, settling = false, 2 end
             end
         end
     end
@@ -85,6 +97,7 @@ end
 
 vise.on_tick(function(dt)
     prompt:tick(dt)
+    settling = math.max(0, settling - dt)
     elapsed += dt
     local sampled = elapsed >= 0.2
     if sampled then
@@ -122,7 +135,7 @@ vise.on_tick(function(dt)
             if not report("R3 acknowledged") then return end
         elseif not report("Axis acknowledged", heldMs) then return end
     end
-    acknowledged = true
+    acknowledged, settling = true, 0
     prompt:show("Marker acknowledged", 1)
     vise.log("[Interaction] Marker acknowledged")
 end)

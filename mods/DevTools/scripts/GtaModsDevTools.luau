@@ -56,7 +56,7 @@ local function sample()
         add("ticks", math.floor(stats.ticks))
     end
 
-    -- VISE 0.9.0 accepts 256 bytes. Drop whole optional fields if needed.
+    -- Keep the record below the 256-byte VISE log limit by dropping whole fields.
     local line = string.format(
         '[GtaModsDev] {"schema":1,"event":"sample","seq":%d,"player":%s,"hud_draws":%d,"errors":%d',
         seq, tostring(player), hudDraws, errors

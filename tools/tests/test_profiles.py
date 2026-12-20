@@ -89,7 +89,7 @@ class ProfileTests(unittest.TestCase):
         for rel in profiles.VISE:
             put(kit / rel)
         profiles.save(kit / "profiles/1.0.2.1.json", {"sha256": gm.digest(self.game)})
-        self.start(patch.dict(os.environ, APPDATA=str(self.root), GTAMODS_PROFILE=""))
+        self.start(patch.dict(os.environ, APPDATA=str(self.root), GTAMODS_PROFILE="", GTAMODS_VODKA_SETTINGS=""))
         self.start(patch.object(play.subprocess, "Popen", side_effect=AssertionError("Unexpected process")))
         self.start(patch.multiple(profiles, RUNNER_SHA=gm.digest(exe), LAUNCHER_SHA=gm.digest(self.launcher)))
 
@@ -97,9 +97,19 @@ class ProfileTests(unittest.TestCase):
         mock.start()
         self.addCleanup(mock.stop)
 
+    def pin_bundle(self):
+        archive = self.home / "downloads" / gm.RUNNER_ZIP
+        archive.parent.mkdir(exist_ok=True)
+        with zipfile.ZipFile(archive, "x") as package:
+            for rel in profiles.VISE:
+                package.write(self.home / "vendor" / gm.BUNDLE / rel, f"{gm.BUNDLE}/{rel}")
+        self.start(patch.dict(gm.PACKAGES, {gm.RUNNER_ZIP: (gm.digest(archive), gm.BUNDLE)}))
+
     def create(self, name):
         archive = self.home / "downloads" / profiles.ARCHIVE
         archive.parent.mkdir(exist_ok=True)
+        if name != "clean" and not (archive.parent / gm.RUNNER_ZIP).exists():
+            self.pin_bundle()
         with zipfile.ZipFile(archive, "w") as package:
             package.write(self.original / "vodka.exe", "vodka.exe")
         for rel in profiles.RUNTIMES[:2]:
@@ -120,6 +130,7 @@ class ProfileTests(unittest.TestCase):
             verify.assert_called_once_with(self.home)
             report = json.loads(output.getvalue())
             self.assertEqual(report["mode"], "luau")
+            self.assertEqual(report["vise"], gm.VISE_VERSION)
             self.assertNotIn("game", report)
             self.assertNotIn("cmake", report)
             with self.assertRaisesRegex(ValueError, "only used in live"):
@@ -255,6 +266,99 @@ class ProfileTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Unexpected files"):
             self.create("regression")
 
+    def test_profile_requires_every_pinned_component_even_if_baseline_matches(self):
+        profile = self.create("authoring")
+        marker = profile / "profile.json"
+        info = profiles.load(marker)
+        for rel in profiles.VISE:
+            with self.subTest(component=rel):
+                component = profile / "runner" / rel
+                original = component.read_bytes()
+                component.write_bytes(b"older build")
+                info["files"][rel] = gm.digest(component)
+                profiles.save(marker, info)
+                with self.assertRaisesRegex(ValueError, "Profile requires VISE"):
+                    profiles.check_profile(self.home, "authoring")
+                component.write_bytes(original)
+                info["files"][rel] = gm.digest(component)
+        del info["files"]["vise_core.dll"]
+        (profile / "runner/vise_core.dll").unlink()
+        profiles.save(marker, info)
+        report = self.live_report(invalid=True)
+        self.assertIn("vise_core.dll", report["profile_errors"]["authoring"])
+        self.assertEqual(report["vise"], gm.VISE_VERSION)
+
+    def test_reject_changed_vendor_before_publishing_a_profile(self):
+        self.pin_bundle()
+        put(self.home / "vendor" / gm.BUNDLE / "plugins/vise-luau.asi", b"mixed version")
+        with self.assertRaisesRegex(ValueError, "Profile requires VISE"):
+            self.create("development")
+        self.assertFalse((self.home / "profiles/development").exists())
+
+    def test_bundle_pin_is_checked_independently_of_profile_and_vendor(self):
+        self.create("clean")
+        self.create("development")
+        with (self.home / "downloads" / gm.RUNNER_ZIP).open("ab") as archive:
+            archive.write(b"modified")
+        with self.assertRaisesRegex(ValueError, "Unexpected SHA-256"):
+            profiles.check_profile(self.home, "development")
+        profiles.check_profile(self.home, "clean", verify_deployments=True)
+
+    def test_old_profile_can_only_be_recovered_with_intact_recorded_baseline(self):
+        profile = self.create("regression")
+        play.local_deploy.deploy(profile, {"scripts/example.luau": put(self.run / "mod")}, apply=True)
+        for rel in profiles.VISE:
+            put(profile / "runner" / rel, b"old release")
+        marker = profile / "profile.json"
+        info = profiles.load(marker)
+        info["files"].update({rel: gm.digest(profile / "runner" / rel) for rel in profiles.VISE})
+        profiles.save(marker, info)
+        report = self.live_report(invalid=True)
+        self.assertIn(gm.VISE_VERSION, report["profile_errors"]["regression"])
+        args = SimpleNamespace(action="rollback", profile="regression", apply=False)
+        with redirect_stdout(StringIO()) as output:
+            cli._change(self.home, args)
+        self.assertEqual(json.loads(output.getvalue())["remove"], ["scripts/example.luau"])
+        put(profile / "runner/vise_core.dll", b"edited outside the profile")
+        with self.assertRaisesRegex(ValueError, "Changed baseline"):
+            cli._change(self.home, args)
+
+    def test_live_paths_use_relocated_launcher_settings(self):
+        settings = self.root / "Přenosné nastavení [2]"
+        settings.mkdir()
+        moved = self.root / "Hry" / "東京 build"
+        moved.parent.mkdir()
+        self.game.parent.rename(moved)
+        paths = {**self.cfg["paths"], "gameDir": str(moved)}
+        profiles.save(settings / "launcher-config.json", {**self.cfg, "paths": paths})
+        with patch.dict(os.environ, GTAMODS_VODKA_SETTINGS=str(settings), GTAMODS_HOME=str(self.home), APPDATA=""):
+            with patch.object(sys, "argv", ["gtamods.py", "paths", "--live", "--json"]), redirect_stdout(StringIO()) as output:
+                gm.main()
+            result = json.loads(output.getvalue())
+            self.assertEqual(Path(result["settings"]), settings)
+            self.assertEqual(Path(result["runner"]), self.original)
+            self.assertEqual(Path(result["game"]), moved)
+            self.assertEqual(Path(result["data"]), self.source.parent)
+            self.assertEqual(Path(result["cache"]), self.cache)
+            with self.assertRaisesRegex(ValueError, "separate tool home"):
+                profiles.configuration(settings)
+        with patch.dict(os.environ, GTAMODS_VODKA_SETTINGS=str(self.root / "missing")):
+            with self.assertRaisesRegex(ValueError, "GTAMODS_VODKA_SETTINGS"):
+                profiles.configuration(self.home)
+
+    def test_relative_bindings_use_launcher_cwd(self):
+        put(self.original / "layout/keys.ini", b"launcher")
+        put(self.root / "layout/keys.ini", b"wrong")
+        warm = {"cwd": str(self.original), "env": {"LARP_MNK_BINDINGS": "layout/keys.ini"}}
+        cwd = Path.cwd()
+        try:
+            os.chdir(self.root)
+            env = play.environment(warm, self.run, False)
+        finally:
+            os.chdir(cwd)
+        self.assertEqual(Path(env["LARP_MNK_BINDINGS"]), self.run / "bindings.ini")
+        self.assertEqual((self.run / "bindings.ini").read_bytes(), b"launcher")
+
     def test_configuration_rejects_overlaps_and_build_drift(self):
         self.assertEqual(profiles.configuration(self.home), (self.settings, self.cfg, self.launcher))
         for path in (self.original, self.settings, self.source, self.game.parent, self.cache, self.root):
@@ -320,7 +424,12 @@ class ProfileTests(unittest.TestCase):
                 return play.read_plan(self.settings, self.cfg, self.launcher)
 
         self.assertEqual(read(), ("fixture", warm))
+        alternative = self.game.as_posix()
+        if os.name == "nt":
+            alternative = alternative.swapcase()
+        self.assertEqual(read(args=["run", alternative, "--execute"])[0], "fixture")
         for change in (dict(program="other.exe"), dict(cwd="elsewhere"),
+                       dict(args=["run"]), dict(args=["run", str(self.game), "--wrong"]),
                        dict(args=["run", "other.exe", "--execute"]), dict(env={"LARP_CACHE_DIR": "other"})):
             with self.subTest(field=next(iter(change))), self.assertRaises(ValueError):
                 read(**change)

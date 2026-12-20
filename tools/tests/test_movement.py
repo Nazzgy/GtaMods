@@ -6,10 +6,11 @@ import tempfile
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from gtamods import VISE_VERSION
 import local_movement as walk
 
 
-BOOT = "[INFO] vise_core bootstrap started; version=0.9.0; root=PRIVATE\n"
+BOOT = f"[INFO] vise_core bootstrap started; version={VISE_VERSION}; root=PRIVATE\n"
 OFFSET = 7312
 
 

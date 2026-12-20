@@ -25,14 +25,22 @@ jobs:
       - name: Run tooling tests
         run: python -I -B -X utf8 -m unittest discover -s tools/tests -q
 
-      - name: Download VISE 0.9.0 for Windows x64
+      - name: Download the pinned VISE archives for Windows x64
         shell: pwsh
         run: |
-          $release = 'https://github.com/letilav0/VISE/releases/download/v0.9.0'
-          $archives = @(
-            'VISE-Developer-SDK-0.9.0-windows-x64.zip'
-            'VISE-Runner-Bundle-0.9.0-windows-x64.zip'
-          )
+          $version, $archives = @'
+          import sys
+          sys.path.insert(0, "tools")
+          from gtamods import PACKAGES, VISE_VERSION
+          print(VISE_VERSION, *PACKAGES, sep="\n")
+          '@ | python -I -B -X utf8 -
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if ($version -cnotmatch '\A[0-9]+\.[0-9]+\.[0-9]+\z' -or $archives.Count -ne 2) {
+            throw 'Expected a VISE release and two pinned archives'
+          }
+          $pattern = "\AVISE-[A-Za-z0-9-]+-$([regex]::Escape($version))-windows-x64\.zip\z"
+          if (@($archives -cnotmatch $pattern).Count) { throw "Unexpected VISE archive name for $version" }
+          $release = "https://github.com/letilav0/VISE/releases/download/v$version"
           foreach ($archive in $archives) {
             Invoke-WebRequest -Uri "$release/$archive" -OutFile (Join-Path $env:RUNNER_TEMP $archive)
           }

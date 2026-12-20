@@ -25,14 +25,19 @@ def read_plan(settings, cfg, launcher):
     args = warm["args"]
     game = Path(cfg["paths"]["gameDir"]) / profiles.GAME_EXE
     require(Path(warm["program"]) == launcher.with_name("vodka.exe") and
-            Path(warm["cwd"]) == launcher.parent and args[:3] == ["run", str(game), "--execute"],
+            Path(warm["cwd"]) == launcher.parent and len(args) >= 3 and args[0] == "run"
+            and isinstance(args[1], str) and Path(args[1]) == game and args[2] == "--execute",
             "Unexpected VODKA playtest plan")
     require(Path(warm["env"]["LARP_CACHE_DIR"]) == Path(cfg["paths"]["cacheDir"]),
             "Unexpected shader cache in plan")
     return plan["adapter"], warm
 
 
-def environment(warm, run, frames, title_a=False, scenario="startup", ack_marker=False):
+# Leave an ambient pose before the measured walk without touching its vertical axis.
+RELEASE_IDLE = "96.6s stick l 0.65 0\n96.8s stick l 0 0\n"
+
+
+def environment(warm, run, frames, title_a=False, scenario="startup", ack_marker=False, release_idle=False):
     # Reuse the saved console, graphics settings and compatible shader cache. No
     # inherited LARP diagnostics, alternate mods, scripted input or profile overrides.
     env = {k: v for k, v in os.environ.items() if not k.upper().startswith(("LARP_", "VISE_"))}
@@ -51,14 +56,21 @@ def environment(warm, run, frames, title_a=False, scenario="startup", ack_marker
     env.update(LARP_DATA_DIR=str(run / "data"), LARP_LOG_FILE=str(run / "vodka.log"),
                LARP_NO_MODS="1", LARP_LOG="info")
     bindings = run / "bindings.ini"
-    if env.get("LARP_MNK_BINDINGS") and Path(env["LARP_MNK_BINDINGS"]).is_file():
-        shutil.copyfile(env["LARP_MNK_BINDINGS"], bindings)
+    if env.get("LARP_MNK_BINDINGS"):
+        source = Path(env["LARP_MNK_BINDINGS"])
+        if not source.is_absolute():
+            require(not source.anchor, "Ambiguous launcher bindings path")
+            source = Path(warm["cwd"]) / source
+        if source.is_file():
+            shutil.copyfile(source, bindings)
     env["LARP_MNK_BINDINGS"] = str(bindings)
     if title_a:
         # All steps are fixed and process-local. Never replay arbitrary input files.
         script = run / "title-input.txt"
         steps = "f720 press A 150\n"
         if scenario == "walk":
+            if release_idle:
+                steps += RELEASE_IDLE
             steps += ("101s press RIGHT_STICK 350\n" if ack_marker and ack_marker != "axis" else "")
             steps += local_movement.script_text(False)
         with script.open("x", encoding="ascii", newline="\n") as out:
@@ -225,6 +237,8 @@ def check_walk(run, elapsed, metadata, evidence, offsets):
             return failed("Cannot read the runner input plan")
     ack = metadata["ack_marker"]
     steps = 1 + local_movement.STICK_STEPS + int(bool(ack) and ack != "axis")
+    if metadata.get("release_idle"):
+        steps += len(RELEASE_IDLE.splitlines())
     if not host["version"] or host["ended"] or host["errors"] or host["crashed"] or host["input_steps"] != steps:
         return failed("The runner did not confirm the expected input plan")
     return local_movement.evaluate(run / "runner/vise.log", clock_offset_ms=offset, ack_marker=ack)
@@ -352,6 +366,8 @@ def launch(home, args):
     require(5 <= args.timeout <= 1800 and 0 <= args.hold < args.timeout, "Invalid timeout or hold interval")
     scenario = getattr(args, "scenario", "startup")
     ack = getattr(args, "ack_marker", False)
+    release_idle = getattr(args, "release_idle", False)
+    require(not release_idle or scenario == "walk", "Use --release-idle only with --scenario walk")
     require(not ack or scenario == "walk", "Use --ack-marker only for the walk check")
     if scenario == "walk":
         require(args.profile != "clean" and args.title_a and args.close and args.timeout >= 120,
@@ -380,7 +396,7 @@ def launch(home, args):
         plugins = {} if args.profile == "clean" else deployment_provenance(profile, files, ack)
         require(nightshift == ("plugins/NightshiftPocket.asi" in files), "Incomplete Nightshift deployment")
         hashes = copy_save(source, run / "data" / source.name)
-        env = environment(warm, run, args.frames, args.title_a, scenario, ack)
+        env = environment(warm, run, args.frames, args.title_a, scenario, ack, release_idle)
         inputs = env.get("LARP_INPUT_SCRIPT")
         exe = runner / "vodka.exe"
         meta = {"schema": "gtamods.play.v1", "started_utc": datetime.now(timezone.utc).isoformat(),
@@ -388,7 +404,7 @@ def launch(home, args):
                 "console": cfg["launch"]["console"], "resolution": env.get("LARP_RESOLUTION", "auto"),
                 "rt": env.get("LARP_RT"), "captures": args.frames, "hold": args.hold,
                 "frame_gen_compat": "off" if args.hud_dx12 else "auto", "title_a": args.title_a,
-                "scenario": scenario, "ack_marker": ack, "timeout": args.timeout,
+                "scenario": scenario, "ack_marker": ack, "release_idle": release_idle, "timeout": args.timeout,
                 "input_sha256": digest(Path(inputs)) if inputs else None,
                 "deployed_plugins": plugins,
                 "save_sha256": hashlib.sha256(json.dumps(hashes, sort_keys=True).encode()).hexdigest(),
@@ -453,7 +469,8 @@ def review(home, args):
                   "fps": evidence.get("fps"), "readiness": evidence.get("vise"),
                   "original_files_unchanged": result.get("original_files_unchanged"),
                   "elapsed_seconds": result.get("elapsed_seconds"), "reasons": evidence.get("reasons"),
-                  "scenario": meta.get("scenario", "startup"), "movement": result.get("movement"),
+                  "scenario": meta.get("scenario", "startup"), "release_idle": meta.get("release_idle", False),
+                  "movement": result.get("movement"),
                   "pixels_verified": False, "gameplay_inputs_verified": result.get("gameplay_inputs_verified", False)}
         profiles.save(run / "report.json", report)
         print(json.dumps(report, indent=2))

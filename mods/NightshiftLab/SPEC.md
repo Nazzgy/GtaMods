@@ -1,6 +1,6 @@
 # Nightshift Lab 0.4.2
 
-Target GTA VI 1.0.2.1 in offline story mode on Windows x64 with VISE 0.9.0. Load a single Luau entry point and the NightshiftPocket plugin. Use the game's phone, map and interaction prompts. Do not bind F4, display a desktop panel, move the player or change the garage doors.
+Target GTA VI 1.0.2.1 in offline story mode on Windows x64 with VISE 0.9.1. Load a single Luau entry point and the NightshiftPocket plugin. Use the game's phone, map and interaction prompts. Do not bind F4, display a desktop panel, move the player or change the garage doors.
 
 ## Garage and phone
 

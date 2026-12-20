@@ -6,10 +6,11 @@ import tempfile
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from gtamods import VISE_VERSION
 from local_telemetry import analyze
 
 
-START = """[INFO] vise_core bootstrap started; version=0.9.0; root=PRIVATE
+START = f"""[INFO] vise_core bootstrap started; version={VISE_VERSION}; root=PRIVATE
 [INFO] matched target image: build='1.0.2.1'
 [INFO] loaded plugin 'vise-luau.asi'
 """
@@ -62,7 +63,7 @@ class TelemetryTests(unittest.TestCase):
         self.assertEqual(analyze(self.vise, self.vodka)["status"], "waiting")
         self.assertEqual(self.check_logs(LAB + THREE, BUILD)["status"], "waiting")
         self.assertEqual(self.check_logs(LAB + THREE, HOST + BUILD.split("0.8")[0])["status"], "waiting")
-        self.assertEqual(self.check_logs(LAB + THREE + START.split("0.9")[0])["status"], "waiting")
+        self.assertEqual(self.check_logs(LAB + THREE + START.split(VISE_VERSION)[0])["status"], "waiting")
         partial = LAB + THREE + '[INFO] [GtaModsDev] {"event":'
         self.assertEqual(self.check_logs(partial)["status"], "waiting")
         self.assertEqual(self.check_logs(partial + "\n")["status"], "failed")
@@ -89,7 +90,7 @@ class TelemetryTests(unittest.TestCase):
                     self.assertEqual(result["vise"]["malformed"], 1)
 
     def test_required_versions_and_plugins(self):
-        for marker in ("0.9.0", "1.0.2.1", "vise-luau.asi", "Pocket 0.4.1", "script loaded"):
+        for marker in (VISE_VERSION, "1.0.2.1", "vise-luau.asi", "Pocket 0.4.1", "script loaded"):
             with self.subTest(marker=marker):
                 self.assertFalse(self.check_logs(LAB.replace(marker, "unknown") + THREE)["passed"])
         self.assertFalse(self.check_logs(LAB + THREE, HOST.replace("0.8.1", "0.8.10"))["passed"])
@@ -107,6 +108,16 @@ class TelemetryTests(unittest.TestCase):
         self.assertFalse(self.check_logs(old + START)["passed"])
         self.assertTrue(self.check_logs(old + LAB + THREE, HOST + "ERROR PRIVATE\n" + HOST)["passed"])
         self.assertFalse(self.check_logs(LAB + THREE, HOST + BUILD)["passed"])
+
+    def test_latest_boot_requires_exact_vise_version(self):
+        healthy = LAB + THREE
+        for version in ("0.9.0", "0.9.10"):
+            with self.subTest(version=version):
+                other = healthy.replace(VISE_VERSION, version)
+                result = self.check_logs(healthy + other)
+                self.assertEqual(result["status"], "failed")
+                self.assertIn("Expected VISE 0.9.1", result["reasons"])
+                self.assertTrue(self.check_logs(other + healthy)["passed"])
 
     def test_player_change_and_reload_reset_samples(self):
         for marker in ("waiting for player", "save unavailable: PRIVATE", "script loaded"):

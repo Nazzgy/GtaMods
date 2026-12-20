@@ -36,7 +36,7 @@ def native_build(work: Path):
 
     hint = "Set GTAMODS_BUILD_ROOT to a short, writable directory outside the checkout"
     try:
-        root = gm.external(override or tempfile.gettempdir())
+        root = gm.external(gm.configured_path(override) if override else tempfile.gettempdir())
         scratch = tempfile.TemporaryDirectory(prefix="gm", dir=root)
     except (OSError, ValueError) as err:
         raise ValueError(f"{hint} ({err})") from err

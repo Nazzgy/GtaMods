@@ -19,13 +19,16 @@ if __name__ == "__main__":
 ROOT = Path(__file__).resolve().parents[1]
 LAB = ROOT / "mods" / "NightshiftLab"
 PLATFORM_PROJECTS = ("examples/Hello", "DevTools", "examples/Interaction", "examples/PhoneNotes")
-SDK = "VISE-Offline-Luau-0.1.0-windows-x64"
-BUNDLE = "VISE-Runner-Bundle-0.9.0-windows-x64"
+VISE_VERSION = "0.9.1"
+# The upstream SDK keeps the same internal directory across releases.
+# Give each verified extraction its own path so upgrades never mix toolchains.
+SDK_ROOT = "VISE-Offline-Luau-0.1.0-windows-x64"
+SDK = f"VISE-Developer-SDK-{VISE_VERSION}-windows-x64"
+BUNDLE = f"VISE-Runner-Bundle-{VISE_VERSION}-windows-x64"
 RUNNER_ZIP = BUNDLE + ".zip"
 PACKAGES = {
-    "VISE-Developer-SDK-0.9.0-windows-x64.zip":
-        ("73152866cdb28d1845d303e8c92a604b04324360e3615a33dac24361ce1b7007", SDK),
-    RUNNER_ZIP: ("267dc614118ade7307a99246eaee01c975920d6eba5134f08eb2efddff7bce6d", BUNDLE),
+    SDK + ".zip": ("5412384cb9d5873837d8aa7b6e533c3eb73e2d8c6ee9ea43adc5b8ba2566965a", SDK),
+    RUNNER_ZIP: ("22237d6acde43eb4e04fc2fcad8d23ce2191569620d764fead37f52ffe84a0b9", BUNDLE),
 }
 PY = [sys.executable, "-I", "-B", "-X", "utf8"]
 
@@ -41,6 +44,18 @@ def external(path):
     return path
 
 
+def configured_path(value):
+    """Resolve environment overrides from this checkout, independent of the caller's cwd."""
+    path = Path(value).expanduser()
+    require(not path.anchor or path.is_absolute(), "Use a full path or a checkout-relative path")
+    return (ROOT / path).resolve()
+
+
+def tool_home():
+    override = os.environ.get("GTAMODS_HOME")
+    return external(configured_path(override) if override else ROOT.with_name(ROOT.name + ".local"))
+
+
 def digest(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
@@ -48,6 +63,7 @@ def digest(path):
 def dependencies(home, source=None):
     """Use only the two pinned VISE archives. Never overwrite an existing installation."""
     for name, (expected, folder) in PACKAGES.items():
+        archive_root = SDK_ROOT if folder == SDK else folder
         archive = external(home / "downloads" / name)
         vendor = external(home / "vendor")
         dest = external(vendor / folder)
@@ -61,23 +77,26 @@ def dependencies(home, source=None):
         require(archive.is_file(), f"Missing {archive}. Run setup --from-dir <ZIP directory>.")
         require(digest(archive) == expected, f"Unexpected SHA-256: {archive}")
         with zipfile.ZipFile(archive) as z:
+            require(all(item.filename.startswith(archive_root + "/") and
+                        ".." not in Path(item.filename).parts for item in z.infolist()),
+                    f"Unexpected archive layout: {archive}")
             if source is not None and not dest.exists():
                 vendor.mkdir(parents=True, exist_ok=True)
                 with tempfile.TemporaryDirectory(dir=vendor) as tmp:
                     z.extractall(tmp)
-                    (Path(tmp) / folder).rename(dest)
+                    (Path(tmp) / archive_root).rename(dest)
             known = set()
             for item in z.infolist():
                 if item.is_dir():
                     continue
-                actual = vendor / item.filename
+                actual = dest / item.filename.removeprefix(archive_root + "/")
                 require(actual.resolve().is_relative_to(dest), f"Unexpected path: {actual}")
                 require(actual.read_bytes() == z.read(item), f"Changed VISE file: {actual}")
                 known.add(actual)
             for path in dest.rglob("*"):
                 require(not path.is_symlink() and (path.is_dir() or path in known),
                         f"Unexpected VISE file: {path}")
-    print(f"VISE 0.9.0 verified | {home}", flush=True)
+    print(f"VISE {VISE_VERSION} verified | {home}", flush=True)
 
 
 def cmake_tools():
@@ -303,13 +322,14 @@ def inspect_log_text(text):
     marker = "[INFO] vise_core bootstrap started;"
     current = text[text.rfind(marker):] if marker in text else ""
     fields = {
-        "vise": "bootstrap started; version=0.9.0;",
+        "vise": f"bootstrap started; version={VISE_VERSION};",
         "target": "matched target image: build='1.0.2.1'",
         "luau": "[INFO] loaded plugin 'vise-luau.asi'",
         "pocket": "Nightshift Pocket 0.4.1 ready",
         "entry": "Nightshift 0.4 | script loaded",
     }
     result = {k: v in current for k, v in fields.items()}
+    result["vise"] = current.startswith(f"{marker} version={VISE_VERSION};")
     luau_stop = current.rfind("unloaded plugin 'vise-luau.asi'")
     pocket_stop = current.rfind("unloaded plugin 'NightshiftPocket.asi'")
     result["luau"] = current.rfind(fields["luau"]) > luau_stop
@@ -350,7 +370,7 @@ def main():
         names = discover(ROOT)
         print(json.dumps(names) if args.json else "\n".join(names))
         return 0
-    home = external(os.environ.get("GTAMODS_HOME", ROOT.with_name(ROOT.name + ".local")))
+    home = tool_home()
     if args.action == "compare":
         info = compare_stage(args.stage.resolve(strict=True), args.runner, home)
         print(json.dumps(info, indent=2))

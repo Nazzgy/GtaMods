@@ -1,6 +1,6 @@
 # DevTools
 
-[GtaModsDevTools.luau](scripts/GtaModsDevTools.luau) is a read-only VISE probe for offline story mode on Windows x64. It targets GTA VI 1.0.2.1, VODKA 0.8.1 and VISE 0.9.0. It runs independently of Nightshift. It reads game state and logs samples without drawing an overlay, sending input or writing saves.
+[GtaModsDevTools.luau](scripts/GtaModsDevTools.luau) is a read-only VISE probe for offline story mode on Windows x64. It targets GTA VI 1.0.2.1, VODKA 0.8.1 and VISE 0.9.1. It runs independently of Nightshift. It reads game state and logs samples without drawing an overlay, sending input or writing saves.
 
 ## Check the probe offline
 
@@ -58,7 +58,7 @@ The probe skips player and world reads when the player check fails. It builds ea
 | `errors` | Failed entity, vehicle or model reads for this record. An absent player or vehicle can yield zero. |
 | `native`, `ui` | Whether VISE reports the native bridge and the overlay bridge available. |
 | `perf` | Whether `vise.perf.stats()` supplied a script list. The DevTools row can still be absent. |
-| `model` | The fixed test name `banshee` from the VISE 0.9.0 vehicle telemetry example. |
+| `model` | The fixed test name `banshee` from the VISE vehicle telemetry example. |
 
 | Optional | Meaning |
 | --- | --- |

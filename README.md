@@ -1,10 +1,14 @@
 # GTA Mods
 
-Build, test and package Luau, C++20 and hybrid mods for GTA VI 1.0.2.1 offline story mode on Windows x64. The project targets VODKA 0.8.1 and VISE 0.9.0. You can develop with the offline VISE host before setting up the game.
+Build, test and package Luau, C++20 and hybrid mods for GTA VI 1.0.2.1 offline story mode on Windows x64. The project targets VODKA 0.8.1 and VISE 0.9.1. You can develop with the offline VISE host before setting up the game.
 
 For the single-player mod, see [Nightshift Lab](#nightshift-lab) and its [drug operation roadmap](https://github.com/Nazzgy/GtaMods/issues/2).
 
 ## First mod
+
+Clone into any folder and run commands from its root. The CLI derives local paths from the checkout and your VODKA configuration. Use `python -I -B tools/gtamods.py paths` to see your tool directories and [configure other locations](docs/development.md#local-paths) if needed.
+
+**Upgrading from VISE 0.9.0?** [Import the 0.9.1 SDK and runner](docs/development.md#first-setup), then [upgrade each existing VISE profile](docs/profiles.md#upgrade-vise-from-090-to-091). Each profile upgrade keeps a full backup. The `clean` profile uses stock VODKA.
 
 Follow [first setup](docs/development.md#first-setup) once. Run these commands in PowerShell from the checkout root. The first command checks the platform with four independent projects. The rest create a new Luau project and package exactly what passed.
 

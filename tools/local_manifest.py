@@ -11,7 +11,7 @@ from local_deploy import RESERVED, validate_names
 from local_profiles import child, load, plain, tree
 
 SCHEMA = "gtamods.project.v2"
-TARGET = {"game": "1.0.2.1", "vodka": "0.8.1", "vise": "0.9.0"}
+TARGET = {"game": "1.0.2.1", "vodka": "0.8.1", "vise": gm.VISE_VERSION}
 LICENSES = {"licenses/VISE.txt", "licenses/Luau.txt"}
 ENTRIES = "scripts/*.luau"
 

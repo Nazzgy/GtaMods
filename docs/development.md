@@ -4,22 +4,41 @@ Read the [analysis guide](analysis.md) for the required Graphify workflow and wh
 
 Run these commands from the checkout root in PowerShell. No game installation, desktop control, administrator rights or network access are needed for the offline suite once the two archives and build tools are present.
 
+## Local paths
+
+Use the checkout containing `tools/gtamods.py`. Its directory name and drive are arbitrary. No shared configuration file needs personal paths. Check the detected locations with `python -I -B -X utf8 tools/gtamods.py paths`. The offline command works before setup and creates no files. Add `--json` to read the locations in scripts.
+
+| Optional environment variable | Default and purpose |
+| --- | --- |
+| `GTAMODS_HOME` | A sibling of the checkout named by appending `.local` to its directory name. Holds verified dependencies, builds, profiles and private results. Keep it outside the repository and game directories. |
+| `GTAMODS_BUILD_ROOT` | Native builds use their run directory or a short temporary directory. To override this, choose an existing short directory outside the checkout. |
+| `GTAMODS_VODKA_SETTINGS` | The launcher's settings directory under the current user's roaming application data. To use a different installation, point this variable to the folder containing its `launcher-config.json`. |
+
+Set overrides in the local shell only. Absolute paths and paths relative to the checkout root work even when a script invokes the CLI from another directory. To reuse an existing tool home after moving or renaming a clone, set `GTAMODS_HOME` to that home before running setup. To use independent profiles for a second checkout, leave the default in place.
+
+After setup, `python -I -B -X utf8 tools/gtamods.py paths --live --json` also verifies the launcher and game and reports their configured locations. The runner, game, player data and shader cache come from `larpExe`, `gameDir`, `dataDir` and `cacheDir` respectively. Configure these in VODKA. Keep the output private.
+
+Use `python -I -B tools/check_tree.py` before sharing changes. It flags machine-specific path literals in active code, templates, configuration and documentation. Use repository-relative links in Markdown, OS-provided paths for installed tools and the paths reported by the CLI in automation. Generated local reports can include absolute paths and must stay outside Git.
+
 ## First setup
 
 Use Python 3.10 or newer. The four default Luau projects use VISE's prebuilt Windows x64 host. C++ and hybrid mods also need Visual Studio with the MSVC x64 C++ tools, a Windows SDK and CMake support. The runner prefers the CMake and CTest packaged with Visual Studio. If they are absent, it searches PATH. CMake must support the installed Visual Studio version and use a Visual Studio generator.
 
-Download both Windows x64 ZIPs from [VISE 0.9.0](https://github.com/letilav0/VISE/releases/tag/v0.9.0). Keep the original filenames.
+Download both Windows x64 ZIPs from [VISE 0.9.1](https://github.com/letilav0/VISE/releases/tag/v0.9.1). Keep the original filenames.
 
-- `VISE-Developer-SDK-0.9.0-windows-x64.zip`
-- `VISE-Runner-Bundle-0.9.0-windows-x64.zip`
+- `VISE-Developer-SDK-0.9.1-windows-x64.zip`
+- `VISE-Runner-Bundle-0.9.1-windows-x64.zip`
 
 ```powershell
-python -I -B tools\gtamods.py setup --from-dir "$HOME\Downloads"
+$archives = Read-Host 'Directory containing both VISE ZIP files'
+python -I -B tools\gtamods.py setup --from-dir "$archives"
 python -I -B tools\gtamods.py verify
 python -I -B tools\gtamods.py test
 ```
 
-By default, checkout `GtaMods` uses sibling directory `GtaMods.local`. Set `$env:GTAMODS_HOME` in the current shell before setup to use another directory outside the checkout. The runner verifies pinned SHA-256 digests, copies the two archives to `downloads` and extracts them to `vendor`. The SDK's internal directory is named `VISE-Offline-Luau-0.1.0-windows-x64`. `verify` checks both archives and compares their contents with the extracted files, including unexpected files. The Nightshift build checks the compiler and CMake installation. Setup preserves existing files. If verification fails, inspect the reported path or select a fresh home and repeat setup with known-good archives.
+For unattended setup pass the directory directly to `--from-dir`. The CLI verifies the release SHA-256 values pinned in [gtamods.py](../tools/gtamods.py), caches both archives in `downloads` and extracts them into `vendor`. The SDK still has `VISE-Offline-Luau-0.1.0-windows-x64` inside its ZIP. Setup assigns it the versioned directory `VISE-Developer-SDK-0.9.1-windows-x64` alongside `VISE-Runner-Bundle-0.9.1-windows-x64`. This keeps older SDKs intact.
+
+`verify` compares the installed files to the two pinned archives and rejects extra files. Use `doctor --mode luau` for a script-only check and `doctor --mode native` for the C++ toolchain. Setup preserves existing installations. If verification fails, inspect the reported path or select a fresh home and repeat setup with known-good archives. Mod profiles need a [separate version upgrade](profiles.md#upgrade-vise-from-090-to-091). Previous test reports describe their original toolchains.
 
 ## Routine checks
 
@@ -84,9 +103,11 @@ Choose the version, author, libraries and public assets in [`gtamods.json`](mani
 
 Run `python -I -B tools\gtamods.py new MyMod` to create `mods/MyMod/`. The command refuses to overwrite an existing project. Put runtime scripts in `scripts/`, reusable modules under `scripts/lib/` and tests in `tests/*.test.luau`. Select [shared modules](../shared/README.md) in `shared.txt`. Run `python -I -B tools\gtamods.py test MyMod`. Keep tests and unrequested diagnostics out of the game's watched directory.
 
-Keep game calls in the VISE script tick and use `vise.log` for short, recognizable diagnostics. Configure fake responses inside a test case and check the number of game calls before relying on an inventory change. The VISE [mod testing guide](https://github.com/letilav0/VISE/blob/v0.9.0/docs/mod-testing.md) explains the fake inputs, native responses and assertions.
+Keep game calls in the VISE script tick and use `vise.log` for short, recognizable diagnostics. Configure fake responses inside a test case and check the number of game calls before relying on an inventory change. The VISE [mod testing guide](https://github.com/letilav0/VISE/blob/v0.9.1/docs/mod-testing.md) explains the fake inputs, native responses and assertions.
 
 ## Additional workflows
+
+- For a [walk from an idle pose](movement.md#starting-in-an-idle-pose), use `--release-idle` only after confirming the player starts safely on foot. It adds a fixed horizontal input before the standard walk measurement.
 
 - [C++ and hybrid templates](native.md) opt in to CMake, plugin execution in the SDK host, and packaging. Review third-party source before building it. The offline host runs native code.
 - [Movement](movement.md), [renderer checks](scene.md) and [regression comparisons](regression.md) use the explicit private output paths from [isolated playtests](profiles.md).

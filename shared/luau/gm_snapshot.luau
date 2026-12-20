@@ -40,7 +40,7 @@ function M.read(native)
     if h and m and read(h >= 0 and h < 24 and m >= 0 and m < 60, h) then
         s.clock = {hour = h, minute = m}
     end
-    -- VISE 0.9.0 SDK World::weather_state writes three outputs.
+    -- The VISE SDK's World::weather_state reads three output buffers.
     local prev, nextHash, blend = buffer.create(4), buffer.create(4), buffer.create(4)
     local weather = pcall(native.call, "MISC::GET_CURR_WEATHER_STATE", "buf,buf,buf->", prev, nextHash, blend)
     s.previousWeather = read(weather, buffer.readu32(prev, 0))

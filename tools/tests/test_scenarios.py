@@ -88,6 +88,32 @@ class ScenarioTests(unittest.TestCase):
         self.assertEqual(steps[-1], "106.5s stick l 0 0")
         self.assertEqual(len(steps), 8)
 
+    def test_release_idle_is_explicit_and_needs_the_extra_steps(self):
+        env = play.environment({"env": {}}, self.root, False, True, "walk", "axis", True)
+        steps = Path(env["LARP_INPUT_SCRIPT"]).read_text().splitlines()
+        self.assertEqual(steps[:3], ["f720 press A 150", "96.6s stick l 0.65 0", "96.8s stick l 0 0"])
+        self.assertEqual(steps[3:], play.local_movement.script_text(False).splitlines())
+        self.assertEqual(len(steps), 9)
+        evidence = {"passed": True, "latest": {"ms": 105000, "car": False}}
+        offsets = {1: 6110, 2: 6000, 3: 6300}
+        meta = {"ack_marker": "axis", "release_idle": True}
+        text = ("[INFO] [Interaction] Axis acknowledged ms=99460 held_ms=360\n"
+                "[INFO] [Interaction] Marker acknowledged\n")
+        self.vise.write_text(self.telemetry + text)
+        self.host.write_text(HOST + self.plan.replace("steps=8", "steps=7"))
+        self.assertFalse(play.check_walk(self.root, 111, meta, evidence, offsets)["passed"])
+        self.host.write_text(HOST + self.plan.replace("steps=8", "steps=9"))
+        self.assertTrue(play.check_walk(self.root, 111, meta, evidence, offsets)["passed"])
+        self.assertFalse(self.walk(ack="axis")["passed"])
+        self.vise.write_text(self.telemetry + text.replace("99460", "90800"))
+        self.assertFalse(play.check_walk(self.root, 111, meta, evidence, offsets)["passed"])
+
+    def test_release_idle_cannot_send_input_in_startup(self):
+        args = SimpleNamespace(hold=20, timeout=200, scenario="startup", release_idle=True)
+        with self.assertRaisesRegex(ValueError, "only with --scenario walk"):
+            play.launch(self.root, args)
+        self.assertFalse((self.root / "title-input.txt").exists())
+
     def test_partial_sample_only_retries_while_fresh(self):
         evidence = {"passed": False, "latest": {"ms": 104000}, "vise": {"incomplete": True}}
         self.assertEqual(play.check_walk(self.root, 111, {}, evidence, {1: 6000})["status"], "waiting")

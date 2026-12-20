@@ -8,9 +8,11 @@
 
 ## Working rules
 
+- Keep contributor paths portable. Derive the checkout from the script location, use `python -I -B tools/gtamods.py paths --json` for tool directories and add `--live` for the configured runner, game, data and cache. Use the launcher configuration and documented overrides. Never embed workstation paths or personal run IDs in tracked files, generated templates or command examples. Keep resolved paths in private output.
+
 - Check `git status --short --branch` and the affected mod's README and specification before editing. Keep the current branch unless the user asks to change it. Preserve unrelated work. Do not commit, push or open a PR without an explicit request.
 - Write repository documentation and Git text in English. Answer the user in their language. Keep changes specific to the requested mod or tooling.
-- Prioritize reusable tools, documentation, examples and the shared SDK for Windows x64, offline GTA VI 1.0.2.1, VODKA 0.8.1 and VISE 0.9.0. Treat `legacy/` as archived. The [Nightshift specification](mods/NightshiftLab/SPEC.md) applies only to Nightshift work. Its gameplay checklist is optional for platform development.
+- Prioritize reusable tools, documentation, examples and the shared SDK for Windows x64, offline GTA VI 1.0.2.1, VODKA 0.8.1 and VISE 0.9.1. Treat `legacy/` as archived. The [Nightshift specification](mods/NightshiftLab/SPEC.md) applies only to Nightshift work. Its gameplay checklist is optional for platform development.
 - Keep generated stages, SDKs, binaries, game files, personal inventory, logs, screenshots and saves outside this checkout. Never replace the tracked default seed with a user's imported inventory. The default local home is the checkout's sibling with `.local` appended. Set `GTAMODS_HOME` for another external path.
 - Use [tools/gtamods.py](tools/gtamods.py) from the checkout root. `python -I -B tools\gtamods.py verify` verifies the VISE archives and extracted files. For initial setup follow [development](docs/development.md). The CLI does not need Computer Use.
 - Prefer local CLI checks that work without Computer Use. When the current task needs a missing check or a repeatable diagnostic, extend the local tools yourself and use the result to finish the task. Reuse an existing command where possible. Add a regression test and update the [tooling guide](docs/development.md#extending-the-local-tools). Keep machine-specific helpers and outputs in the external tool home. This does not authorize deployment, gameplay input or publication.
@@ -26,6 +28,8 @@
 - Examples include `docs: outline the drug operation roadmap` and `fix(nightshift): prevent duplicate brick pickups`.
 
 ## Reproducible checks for Codex
+
+- Keep the SDK and runner pinned together. For a profile still on VISE 0.9.0, use [the upgrade procedure](docs/profiles.md#upgrade-vise-from-090-to-091) and rebuild all installed owners. Preserve the old directory and deployment journal. The normal launcher installation and the clean profile stay separate.
 
 - Read [the manifest guide](docs/manifests.md) before adding scripts or assets. Keep `gtamods.json` aligned with the sources. Check `discover --json` for new projects. Run `package` on the exact successful build to repeat verification on the extracted ZIP. Review native code first because packaging executes the SDK host again.
 - Select `doctor --mode luau`, `native` or `live` for the task. Profile integrity and verified deployment ownership are separate checks. Follow [legacy migration](docs/profiles.md#migrate-an-older-profile) on old journals. Never infer ownership from a filename or discard existing history.

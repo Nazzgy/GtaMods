@@ -49,6 +49,14 @@ class WindowsTests(unittest.TestCase):
         self.assertFalse(first.exists())
         self.assertEqual(list(self.long_work.iterdir()), [])
 
+    def test_relative_override_follows_checkout(self):
+        checkout = self.root / "checkout"
+        scratch = self.root / "b"
+        scratch.mkdir()
+        os.environ["GTAMODS_BUILD_ROOT"] = "../b"
+        with patch.object(gm, "ROOT", checkout), windows.native_build(self.work) as build:
+            self.assertEqual(build.parent, scratch)
+
     def test_override_cleans_only_scratch_on_failure(self):
         os.environ["GTAMODS_BUILD_ROOT"] = str(self.root)
         log = self.work / "configure.log"

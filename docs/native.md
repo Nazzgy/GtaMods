@@ -1,9 +1,13 @@
 # C++ and hybrid mods
 
-Follow [first setup](development.md#first-setup) to verify both VISE 0.9.0 archives.
+Follow [first setup](development.md#first-setup) to verify both VISE 0.9.1 archives.
 Install Visual Studio with MSVC for x64, the Windows SDK and CMake 3.24 or newer
 with support for your Visual Studio version. The commands below run offline in
 PowerShell at the repository root.
+
+After an upgrade, run `setup` with both new archives and rebuild each plugin.
+The CLI uses `vendor/VISE-Developer-SDK-0.9.1-windows-x64` under `GTAMODS_HOME`
+for both CMake and the SDK host. Earlier SDK installations can stay in place.
 
 ## Windows paths
 

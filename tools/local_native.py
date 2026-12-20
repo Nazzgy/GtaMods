@@ -58,7 +58,7 @@ def new_project(root: Path, name: str, kind: str, author="GtaMods contributors",
         out.write("\n## Native plugin\n" if kind == "hybrid" else f"# {name}\n")
         out.write(f"""
 The [C++20 plugin](native/plugin.cpp) logs startup, two ticks and shutdown.
-It targets VISE 0.9.0, GTA VI 1.0.2.1 offline story mode and Windows x64.
+It targets VISE {gm.VISE_VERSION}, GTA VI 1.0.2.1 offline story mode and Windows x64.
 See [native development](../../docs/native.md) for prerequisites and test limits.
 Run `python -I -B tools/gtamods.py test {name}` from the repository root.
 """)
