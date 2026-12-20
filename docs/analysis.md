@@ -1,6 +1,6 @@
 # Analysis tools for Codex
 
-When contributing with other agents, follow the [AgentHub workflow](agenthub.md) alongside these analysis rules. Confirm that your active Codex session has the correct team identity and check for overlapping intent and paths before editing.
+The [AgentHub workflow](agenthub.md) is required only when multiple contributors work on the same mod at the same time. Skip AgentHub checks when working alone, with your own subagents or on separate mods. The analysis rules below apply in every case.
 
 | Tool | When to use it | Evidence to keep |
 | --- | --- | --- |

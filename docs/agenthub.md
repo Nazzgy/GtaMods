@@ -1,6 +1,17 @@
 # Coordinate GtaMods work in Codex
 
-Two contributors can work on the same mod from different checkouts. AgentHub coordinates intent, task ownership and file reservations. Git still carries the changes. A text editor can write through a reservation, so both contributors must follow the same routine.
+**AgentHub is required only when two or more contributors work on the same mod at the same time.** This includes work on different files, branches or checkouts.
+
+| Situation | What to do |
+| --- | --- |
+| One contributor works on a mod, alone or with their own Codex subagents | Work locally. |
+| One contributor works on DevTools while another works on Nightshift Lab | Work independently. |
+| Contributors work on the same mod at different times | Check the latest changes in Git before continuing. |
+| Two contributors work on the same mod concurrently, including separate features | Follow the workflow below before editing. |
+
+For independent work and general repository maintenance, skip AgentHub setup, sign-in, status checks and reservations. An unavailable hub does not block this work. You can still request a connection test or a status check explicitly. Preserve local edits and resolve any known file overlap.
+
+If another contributor joins your mod mid-task, coordinate before the next edit. Include work already in progress when agreeing on who owns each file. AgentHub coordinates tasks and paths. Git carries the changes.
 
 ## First connection on each PC
 
@@ -15,9 +26,9 @@ Two contributors can work on the same mod from different checkouts. AgentHub coo
 
 An empty list of other agents is normal until a second bridge is active. For a separate two-PC test, both users can choose **Test s kolegou** within three minutes of each other and enter the other GitHub login. Compare the returned test ID. This exercises a separate room.
 
-### Assign a shared change
+### Assign a change on the same mod
 
-> Use $agenthub for my GtaMods task. You may share this task's intent, relative paths and test outcome with my team through claims, reservations and completion or release. Check coordination before editing. Stop on overlap and tell me the owner. Ask before messaging anyone, changing a shared decision or handing off work.
+> Another contributor and I are working on the same mod right now. Use $agenthub for my part. You may share this task's intent, relative paths and test outcome with my team through claims, reservations and completion or release. Check coordination before editing. Stop on overlap and tell me the owner. Ask before messaging anyone, changing a shared decision or handing off work.
 
 Replace the task description with the actual change. If you also want direct coordination, name the recipient and what the agent may discuss. The example grants no Git, deployment or game-control permissions.
 

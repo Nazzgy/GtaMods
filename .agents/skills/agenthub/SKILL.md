@@ -1,9 +1,15 @@
 ---
 name: agenthub
-description: Coordinate shared repository edits through AgentHub MCP. Use for checking who owns work, avoiding duplicate changes, reserving paths, reviewing team decisions, or handing off a task. Skip team writes for read-only questions and diagnostics.
+description: Coordinate GtaMods work through AgentHub MCP when multiple contributors work on the same mod at the same time, or when the user explicitly requests an AgentHub action. Skip automatic use for solo work, one contributor's subagents, different mods and general maintenance.
 ---
 
-# Coordinate a shared change
+# Coordinate concurrent work on one mod
+
+AgentHub is required only when two or more contributors work on the same mod concurrently, including on separate files or branches. Count a contributor and their subagents as one contributor.
+
+If that condition is absent, skip the workflow and continue locally without sign-in, `team.status` or claims. Do not query the hub just to decide whether to use it. If the user explicitly requests a hub action, perform only that action within the authorized scope. Read-only checks need no reservation.
+
+If a second contributor joins the mod, follow the steps below before the next edit.
 
 Use the registered AgentHub MCP tools, which the host may prefix with the server name. Keep one coordinator per agent address. The coordinator holds the reservation and assigns disjoint subsets to its subagents. Independent sessions under one login need different agent names.
 

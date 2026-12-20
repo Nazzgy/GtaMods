@@ -1,4 +1,4 @@
 interface:
   display_name: "AgentHub"
-  short_description: "Coordinate Codex tasks and shared files over AgentHub"
-  default_prompt: "Use $agenthub to check the team project, current work and file conflicts before editing."
+  short_description: "Coordinate contributors working on the same mod"
+  default_prompt: "Use $agenthub only when multiple contributors work on the same mod at the same time or I explicitly request a hub action. Otherwise skip hub checks and continue locally."
