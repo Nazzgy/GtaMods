@@ -2,6 +2,32 @@
 
 Preview local animation clips, combine roles, build sequences and send reference rigs to Blender. The Windows desktop app reads the user's archives locally. The two optional VISE scripts provide live poses and a pair of scene references. Neither requires Handcuffs to be installed.
 
+## Windows preview and Atlas
+
+Download **MotionStudio-Setup-x64.exe** from [Motion Studio preview 1](https://github.com/Nazzgy/GtaMods/releases/tag/motion-studio-preview-1). Choose a writable parent folder without an existing Motion subfolder. The installer creates Motion/Studio and offers to launch it. No administrator access or source checkout is required. Keep the application open while the first local catalog is generated. This can take several minutes. Cast and wardrobe data remain optional.
+
+Choose **Svět**, click the view and use WASD. Scroll over the Leonida map to zoom, click to reposition the camera and press V to toggle the full map. Coordinates are approximate. Local projects go in Motion/Projects. Map images are separate from the software licenses.
+
+### Build the optional world module and installer
+
+Start with the desktop build above. Keep the two upstream projects separate. Use the clean [Atlas source](https://github.com/openragee/openrage/tree/f7a4f55d7b23fc8cbb2afb95111d8f51b38d564c) at this revision with LF line endings. In PowerShell from the checkout root, with the same $work as above, run
+
+```powershell
+$patch = (Resolve-Path mods/Motion/desktop/setup/atlas.patch).Path
+git -c core.autocrlf=false clone https://github.com/openragee/openrage.git "$work/atlas"
+git -C "$work/atlas" -c core.autocrlf=false checkout --detach f7a4f55d7b23fc8cbb2afb95111d8f51b38d564c
+git -C "$work/atlas" apply $patch
+if ($LASTEXITCODE) { throw 'Atlas patch failed' }
+$env:CARGO_PROFILE_DEV_DEBUG = '0'
+cargo +1.99.1 build --lib --locked --manifest-path "$work/atlas/Cargo.toml" --target-dir "$work/target" --config 'profile.dev.package."*".opt-level=0' --config 'profile.dev.opt-level=0'
+if ($LASTEXITCODE) { throw 'Atlas build failed' }
+Copy-Item "$work/target/debug/motion_atlas.dll" "$work/build/Studio"
+$tiles = Read-Host "Approved Leonida tile directory"
+python -I -B mods/Motion/desktop/setup/build.py "$work/build/Studio" "$work/atlas" "$work/openRAGE" $tiles "$work/MotionStudio-Setup-x64.exe"
+```
+
+The installer selects runtime files by name. It excludes personal settings, local catalogs, projects and game files. Supply a north-up 11738 × 16384 map with the same alignment as the preview. Scale to heights 512, 1024, 2048, 4096, 8192 and 16384 with respective widths 367, 734, 1467, 2935, 5869 and 11738. Split each level into 512-pixel JPEG tiles from the top left, clipping edge tiles. Name them level-x-y.jpg with all indices starting at zero. Without tiles the viewer falls back to the basic overview. To test extraction without launching the UI, pass `--extract` and a fresh parent path to the installer. Run the offline desktop checks in the resulting Studio directory.
+
 ## VISE scripts
 
 From the checkout root run `python -I -B tools/gtamods.py build Motion --json`, then `python -I -B tools/gtamods.py package <run>` with the exact returned run directory. The package contains only the VISE stage. For installation use the [isolated profile workflow](../../docs/profiles.md). Keep a single copy of each script.

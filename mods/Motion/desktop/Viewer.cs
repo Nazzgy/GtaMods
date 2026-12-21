@@ -441,8 +441,8 @@ partial class Studio {
  public async void Start(){
   Connect();
   try{
-   L("Status").Text="Načítám místní knihovnu…";
-   await Task.Run(()=>{clips=Item.Load(Path.Combine(Root,"Library","cliplist.tsv"),false);models=Item.Load(Path.Combine(Root,"Library","models.tsv"),true);});
+   L("Status").Text="Připravuji knihovnu… První načtení může trvat několik minut.";
+   await Task.Run(()=>{PrepareLibrary();clips=Item.Load(Path.Combine(Root,"Library","cliplist.tsv"),false);models=Item.Load(Path.Combine(Root,"Library","models.tsv"),true);});
    if(!live){Mode("Models");Actor(actor);}
   }catch(Exception e){L("Status").Text=e.Message;}
  }
@@ -610,6 +610,8 @@ partial class Studio {
     return 0;
    }
    if(!Configure(test,false))return 2;
+   InitAtlas();
+   if(test)PrepareLibrary();
    var ui=new Studio();
    if(args.Contains("--duo-test")){ui.TestDuo();return 0;}
    if(args.Contains("--mix-test")){ui.TestMix();return 0;}
@@ -659,7 +661,7 @@ partial class Studio {
 <Border DockPanel.Dock=""Top"" Background=""#111A26"" Padding=""20,15"" BorderThickness=""0,0,0,1"" BorderBrush=""#293649""><DockPanel>
 <StackPanel Orientation=""Horizontal"" DockPanel.Dock=""Right""><TextBlock Text=""POSTAVA  "" Style=""{StaticResource Hint}""/><Button Name=""Mandy"">Mandy</Button><Button Name=""Vicki"">Viki</Button></StackPanel>
 <Image Name=""Brand"" Height=""34"" Width=""34"" Margin=""0,0,9,0""/><TextBlock VerticalAlignment=""Center"" FontSize=""19"" FontWeight=""SemiBold"" Width=""148"">Motion Studio</TextBlock>
-<StackPanel Orientation=""Horizontal""><Button Name=""Clips"">Animace</Button><Button Name=""Models"">Modely</Button><Button Name=""Scenes"">Scénky</Button><Button Name=""ViewGame"" ToolTip=""Výřezy z hlavní kamery hry"">Ze hry</Button><Button Name=""Live"" ToolTip=""Živé body hráče z VISE"">VISE</Button><Button Name=""Blender"" ToolTip=""Otevře referenční kostru v novém Blenderu"">Živě ↗</Button></StackPanel></DockPanel></Border>
+<StackPanel Orientation=""Horizontal""><Button Name=""Clips"">Animace</Button><Button Name=""Models"">Modely</Button><Button Name=""Scenes"">Scénky</Button><Button Name=""Atlas"" ToolTip=""Motion Atlas"">Svět</Button><Button Name=""ViewGame"" ToolTip=""Výřezy z hlavní kamery hry"">Ze hry</Button><Button Name=""Live"" ToolTip=""Živé body hráče z VISE"">VISE</Button><Button Name=""Blender"" ToolTip=""Otevře referenční kostru v novém Blenderu"">Živě ↗</Button></StackPanel></DockPanel></Border>
 <Border Background=""#161F2B"" DockPanel.Dock=""Left"" Width=""305"" Padding=""12"">
 <DockPanel><StackPanel DockPanel.Dock=""Top"">
 <DockPanel Margin=""5,3,4,12""><TextBlock Name=""Count"" DockPanel.Dock=""Right"" Style=""{StaticResource Hint}""/><TextBlock FontSize=""16"" FontWeight=""SemiBold"">Knihovna</TextBlock></DockPanel>

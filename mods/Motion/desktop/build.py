@@ -39,7 +39,7 @@ root = args.openrage.resolve().as_posix()
 run = subprocess.check_call
 run(["cargo", "build", "--release", "--locked", "--bins", "--target-dir", rust / "target"], cwd=rust)
 bins = rust / "target/release"
-for name in ("motionreader.exe", "motionparts.exe"):
+for name in ("motionreader.exe", "motionparts.exe", "index.exe", "clips.exe"):
     shutil.copyfile(bins / name, engine / name)
 fw = Path(os.environ["WINDIR"]) / "Microsoft.NET/Framework64/v4.0.30319"
 exe = studio / "MotionStudio.exe"

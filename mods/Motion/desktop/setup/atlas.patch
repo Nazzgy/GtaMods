@@ -1,0 +1,644 @@
+--- a/Cargo.toml
++++ b/Cargo.toml
+@@ -249,6 +249,11 @@
+ publish.workspace = true
+
+ build = "build.rs"
++
++[lib]
++name = "motion_atlas"
++crate-type = ["cdylib"]
++path = "src/motion_lib.rs"
+
+ [[bin]]
+ name = "openrage"
+--- a/crates/tools/or-cli/src/gta6_group_map.rs
++++ b/crates/tools/or-cli/src/gta6_group_map.rs
+@@ -67,8 +67,8 @@
+
+ fn map_in(v: &mut Value) -> Option<&mut Vec<(Value, Value)>> {
+     match v {
+-        Value::Map(pairs) if matches!(pairs.first(), Some((Value::Hash(_), _))) => Some(pairs),
+-        Value::Map(pairs) => pairs.iter_mut().find_map(|(_, v)| map_in(v)),
++        Value::Map(pairs) => if matches!(pairs.first(), Some((Value::Hash(_), _))) { Some(pairs) }
++        else { pairs.iter_mut().find_map(|(_, v)| map_in(v)) },
+         Value::Struct(s) => first_map(&mut s.fields),
+         Value::Pointer(Some(s)) => first_map(&mut s.fields),
+         Value::Array(items) => items.iter_mut().find_map(map_in),
+--- a/src/app/editor_window.rs
++++ b/src/app/editor_window.rs
+@@ -83,6 +83,15 @@
+         } else if let Some(pos) = centered_position(event_loop, logical_size) {
+             window_attrs = window_attrs.with_position(pos);
+         }
++        if let Some(&parent) = crate::motion::HOST.get() {
++            use winit::raw_window_handle::{RawWindowHandle, Win32WindowHandle};
++            let hwnd = std::num::NonZeroIsize::new(parent).ok_or_else(||anyhow::anyhow!("Invalid Motion host"))?;
++            // Motion owns this child container for the entire editor lifetime.
++            let handle = RawWindowHandle::Win32(Win32WindowHandle::new(hwnd));
++            window_attrs = unsafe { window_attrs.with_parent_window(Some(handle)) }
++                .with_decorations(false).with_position(winit::dpi::PhysicalPosition::new(0,0));
++            window_attrs.min_inner_size = None;
++        }
+         let window = Arc::new(event_loop.create_window(window_attrs)?);
+         crate::ui::branding::apply_native_window_icons(&window);
+         self.init_gpu(&window)?;
+@@ -396,6 +405,16 @@
+             return;
+         };
+
++        crate::motion::input(&event);
++        if crate::motion::HOST.get().is_some() && matches!(&event,WindowEvent::MouseInput{state:winit::event::ElementState::Pressed,..}) {
++            use winit::raw_window_handle::{HasWindowHandle,RawWindowHandle};
++            if let Ok(RawWindowHandle::Win32(win))=editor.surface.window.window_handle().map(|h|h.as_raw()) {
++                #[link(name="user32")]
++                unsafe extern "system" { fn SetFocus(hwnd:isize)->isize; }
++                // The event loop owns this child and the handle is borrowed from the live window.
++                unsafe { SetFocus(win.hwnd.get()); }
++            }
++        }
+         let typing = editor.surface.egui_ctx.egui_wants_keyboard_input();
+         let response = editor
+             .surface
+--- a/src/app/mod.rs
++++ b/src/app/mod.rs
+@@ -47,13 +47,18 @@
+         anyhow::bail!(message);
+     }
+
+-    let event_loop = EventLoop::<UserEvent>::with_user_event().build()?;
++    let mut builder = EventLoop::<UserEvent>::with_user_event();
++    if crate::motion::HOST.get().is_some() {
++        use winit::platform::windows::EventLoopBuilderExtWindows;
++        builder.with_any_thread(true).with_dpi_aware(false);
++    }
++    let event_loop = builder.build()?;
+     event_loop.set_control_flow(ControlFlow::Poll);
+
+     let proxy = event_loop.create_proxy();
+-    crate::platform::single_instance::listen(move |paths| {
++    if crate::motion::HOST.get().is_none() { crate::platform::single_instance::listen(move |paths| {
+         let _ = proxy.send_event(UserEvent::Open(paths));
+-    });
++    }); }
+     let mut app = App::new(event_loop.create_proxy());
+     app.app_state.open_from_command_line(open);
+     event_loop.run_app(&mut app)?;
+@@ -162,6 +167,13 @@
+     }
+
+     fn about_to_wait(&mut self, _event_loop: &ActiveEventLoop) {
++        use std::sync::atomic::Ordering;
++        if crate::motion::STOP.load(Ordering::Acquire) { _event_loop.exit(); return; }
++        if !crate::motion::VISIBLE.load(Ordering::Acquire) {
++            _event_loop.set_control_flow(ControlFlow::WaitUntil(std::time::Instant::now()+std::time::Duration::from_millis(90)));
++            return;
++        }
++        _event_loop.set_control_flow(ControlFlow::Poll);
+         if let Some(editor) = self.editor.as_ref() {
+             editor.surface.window.request_redraw();
+         }
+--- a/src/main.rs
++++ b/src/main.rs
+@@ -7,6 +7,7 @@
+ #[macro_use]
+ mod i18n;
+ mod app;
++mod motion;
+ mod audio;
+ mod bink;
+ #[cfg(test)]
+--- /dev/null
++++ b/src/motion.rs
+@@ -0,0 +1,72 @@
++use std::sync::{Mutex, OnceLock};
++use std::sync::atomic::{AtomicBool,AtomicU32,Ordering};
++pub static HOST: OnceLock<isize> = OnceLock::new();
++pub static VISIBLE: AtomicBool = AtomicBool::new(true);
++pub static STOP: AtomicBool = AtomicBool::new(false);
++static TARGET: Mutex<Option<(u32, glam::Vec3)>> = Mutex::new(None);
++static APPLIED: AtomicU32 = AtomicU32::new(0);
++
++#[unsafe(no_mangle)]
++pub extern "C" fn atlas_run(parent: isize) -> i32 {
++    if parent == 0 || HOST.set(parent).is_err() {return -1;}
++    std::panic::catch_unwind(||{
++        crate::state::read_the_mined_names();
++        if crate::app::run(Vec::new()).is_ok() {0} else {-2}
++    }).unwrap_or(-3)
++}
++#[unsafe(no_mangle)]
++pub extern "C" fn atlas_visible(show:i32) {
++    VISIBLE.store(show != 0, Ordering::Release);
++    if show < 0 { STOP.store(true, Ordering::Release); }
++}
++#[unsafe(no_mangle)]
++pub extern "C" fn atlas_center(seq:u32, x:f32,y:f32,z:f32) -> i32 {
++    let v=glam::Vec3::new(x,y,z);
++    if seq==0 || !v.is_finite() || v.abs().max_element()>100000.0 {return 0;}
++    let Ok(mut target)=TARGET.lock() else {return 0;};
++    *target=Some((seq,v));
++    1
++}
++#[unsafe(no_mangle)]
++pub extern "C" fn atlas_applied()->u32 { APPLIED.load(Ordering::Acquire) }
++pub fn pending()->bool { TARGET.lock().is_ok_and(|t|t.is_some()) }
++pub fn center(camera:&mut or_renderer::FlyCamera)->bool {
++    let Some((seq,v))=TARGET.lock().ok().and_then(|mut t| t.take()) else {return false;};
++    camera.position=v;
++    camera.pitch=0.0;
++    APPLIED.store(seq,Ordering::Release);
++    true
++}
++
++static TRAVEL: AtomicU32 = AtomicU32::new(0);
++pub fn note_motion(camera:&or_renderer::FlyCamera, previous:glam::Vec3) {
++    let mm=(camera.position.distance(previous)*1000.0).round() as u32;
++    if mm>0 { TRAVEL.fetch_add(mm,Ordering::Relaxed); }
++}
++#[unsafe(no_mangle)]
++pub extern "C" fn atlas_travel_mm()->u32 { TRAVEL.load(Ordering::Relaxed) }static HELD:AtomicU32=AtomicU32::new(0);
++static SEEN:AtomicU32=AtomicU32::new(0);
++#[unsafe(no_mangle)]
++pub extern "C" fn atlas_input_check()->u32 { SEEN.load(Ordering::Relaxed) }
++pub fn input(event:&winit::event::WindowEvent){
++    use winit::{keyboard::{PhysicalKey,KeyCode},event::WindowEvent};
++    match event {
++        WindowEvent::Focused(false) => { HELD.store(0,Ordering::Relaxed); }
++        WindowEvent::KeyboardInput{event,..} => {
++            SEEN.fetch_or(1,Ordering::Relaxed);
++            let PhysicalKey::Code(code)=event.physical_key else {return;};
++            let bit=match code {
++                KeyCode::KeyW=>1,KeyCode::KeyS=>2,KeyCode::KeyD=>4,KeyCode::KeyA=>8,
++                KeyCode::KeyE=>16,KeyCode::KeyC=>32,_=>return
++            };
++            if event.state.is_pressed(){HELD.fetch_or(bit,Ordering::Relaxed);SEEN.fetch_or(2,Ordering::Relaxed);}
++            else{HELD.fetch_and(!bit,Ordering::Relaxed);}
++        }
++        _=>{}
++    }
++}
++pub fn movement(holds:bool,typing:bool)->u32{
++    let keys=HELD.load(Ordering::Relaxed);
++    if keys!=0 {SEEN.fetch_or(4 | (holds as u32)*8 | (typing as u32)*16,Ordering::Relaxed);}
++    keys
++}
+--- /dev/null
++++ b/src/motion_lib.rs
+@@ -0,0 +1,52 @@
++// wgpu's auto-trait chain (`Device: Send`) is deeper than the default 128 on this nightly.
++#![allow(dead_code)]
++#![recursion_limit = "256"]
++
++/// The editor's allocator: the system one makes threads wait on each other past about 16.
++#[global_allocator]
++static ALLOCATOR: mimalloc::MiMalloc = mimalloc::MiMalloc;
++#[macro_use]
++mod i18n;
++mod app;
++mod motion;
++mod audio;
++mod bink;
++#[cfg(test)]
++mod default_view_strings;
++mod diagnostics;
++#[cfg(test)]
++mod doc_citations;
++#[cfg(test)]
++mod doc_comments;
++#[cfg(test)]
++mod doc_counts;
++#[cfg(test)]
++mod doc_kinds;
++#[cfg(test)]
++mod doc_target_sample;
++#[cfg(test)]
++mod edition_strings;
++mod photo;
++mod photo_serve;
++mod photo_timing;
++mod platform;
++mod render;
++mod self_check;
++#[cfg(test)]
++mod shell_budget;
++mod state;
++// ⚠ The GTA V install built by hand that the adapter's own suites open: its fixtures name each other from the crate's root, so a test of the app that opens it holds the three of them here.
++#[cfg(test)]
++#[path = "../crates/domain/or-world-gta5/tests/forest_fixture/mod.rs"]
++mod forest_fixture;
++#[cfg(test)]
++#[path = "../crates/domain/or-world-gta5/tests/hand_built/mod.rs"]
++mod hand_built;
++#[cfg(test)]
++mod suppressions;
++mod ui;
++mod video;
++#[cfg(test)]
++#[path = "../crates/domain/or-world-gta5/tests/world_fixture/mod.rs"]
++mod world_fixture;
++
+--- a/src/ui/dock.rs
++++ b/src/ui/dock.rs
+@@ -580,6 +580,22 @@
+     }
+
+     fn ui(&mut self, ui: &mut egui::Ui, tab: &mut Self::Tab) {
++        if *tab == Tab::WORLD_VIEW && self.state.active_workspace == Workspace::World {
++            let ws = Workspace::World;
++            let alone = self.state.workspace_docks.maximized(ws).is_some();
++            egui::Panel::right(ui.id().with("motion_world_toggle"))
++                .exact_size(23.0).resizable(false).frame(egui::Frame::NONE)
++                .show_inside(ui, |ui| {
++                    let r = ui.max_rect();
++                    let rect = egui::Rect::from_center_size(r.center(), egui::vec2(22.0,56.0));
++                    let button = egui::Button::new(if alone {"◀"} else {"▶"});
++                    if ui.put(rect, button).on_hover_text(if alone {"Zobrazit World, Jobs a Log"} else {"Skrýt World, Jobs a Log"}).clicked(){
++                        if alone { self.state.workspace_docks.maximized.remove(&ws); }
++                        else { self.state.workspace_docks.maximized.insert(ws,Tab::WORLD_VIEW); }
++                        ui.ctx().request_repaint();
++                    }
++                });
++        }
+         let mut ctx = PanelContext {
+             state: self.state,
+             bridge: self.bridge.as_deref_mut(),
+@@ -589,8 +605,19 @@
+ }
+
+ pub fn draw(ui: &mut egui::Ui, state: &mut AppState, bridge: Option<&mut RenderBridge>) {
++    if crate::motion::pending() {
++        state.active_workspace = Workspace::World;
++        state.hide_start_page();
++        if state.workspace_docks.maximized(Workspace::World).is_some_and(|t|t!=Tab::WORLD_VIEW) {
++            state.workspace_docks.maximized.remove(&Workspace::World);
++        }
++        if state.workspace_docks.focused(Workspace::World)!=Some(ids::WORLD_VIEW) {
++            state.workspace_docks.reveal(Workspace::World,ids::WORLD_VIEW);
++        }
++    }
+     let active = state.active_workspace;
+
++    if active==Workspace::World && !crate::ui::panels::world_viewer::fed(state) && !crate::motion::pending() && crate::ui::panels::leonida::expanded(ui,state){return;}
+     let mut style = Style::from_egui(ui.ctx().global_style().as_ref());
+     style.tab_bar.fill_tab_bar = true;
+     style.tab_bar.height = 22.0;
+--- /dev/null
++++ b/src/ui/panels/leonida.rs
+@@ -0,0 +1,245 @@
++use super::world_viewer_map::{Grid, Overview};
++use crate::state::gta6_world::worldview::{self, Viewer};
++use egui::{Color32, Pos2, Rect, TextureHandle, Ui};
++use glam::Vec2;
++use std::collections::HashMap;
++use std::path::PathBuf;
++
++// Reference frame of the supplied print, north up. Approximate landmark fit.
++const PRINT: Vec2 = Vec2::new(2688., 3751.);
++const ZERO: Vec2 = Vec2::new(2021., 2024.);
++const SCALE: Vec2 = Vec2::new(0.1878, -0.1878);
++const WIDTH: [usize; 6] = [367, 734, 1467, 2935, 5869, 11738];
++fn uv(p: Vec2) -> Vec2 {
++    (ZERO + p * SCALE) / PRINT
++}
++fn world(p: Vec2) -> Vec2 {
++    (p * PRINT - ZERO) / SCALE
++}
++fn xy(v: Vec2) -> egui::Vec2 {
++    egui::vec2(v.x, v.y)
++}
++fn vec(v: egui::Vec2) -> Vec2 {
++    Vec2::new(v.x, v.y)
++}
++type Tile = (usize, usize, usize);
++pub(super) struct Map {
++    root: Option<PathBuf>,
++    full: bool,
++    zoom: f32,
++    center: Vec2,
++    cache: HashMap<Tile, Option<TextureHandle>>,
++}
++impl Default for Map {
++    fn default() -> Self {
++        Self {
++            root: crate::state::prefs::config_root()
++                .map(|p| p.join("Leonida"))
++                .filter(|p| p.join("0-0-0.jpg").is_file()),
++            full: false,
++            zoom: 1.,
++            center: Vec2::splat(0.5),
++            cache: HashMap::new(),
++        }
++    }
++}
++impl Map {
++    fn zoom_at(&mut self, point: Vec2, factor: f32) {
++        let old = self.zoom;
++        self.zoom = (old * factor).clamp(1., 48.);
++        self.center = point + (self.center - point) * (old / self.zoom);
++    }
++    fn texture(&mut self, ui: &Ui, key: Tile, budget: &mut usize) -> Option<egui::TextureId> {
++        if !self.cache.contains_key(&key) {
++            if *budget == 0 {
++                ui.ctx().request_repaint();
++                return None;
++            }
++            *budget -= 1;
++            let (z, x, y) = key;
++            let path = self.root.as_ref()?.join(format!("{z}-{x}-{y}.jpg"));
++            let tex = image::open(path).ok().map(|img| {
++                let rgb = img.to_rgb8();
++                let size = [rgb.width() as usize, rgb.height() as usize];
++                ui.ctx().load_texture(
++                    format!("Leonida-{key:?}"),
++                    egui::ColorImage::from_rgb(size, rgb.as_raw()),
++                    egui::TextureOptions::LINEAR,
++                )
++            });
++            self.cache.insert(key, tex);
++        }
++        self.cache.get(&key)?.as_ref().map(TextureHandle::id)
++    }
++    pub(super) fn draw(
++        &mut self,
++        ui: &mut Ui,
++        grid: Option<&Grid>,
++        viewer: &mut Viewer,
++        big: bool,
++    ) -> bool {
++        if self.root.is_none() {
++            return false;
++        }
++        let camera = uv(viewer.camera.position.truncate());
++        ui.horizontal_wrapped(|ui| {
++            ui.strong("LEONIDA");
++            if ui
++                .button(if big { "V  Zavřít" } else { "V  Zvětšit" })
++                .clicked()
++            {
++                self.full = !big;
++            }
++            if ui.button("−").clicked() {
++                self.zoom_at(self.center, 0.67);
++            }
++            if ui.button("+").clicked() {
++                self.zoom_at(self.center, 1.5);
++            }
++            if ui.button("Celá mapa").clicked() {
++                self.zoom = 1.;
++                self.center = Vec2::splat(0.5);
++            }
++            if ui.button("Kamera").clicked() {
++                self.center = camera;
++                self.zoom = self.zoom.max(5.);
++            }
++            ui.label(format!("{:.1}×", self.zoom));
++        });
++        let h = if big {
++            ui.available_height() - 6.
++        } else {
++            (ui.clip_rect().height() * 0.54)
++                .clamp(360., 720.)
++                .min(ui.available_width() * 1.4)
++        };
++        let (r, resp) = ui.allocate_exact_size(
++            egui::vec2(ui.available_width(), h.max(80.)),
++            egui::Sense::click_and_drag(),
++        );
++        if !ui.is_rect_visible(r) {
++            return true;
++        }
++        let base = PRINT * (r.width() / PRINT.x).min(r.height() / PRINT.y);
++        if resp.hovered() {
++            let scroll = ui.input_mut(|i| std::mem::take(&mut i.smooth_scroll_delta.y));
++            if let Some(p) = resp.hover_pos() {
++                let anchor = self.center + vec(p - r.center()) / (base * self.zoom);
++                self.zoom_at(anchor, (scroll * 0.006).exp());
++            }
++        }
++        let size = base * self.zoom;
++        if resp.dragged() {
++            self.center -= vec(resp.drag_delta()) / size;
++        }
++        let half = (vec(r.size()) / size * 0.5).min(Vec2::splat(0.5));
++        self.center = self.center.clamp(half, Vec2::ONE - half);
++        let origin = r.center() - xy(self.center * size);
++        let screen = |pt: Vec2| origin + xy(size * pt);
++        let to_uv = |p: Pos2| vec(p - origin) / size;
++        let inside = |v: Vec2| v.min_element() >= 0. && v.max_element() <= 1.;
++        let paint = ui.painter_at(r);
++        paint.rect_filled(r, 4., Color32::from_rgb(12, 32, 42));
++        let whole = Rect::from_min_max(Pos2::ZERO, egui::pos2(1., 1.));
++        let mut budget = 3;
++        let z = ((size.y * ui.ctx().pixels_per_point() / 512.)
++            .log2()
++            .ceil()
++            .clamp(0., 5.)) as usize;
++        let tiles = Vec2::new(WIDTH[z] as f32 / 512., (1usize << z) as f32);
++        let lo = (to_uv(r.min).max(Vec2::ZERO) * tiles).floor();
++        let hi = (to_uv(r.max).min(Vec2::ONE) * tiles).ceil();
++        self.cache.retain(|&(level, x, y), _| {
++            level == 0
++                || (level == z
++                    && (x as f32) >= lo.x - 1.
++                    && (x as f32) <= hi.x
++                    && (y as f32) >= lo.y - 1.
++                    && (y as f32) <= hi.y)
++        });
++        if let Some(id) = self.texture(ui, (0, 0, 0), &mut budget) {
++            paint.image(
++                id,
++                Rect::from_min_max(origin, screen(Vec2::ONE)),
++                whole,
++                Color32::WHITE,
++            );
++        }
++        if z > 0 {
++            for y in lo.y as usize..hi.y as usize {
++                for x in lo.x as usize..hi.x as usize {
++                    let a = Vec2::new(x as f32, y as f32);
++                    let dest = Rect::from_min_max(
++                        screen(a / tiles),
++                        screen(((a + Vec2::ONE) / tiles).min(Vec2::ONE)),
++                    );
++                    if let Some(id) = self.texture(ui, (z, x, y), &mut budget) {
++                        paint.image(id, dest, whole, Color32::WHITE);
++                    }
++                }
++            }
++        }
++        let at = screen(camera);
++        let yaw = viewer.camera.yaw;
++        let forward = egui::vec2(-yaw.sin(), -yaw.cos());
++        let right = egui::vec2(-forward.y, forward.x);
++        paint.circle_filled(at, 11., Color32::from_black_alpha(210));
++        paint.add(egui::Shape::convex_polygon(
++            vec![
++                at + forward * 15.,
++                at - forward * 6. + right * 7.,
++                at - forward * 6. - right * 7.,
++            ],
++            Color32::YELLOW,
++            egui::Stroke::new(1.5_f32, Color32::BLACK),
++        ));
++        if let Some(p) = resp.interact_pointer_pos().filter(|_| resp.clicked()) {
++            let dest = to_uv(p);
++            if inside(dest) {
++                let point = world(dest);
++                let height = grid
++                    .and_then(|g| g.top_near(point, 80.))
++                    .or_else(|| viewer.ground_under(point.x, point.y))
++                    .unwrap_or(0.);
++                viewer.camera.position = point.extend(height.max(0.) + 110.);
++                viewer.camera.pitch = (-89_f32).to_radians();
++                viewer.camera.yaw = 0.;
++                viewer.cuts += 1;
++                self.full = false;
++                resp.surrender_focus();
++                ui.ctx().data_mut(|d| d.insert_temp(egui::Id::new("leonida-return"),true));
++                ui.ctx().request_repaint();
++            }
++        }
++        let dragged = resp.dragged();
++        resp.on_hover_cursor(if dragged {
++            egui::CursorIcon::Grabbing
++        } else {
++            egui::CursorIcon::Crosshair
++        });
++        true
++    }
++}
++pub(crate) fn expanded(ui: &mut Ui, state: &mut crate::state::AppState) -> bool {
++    let ctx = ui.ctx();
++    let typing = ctx
++        .memory(|m| m.focused())
++        .is_some_and(|id| egui::TextEdit::load_state(ctx, id).is_some());
++    let o = state.panels.get::<Overview>();
++    if o.leonida.root.is_none() {
++        return false;
++    }
++    if !typing && !egui::Popup::is_any_open(ctx) && !ctx.memory(|m|m.top_modal_layer().is_some()) &&
++        ui.input(|i|i.events.iter().any(|e|matches!(e,egui::Event::Key{key:egui::Key::V,pressed:true,repeat:false,modifiers,..} if modifiers.is_none()))){
++        o.leonida.full=!o.leonida.full;
++        if !o.leonida.full {ctx.data_mut(|d|d.insert_temp(egui::Id::new("leonida-return"),true));}
++    }
++    if !o.leonida.full {
++        return false;
++    }
++    let mut viewer = worldview::viewer();
++    egui::CentralPanel::default().show_inside(ui, |ui| {
++        o.leonida.draw(ui, o.grid.as_ref(), &mut viewer, true);
++    });
++    true
++}
+--- a/src/ui/panels/mod.rs
++++ b/src/ui/panels/mod.rs
+@@ -206,3 +206,5 @@
+     }
+     egui::InnerResponse::new(edited, response)
+ }
++
++pub(crate) mod leonida;
+--- a/src/ui/panels/world_viewer.rs
++++ b/src/ui/panels/world_viewer.rs
+@@ -117,6 +117,7 @@
+ /// What the Capture section holds between frames.
+ #[derive(Default)]
+ pub struct Capture {
++    camera_active: bool,
+     /// The view is drawn alone over the whole window.
+     pub clean: bool,
+     /// The camera line typed or pasted into the field.
+@@ -207,6 +208,7 @@
+     viewer.open(&root);
+     viewer.poll();
+     remember(ui, state, &mut viewer, &root);
++    let jumped = viewer.world().is_some() && crate::motion::center(&mut viewer.camera);
+
+     let (rect, response) = match clean {
+         true => whole_window(ui.ctx()),
+@@ -216,9 +218,26 @@
+         }
+     };
+     let response = named(response, tr!("The GTA VI world, flown through"));
+-    if response.clicked() || response.drag_started() {
++    let from_map = ui.ctx().data_mut(|d| d.remove_temp::<bool>(egui::Id::new("leonida-return"))).unwrap_or(false);
++    // Object picking and gizmos may consume the click or move widget focus.
++    // Track the last press for flight only, leaving editing shortcuts with egui.
++    let ctx = ui.ctx();
++    let blocked = egui::Popup::is_any_open(ctx) || ctx.memory(|m| m.top_modal_layer().is_some());
++    let press = ui.input(|i| i.pointer.any_pressed().then(|| i.pointer.interact_pos()).flatten());
++    let inside = press.is_some_and(|pos| {
++        rect.intersect(ui.clip_rect()).contains(pos) && ctx.layer_id_at(pos) == Some(response.layer_id)
++    });
++    let acquired = !blocked && (inside || jumped || from_map || response.clicked() || response.drag_started());
++    if acquired {
+         response.request_focus();
+     }
++    let typing = ctx.memory(|m| m.focused())
++        .is_some_and(|id| egui::TextEdit::load_state(ctx, id).is_some());
++    let camera_active = &mut state.panels.get::<Capture>().camera_active;
++    if blocked || typing || press.is_some() || acquired || ui.input(|i| i.key_pressed(egui::Key::Tab)) {
++        *camera_active = acquired && !typing;
++    }
++    let clicked_view = *camera_active;
+     // ⚠ The manipulator is driven with the viewer let go: the edit a drag ends as reaches the viewer through the session.
+     let mut turned = viewer.camera.clone();
+     drop(viewer);
+@@ -244,8 +263,21 @@
+     view_keys::run(ui, state, response.has_focus(), keyed, pressed);
+     state.world_follows_the_documents();
+     let mut moving = response.dragged();
+-    if holds_keys {
+-        moving |= view_keys::fly(ui, &response, &mut turned);
++    let native = crate::motion::movement(holds_keys, ui.ctx().egui_wants_keyboard_input());
++    if !blocked && !typing && !ui.input(|i| i.modifiers.command || i.modifiers.alt)
++        && (clicked_view || holds_keys || (native != 0 && !ctx.egui_wants_keyboard_input()))
++    {
++        let before=turned.position;
++        if view_keys::fly(ui, &response, &mut turned) {
++            moving=true;
++            crate::motion::note_motion(&turned,before);
++        } else if native != 0 && !ui.input(|i|i.modifiers.command || i.modifiers.alt) {
++            let axis=|a:u32,b:u32| (native&a!=0) as i32 as f32 - (native&b!=0) as i32 as f32;
++            let (fast,dt)=ui.input(|i|(i.modifiers.shift,i.stable_dt.min(0.1)));
++            turned.fly(axis(1,2),axis(4,8),axis(16,32),fast,dt);
++            moving=true;
++            crate::motion::note_motion(&turned,before);
++        }
+     }
+     let mut viewer = gta6_worldview::viewer();
+     viewer.camera = turned;
+--- a/src/ui/panels/world_viewer_map.rs
++++ b/src/ui/panels/world_viewer_map.rs
+@@ -316,7 +316,8 @@
+ pub struct Overview {
+     of: usize,
+     maps: Vec<Laid>,
+-    grid: Option<Grid>,
++    pub(super) grid: Option<Grid>,
++    pub(super) leonida: super::leonida::Map,
+     texture: Option<egui::TextureHandle>,
+     /// The land and the water, by the height map and the water they were shaded from.
+     shaded_with: (usize, usize),
+@@ -390,6 +391,7 @@
+         return;
+     };
+     overview.hold(ui.ctx(), &index, viewer);
++    if overview.leonida.draw(ui,overview.grid.as_ref(),viewer,false){return;}
+     let (Some(grid), Some(texture)) = (&overview.grid, &overview.texture) else {
+         return;
+     };
+--- a/src/ui/theme.rs
++++ b/src/ui/theme.rs
+@@ -494,5 +494,10 @@
+         (!HOLDING.get()).then(|| SERIAL.lock().unwrap_or_else(PoisonError::into_inner));
+     *ACTIVE.write().unwrap_or_else(PoisonError::into_inner) = palette_for(appearance);
+     GENERATION.fetch_add(1, Ordering::AcqRel);
++    // Choose the palette explicitly so a later OS theme event cannot swap in an unstyled egui theme.
++    ctx.set_theme(match appearance.theme {
++        ThemeChoice::Dark => egui::Theme::Dark,
++        ThemeChoice::Light => egui::Theme::Light,
++    });
+     ctx.set_global_style(style_for(appearance.theme));
+ }

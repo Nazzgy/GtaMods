@@ -36,11 +36,11 @@ partial class Studio {
   var old=page;page=null;
   var stop=releasePage;releasePage=null;
   if(stop!=null)stop();
-  pages.Children.Remove(old);home.Visibility=Visibility.Visible;
+  if(old==atlas)old.Visibility=Visibility.Collapsed;else pages.Children.Remove(old);home.Visibility=Visibility.Visible;
  }
  void ShowPage(UserControl next,Action stop){
   Home();SetPlaying(false);home.Visibility=Visibility.Collapsed;
-  page=next;releasePage=stop;pages.Children.Add(next);
+  page=next;releasePage=stop;if(!pages.Children.Contains(next))pages.Children.Add(next);
  }
  void SetupHub(){
   Brand(w);
@@ -49,6 +49,8 @@ partial class Studio {
   w.Closed+=(s,e)=>Home();
   w.PreviewKeyDown+=(s,e)=>{if(page!=null&&e.Key==System.Windows.Input.Key.Escape&&!e.Handled){Home();e.Handled=true;}};
   bind("Wardrobe",()=>Wardrobe());
+  if(File.Exists(Path.Combine(Root,"motion_atlas.dll")))bind("Atlas",OpenAtlas);
+  else B("Atlas").Visibility=Visibility.Collapsed;
   bind("ViewGame",OpenView);
   bind("Characters",()=>Cast(lastCast??"cs_"+actor,null));
   bind("Paths",ChoosePaths);
