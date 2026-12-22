@@ -7,6 +7,7 @@ import unittest
 from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import build as installer
 import motion_vfs as vfs
 
 
@@ -54,6 +55,51 @@ class MotionVfsTests(unittest.TestCase):
                 vfs.verify_embedded(self.atlas, self.dll)
         self.dll.write_bytes(b"fixture" + info + self.payload)
         vfs.verify_embedded(self.atlas, self.dll)
+
+    def test_installer_rejects_stale_atlas_even_when_preview_contains_a_dll(self):
+        stage = self.atlas / "stage"
+        root = self.atlas / "preview"
+        for folder in (stage, root):
+            (folder / "Studio").mkdir(parents=True)
+        with mock.patch.object(vfs, "build", return_value=self.payload):
+            vfs.prepare(self.atlas)
+        (root / "Studio/motion_atlas.dll").write_bytes(vfs.notice(self.payload) + self.payload)
+        (stage / "Studio/motion_atlas.dll").write_bytes(b"old DLL")
+        with self.assertRaisesRegex(ValueError, "Rebuild motion_atlas"):
+            installer.prepare(root, stage, self.atlas, self.atlas / "setup.exe", self.atlas / "extract")
+
+    def test_installer_uses_current_stage_and_exact_map_grid(self):
+        stage = self.atlas / "stage"
+        root = self.atlas / "preview"
+        lib = root / "Studio/Library"
+        (lib / "LooksHD").mkdir(parents=True)
+        (lib / "cast.tsv").write_text("cs_mandy\tped_mandy\tStory\tMandy\t1\tLocal\n", encoding="utf8")
+        (lib / "LooksHD/private.json").write_text("{}", encoding="utf8")
+        tiles = root / "Studio/Local/Atlas/Leonida"
+        tiles.mkdir(parents=True)
+        (tiles / "5-999-999.jpg").write_bytes(b"extra")
+        files = dict(installer.manifest(root, stage, self.atlas))
+        for name in ("Kamovice.exe", "motion_atlas.dll", "Engine/index.exe", "Engine/clips.exe",
+                     "VISE/scripts/KamoviceLive.luau", "VISE/scripts/lib/motion_interior.luau",
+                     "Blender/Sequence.py", "Library/hc_motion85.zcd"):
+            self.assertEqual(files["Studio/" + name], stage / "Studio" / name)
+        self.assertIn("Studio/Library/LooksHD/ped_mandy.json", files)
+        self.assertNotIn("Studio/Library/LooksHD/private.json", files)
+        self.assertEqual(sum(name.startswith("Studio/Local/Atlas/Leonida/") for name in files), 993)
+        self.assertNotIn("Studio/Local/Atlas/Leonida/5-999-999.jpg", files)
+        self.assertIn("Studio/Local/Atlas/Leonida/5-22-31.jpg", files)
+        with self.assertRaisesRegex(ValueError, "0-0-0.jpg"):
+            installer.checked_file(files["Studio/Local/Atlas/Leonida/0-0-0.jpg"])
+
+    def test_installer_rejects_profile_paths_and_credentials(self):
+        markers = installer.private_markers(self.atlas)
+        profile = ("X:", "Users", "Example", "work")
+        for text in ("\\".join(profile), "\\\\".join(profile).upper(), "/".join(profile),
+                     "github_pat_example", "ghp_example", self.atlas.as_posix() + "/work"):
+            for encoding in ("utf-8", "utf-16-le"):
+                with self.assertRaisesRegex(ValueError, "Local paths"):
+                    installer.check_payload("member", text.encode(encoding), markers)
+        installer.check_payload("member", b"Studio/Library/cast.tsv", markers)
 
 
 if __name__ == "__main__":

@@ -18,6 +18,18 @@ The platform covers the offline CLI, templates, shared modules, developer profil
 | **Unverified** | The named outcome needs direct evidence. |
 | **Known issue** | Prior evidence documents a failure mode. Keep its trigger and regression check together. |
 
+### Kamovice and Motion integration
+
+**Verified offline on the local merge of `7a161d5` and `4af4d69` with integration fixes.** The [desktop checks](../mods/Motion/README.md#offline-checks) used GTA VI 1.0.2.1 archives and the pinned Atlas and reader revisions. The local installer SHA-256 was `f69a9e955fe15c5bedadc8279938926596d9166ca94d4ecbe33fe84d84037447`. This was a local build. The published Preview 2 predates the merge.
+
+| Check | Result and limit |
+| --- | --- |
+| [Installer](../mods/Motion/desktop/setup/build.py) | All 3,673 extracted files matched the packaged inventory and hashes. The six packaging guards passed. The full catalog passed `--test`, `--library`, `--duo-test`, `--mix-test` and `--parts`. The first two also passed with empty optional catalogs and no Atlas DLL. |
+| [Viewer](../mods/Motion/desktop/Atlas.cs) | `--atlas-check` received a camera acknowledgement followed by the native interior panel opening and closing. The archive index contained 932 shaders, 2,821 particle effects and 351 distinct PNG previews. This checks data and panel state without judging visual quality. |
+| [Editor](../mods/Motion/desktop/interiors/rooms_ui.rs) | Eleven world tests and sixteen viewer tests passed, including a real project, picking, undo/redo, shortcut routing, world manipulation, time and weather, and both collision round trips. Script-only, stock-name and private exports all contained the same tested VFS digest recorded below. No gameplay or walkability check was performed. |
+| [Scripts](../mods/Motion/tests/Motion.test.luau) | All 43 VISE 0.9.5 tests passed on the stage and extracted add-on. F6 controls the camera and F8 controls pose capture with Ctrl and Shift held. The host cannot supply a real mission flag. Three separate simulations with substitute mission and projection data covered selection, camera cycling and release. |
+| Standalone Atlas | Of 52 failing upstream checks on an intermediate build, 24 also failed on the previous editor. All 28 differences passed on the corrected build. A broader parallel run missed the initial synthetic pick before testing Delete. Ten single-threaded and ten parallel repetitions of the ten world control checks passed on both versions. The final two-thread suite passed 1,432 tests with 11 ignored. Its 24 failures matched the previous editor’s failure list from the comparison. The upstream suite remains red. |
+
 ### Motion 1.5.1 bundled VFS
 
 **Verified offline on local changes to `8e38cd6`.** The [Motion build](../mods/Motion/desktop/setup/motion_vfs.py) extracted the pinned VISE 0.9.7 revision `55d46f99`, applied the local patch and passed 979 VFS checks. Its executable code section matched the previously tested plugin. The distributed editor embeds the exact live-tested plugin with SHA-256 `95ab24a728a3af62b4f796f80d9674dc01cd8b40f5e140436b9d3705e46bc1f1`. Rebuilding with a different compiler or linker can change the binary digest.

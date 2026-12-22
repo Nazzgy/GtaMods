@@ -12,6 +12,7 @@ import motion_vfs
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("atlas", type=Path)
+    parser.add_argument("--art", type=Path, required=True, help="Same artwork directory as the desktop build")
     motion_vfs.arguments(parser)
     args = parser.parse_args()
     setup = Path(__file__).resolve().parent
@@ -24,7 +25,9 @@ def main():
         parser.error("Wrong Atlas revision, see the Motion README")
     if subprocess.check_output([*git, "status", "--porcelain"]):
         parser.error("Start from a clean checkout of Atlas with LF line endings")
+    logo = (args.art / "Kamovice.png").resolve(strict=True)
     motion_vfs.prepare(atlas, args.vise, args.tested_vfs)
+    shutil.copyfile(logo, atlas / "assets/brand/kamovice.png")
     for patch in ("atlas.patch", "atlas-start.patch", "interiors.patch"):
         subprocess.run([*git, "apply", setup / patch], check=True)
     source = setup.parent / "interiors"

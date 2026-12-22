@@ -17,6 +17,7 @@
     ]
   },
   "files": [
+    "scripts/KamoviceLive.luau",
     "scripts/MotionStudioPair.luau",
     "scripts/MotionStudioPose.luau",
     "scripts/lib/motion_interior.luau"

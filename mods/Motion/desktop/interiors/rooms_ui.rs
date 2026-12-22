@@ -15,6 +15,7 @@ use std::sync::mpsc::{self, Receiver, TryRecvError};
 
 static OPEN: AtomicBool = AtomicBool::new(false);
 static REVEAL: AtomicBool = AtomicBool::new(false);
+static PANEL_VISIBLE: AtomicBool = AtomicBool::new(false);
 static UNSAVED: AtomicBool = AtomicBool::new(false);
 thread_local! { static EDITOR: RefCell<Editor> = RefCell::new(Editor::default()); }
 const GOLD: Color32 = Color32::from_rgb(255, 202, 98);
@@ -27,6 +28,39 @@ pub extern "C" fn atlas_interiors(open: i32) {
         REVEAL.store(true, Ordering::Release);
     }
 }
+// A request only changes OPEN. Acknowledge it after the viewer has processed the panel.
+#[unsafe(no_mangle)]
+pub extern "C" fn atlas_interiors_visible() -> i32 {
+    i32::from(PANEL_VISIBLE.load(Ordering::Acquire))
+}
+
+pub fn is_open() -> bool {
+    OPEN.load(Ordering::Acquire)
+}
+// The host has already queued the event for egui. Its global shortcuts must not
+// consume these keys or change another open document while editing a room.
+pub fn panel_shortcut(key: Option<Key>, mods: winit::keyboard::ModifiersState) -> bool {
+    use winit::keyboard::ModifiersState as Mods;
+    match key {
+        Some(Key::Delete) => mods.is_empty(),
+        Some(Key::S | Key::Z | Key::Y) => mods == Mods::CONTROL,
+        _ => false,
+    }
+}
+
+#[test]
+fn motion_panel_keeps_its_editing_shortcuts() {
+    use winit::keyboard::ModifiersState as Mods;
+    assert!(panel_shortcut(Some(Key::Delete), Mods::empty()));
+    for key in [Key::S, Key::Z, Key::Y] {
+        assert!(panel_shortcut(Some(key), Mods::CONTROL));
+        assert!(!panel_shortcut(Some(key), Mods::empty()));
+        assert!(!panel_shortcut(Some(key), Mods::CONTROL | Mods::SHIFT));
+    }
+    assert!(!panel_shortcut(Some(Key::K), Mods::CONTROL));
+    assert!(!panel_shortcut(None, Mods::empty()));
+}
+
 pub fn reveal() -> bool {
     REVEAL.load(Ordering::Acquire)
 }
@@ -619,7 +653,7 @@ impl Editor {
 
 pub fn panel(ui: &mut egui::Ui, clean: bool) -> bool {
     REVEAL.store(false, Ordering::Release);
-    let open = OPEN.load(Ordering::Acquire);
+    let open = is_open();
     EDITOR.with_borrow_mut(|editor| {
         if editor.showing != open {
             editor.showing = open;
@@ -653,6 +687,7 @@ pub fn panel(ui: &mut egui::Ui, clean: bool) -> bool {
                 });
         }
     });
+    PANEL_VISIBLE.store(open && !clean, Ordering::Release);
     open
 }
 

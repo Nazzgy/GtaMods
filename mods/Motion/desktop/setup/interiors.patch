@@ -128,15 +128,54 @@
 +                }
              }
          }
-@@ -358,5 +368,7 @@
+@@ -358,8 +368,12 @@
          return;
      }
 -    super::world_viewer_gizmo::paint(&painter, state, &screen);
+-    if !crate::motion::opal() && indexed {
+-        super::leonida::corner(ui, state, rect);
 +    if !editing {
 +        super::world_viewer_gizmo::paint(&painter, state, &screen);
++        if crate::motion::HOST.get().is_some() {
++            if !crate::motion::opal() && indexed {
++                super::leonida::corner(ui, state, rect);
++            }
++            super::world_viewer_side::overlay(ui, state, bridge, rect.intersect(ui.clip_rect()));
++        }
+     }
+-    super::world_viewer_side::overlay(ui, state, bridge, rect.intersect(ui.clip_rect()));
+     if crate::motion::opal() && indexed && failed.is_none() {
+         return;
+--- a/src/ui/mod.rs
++++ b/src/ui/mod.rs
+@@ -235,5 +235,8 @@
+         let chrome = egui::Id::new("kamovice-editor-chrome");
+-        if dock::host_request(state) {
++        if dock::host_request(state) || crate::rooms_ui::reveal() {
+             ctx.data_mut(|d| d.insert_temp(chrome, false));
+         }
++        if crate::rooms_ui::is_open() {
++            state.panels.get::<panels::world_viewer::Capture>().clean = false;
++        }
+         let world = state.active_workspace == Workspace::World
+@@ -254,5 +257,5 @@
+         }
+-        if world && !state.panels.get::<panels::world_viewer::Capture>().clean {
++        if world && !crate::rooms_ui::is_open() && !state.panels.get::<panels::world_viewer::Capture>().clean {
+             let previous=expanded;
+             world_tools(ctx, &mut expanded);
+             if previous!=expanded {ctx.data_mut(|d| d.insert_temp(chrome, expanded));}
+--- a/src/ui/panels/leonida.rs
++++ b/src/ui/panels/leonida.rs
+@@ -228,4 +228,8 @@
+     let o = state.panels.get::<Overview>();
++    if crate::rooms_ui::is_open() {
++        o.leonida.full = false;
++        return false;
 +    }
-     let line = match (building, failed) {
-         (Some(done), _) => tr!(
+     if o.leonida.root.is_none() {
+         return false;
+     }
 --- a/src/main.rs
 +++ b/src/main.rs
 @@ -9,4 +9,5 @@
@@ -166,3 +205,16 @@
 +
  #[cfg(test)]
  #[path = "pick_tests.rs"]
+--- a/src/app/editor_window.rs
++++ b/src/app/editor_window.rs
+@@ -145,4 +145,10 @@
+         let seen = &mut self.app_state.prefs.keys_seen;
+         seen.see(&event.key_without_modifiers(), event.physical_key);
++        if crate::rooms_ui::is_open()
++            && crate::rooms_ui::panel_shortcut(
++                shortcuts::key_of(&event.logical_key, event.physical_key), self.modifiers)
++        {
++            return;
++        }
+         let Some(action) = shortcuts::action_for_press(
+             &event.logical_key,
