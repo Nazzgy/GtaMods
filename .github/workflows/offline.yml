@@ -27,7 +27,7 @@ jobs:
 
       - name: Test Kamovice installer updates and rollback
         if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
-        run: python -I -B -X utf8 -m unittest discover -s mods/Motion/desktop/setup -q
+        run: python -I -B -X utf8 -m unittest discover -s apps/Kamovice/setup -q
 
       - name: Download the pinned VISE archives for Windows x64
         shell: pwsh

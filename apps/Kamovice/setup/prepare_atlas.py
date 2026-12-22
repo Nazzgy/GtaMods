@@ -17,7 +17,7 @@ def main():
     args = parser.parse_args()
     setup = Path(__file__).resolve().parent
     atlas = args.atlas.resolve(strict=True)
-    if atlas.is_relative_to(setup.parents[3]):
+    if atlas.is_relative_to(setup.parents[2]):
         parser.error("Use an external Atlas checkout")
     git = ["git", "-C", str(atlas), "-c", "core.autocrlf=false"]
     head = subprocess.check_output([*git, "rev-parse", "HEAD"], text=True).strip()

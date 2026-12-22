@@ -1,5 +1,6 @@
 """Offline guard checks using a synthetic PE header and no executable code."""
 import hashlib
+import json
 from pathlib import Path
 import sys
 import tempfile
@@ -12,6 +13,15 @@ import motion_vfs as vfs
 
 
 class MotionVfsTests(unittest.TestCase):
+    def test_installer_scripts_match_the_motion_mod(self):
+        self.assertEqual(installer.REPO / "apps/Kamovice/setup", installer.HERE)
+        motion = installer.REPO / "mods/Motion"
+        manifest = json.loads((motion / "gtamods.json").read_text(encoding="utf-8"))
+        scripts = {name.removeprefix("VISE/") for name in installer.STAGED if name.startswith("VISE/")}
+        self.assertEqual(scripts, set(manifest["files"]))
+        for name in scripts:
+            self.assertTrue((motion / name).is_file(), name)
+
     def setUp(self):
         work = tempfile.TemporaryDirectory()
         self.addCleanup(work.cleanup)

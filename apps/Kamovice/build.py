@@ -8,6 +8,7 @@ import subprocess
 import sys
 
 src = Path(__file__).resolve().parent
+repo = src.parents[1]
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("output", type=Path)
 parser.add_argument("openrage", type=Path)
@@ -19,7 +20,7 @@ inputs.add_argument("--library", type=Path)
 inputs.add_argument("--indexes", type=Path)
 args = parser.parse_args()
 out = args.output.resolve()
-if out.is_relative_to(src.parents[2]):
+if out.is_relative_to(repo):
     parser.error("Choose an output outside the checkout")
 if hashlib.sha256(args.writer.read_bytes()).hexdigest() != "e93331e3460a3da0f24e27ce698ab135048f1853f923ef2ee1176d6a883b7c5d":
     parser.error("Expected the VISE 0.9.5 animation writer")
@@ -31,7 +32,7 @@ rust = out / "rust"
 for folder in (studio, engine, work):
     folder.mkdir(parents=True)
 shutil.copytree(src / "Blender", studio / "Blender")
-shutil.copytree(src.parent / "scripts", studio / "VISE/scripts")
+shutil.copytree(repo / "mods/Motion/scripts", studio / "VISE/scripts")
 shutil.copytree(src / "src", rust / "src", dirs_exist_ok=True)
 shutil.copyfile(src / "Cargo.lock", rust / "Cargo.lock")
 manifest = (src / "Cargo.toml").read_text(encoding="utf8")
@@ -79,7 +80,7 @@ else:
     for name in ("wardrobe.tsv", "cast.tsv", "outfits.tsv"):
         (lib / name).touch()
     (lib / "LooksHD").mkdir()
-spec = src.parents[1] / "Handcuffs/original/hc_motion85.vanim.json"
+spec = repo / "mods/Handcuffs/original/hc_motion85.vanim.json"
 run([sys.executable, "-I", "-B", args.writer.resolve(), "--spec", spec, "--out", work], cwd=work)
 clip, = work.rglob("hc_motion85.zcd")
 shutil.copyfile(clip, lib / clip.name)

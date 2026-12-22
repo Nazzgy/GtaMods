@@ -86,7 +86,7 @@ def notice(binary):
 
 def prepare(atlas, vise=None, tested_vfs=None):
     folder = atlas / "src/motion_vfs"
-    if atlas.is_relative_to(HERE.parents[3]) or not (atlas / "src").is_dir():
+    if atlas.is_relative_to(HERE.parents[2]) or not (atlas / "src").is_dir():
         raise ValueError("Use an external Atlas source directory")
     if tested_vfs is not None:
         binary = tested_vfs.read_bytes()

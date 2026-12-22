@@ -60,7 +60,7 @@ def run(args):
     viewer = args.viewer.resolve(strict=True)
     world = args.world.resolve(strict=True)
     output = args.output.resolve()
-    if output.is_relative_to(HERE.parents[3]) or output.is_relative_to(atlas):
+    if output.is_relative_to(HERE.parents[2]) or output.is_relative_to(atlas):
         raise ValueError("Use a new output directory outside both checkouts")
     env = guest_environment(atlas, args.rustup_home)
     env.update(MOTION_GAME=str(args.game.resolve(strict=True)),

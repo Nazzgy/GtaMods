@@ -24,10 +24,11 @@ class DiscoveryTests(unittest.TestCase):
         self.root = Path(tmp.name).resolve() / "source tree"
         self.root.mkdir()
 
-    def test_existing_mods_are_included_once_without_examples_or_legacy(self):
+    def test_existing_mods_are_included_once_without_apps_examples_or_legacy(self):
         with patch.object(gm, "run", side_effect=AssertionError("unexpected execution")):
             names = discover(gm.ROOT)
         self.assertIn("DevTools", names)
+        self.assertIn("Motion", names)
         self.assertIn("NightshiftLab", names)
         folders = (p.name for p in (gm.ROOT / "mods").iterdir() if p.is_dir())
         self.assertEqual(names, sorted(folders, key=str.casefold))
@@ -37,6 +38,7 @@ class DiscoveryTests(unittest.TestCase):
         local_native.new_project(self.root, "alpha", "cpp")
         local_native.new_project(self.root, "Bravo", "hybrid")
         (self.root / "mods/README.md").touch()
+        (self.root / "apps/DesktopTool").mkdir(parents=True)
         (self.root / "examples/Demo").mkdir(parents=True)
         output = io.StringIO()
         with (

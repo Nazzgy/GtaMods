@@ -2,6 +2,8 @@
 
 Build, test and package Luau, C++20 and hybrid mods for GTA VI 1.0.2.1 offline story mode on Windows x64. The project targets VODKA 0.8.1 and VISE 0.9.5. You can develop with the offline VISE host before setting up the game.
 
+For the [Kamovice desktop application](apps/Kamovice/README.md), see the [installation and upgrade guide](apps/Kamovice/README.md#install-update-or-repair). Its optional in-game controls live in [Motion](mods/Motion/README.md).
+
 For the single-player mod, see [Nightshift Lab](#nightshift-lab) and its [drug operation roadmap](https://github.com/Nazzgy/GtaMods/issues/2).
 
 ## First mod
@@ -28,7 +30,9 @@ Set the author and version in [the project manifest](docs/manifests.md). Declare
 
 ## Repository layout
 
-Active projects live under [mods/](mods/README.md), including [DevTools](mods/DevTools/README.md) and [Nightshift Lab](mods/NightshiftLab/README.md). The generator puts Luau, C++ and hybrid projects in the same place. `build MyMod` and `build mods/MyMod` refer to the same project. Keep the `examples/` prefix for example projects.
+Standalone Windows applications live under [apps/](apps/README.md). Their build and installer instructions are in each application's README.
+
+Game mods live under [mods/](mods/README.md), including [DevTools](mods/DevTools/README.md) and [Nightshift Lab](mods/NightshiftLab/README.md). The generator puts Luau, C++ and hybrid projects in the same place. `build MyMod` and `build mods/MyMod` refer to the same project. Keep the `examples/` prefix for example projects.
 
 For Codex development, **Graphify is required** to trace source relationships. **REA is used as needed** when a question depends on a binary or crash. Follow the [analysis guide](docs/analysis.md). These are development tools and are not shipped with mods.
 

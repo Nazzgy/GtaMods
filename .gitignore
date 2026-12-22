@@ -22,6 +22,7 @@ __pycache__/
 .venv*/
 graphify-out/
 bin/
+!/apps/Kamovice/src/bin/
 obj/
 /downloads/
 /vendor/

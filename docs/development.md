@@ -2,6 +2,8 @@
 
 Read the [analysis guide](analysis.md) for the required Graphify workflow and when to use REA. See [the mod layout](../mods/README.md) for folder conventions and the difference between source and installed files.
 
+Standalone tools live in [apps/](../apps/README.md). Follow the [Kamovice build guide](../apps/Kamovice/README.md#build-the-desktop-app) for the Windows application. Use the [Motion project](../mods/Motion/README.md) for the optional VISE scripts and their tests.
+
 Run these commands from the checkout root in PowerShell. No game installation, desktop control, administrator rights or network access are needed for the offline suite once the two archives and build tools are present.
 
 ## Local paths
@@ -65,7 +67,7 @@ python -I -B tools/gtamods.py package $demo
 | Check the read-only player probe and shared module | `python -I -B tools\gtamods.py test DevTools` |
 | Test prompt and input handling | `python -I -B tools\gtamods.py test examples/Interaction` |
 | Test the phone and script preferences | `python -I -B tools\gtamods.py test examples/PhoneNotes` |
-| Test the embedded Atlas viewer, WASM guests and optional renderer cases | [Motion's Atlas test binaries](../mods/Motion/README.md#atlas-test-binaries) and `python -I -B mods/Motion/desktop/setup/test_check_atlas.py -q` |
+| Test the embedded Atlas viewer, WASM guests and optional renderer cases | [Kamovice Atlas test binaries](../apps/Kamovice/README.md#atlas-test-binaries) and `python -I -B apps/Kamovice/setup/test_check_atlas.py -q` |
 | Check an isolated Luau project | `python -I -B tools\gtamods.py test examples/Hello` |
 | Run the platform suite without the game | `python -I -B tools\gtamods.py test` |
 | Check a specific mod, for example Nightshift | `python -I -B tools\gtamods.py test NightshiftLab` |

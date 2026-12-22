@@ -18,18 +18,28 @@ The platform covers the offline CLI, templates, shared modules, developer profil
 | **Unverified** | The named outcome needs direct evidence. |
 | **Known issue** | Prior evidence documents a failure mode. Keep its trigger and regression check together. |
 
+### Kamovice and Motion directory split
+
+**Verified offline on local changes to `c08edd9`.** The [desktop application](../apps/Kamovice/README.md) builds from `apps/Kamovice`. The [Motion integration](../mods/Motion/README.md) still owns the four Luau files. No installed paths changed.
+
+| Check | Result and limit |
+| --- | --- |
+| Mod discovery and packaging | Discovery returned the same seven mods. All 43 Motion tests passed before and after the move, including on extraction. The VISE ZIP was byte-identical with SHA-256 `3e10a6c6ad728626491fe9ccee35cfc3de3429de177f1135c1adcd6c8096c19c`. |
+| Desktop and installer | Rebuilt the desktop, readers and Atlas DLL using the pinned sources. The five desktop checks and 19 installer and setup tests passed. The local installer SHA-256 was `9095deba41c5e658359db87e96a0228fb4a3a0c17306561fb72e3967aef152d4`. Its 3,673 paths matched Preview 3.1. Only the six rebuilt binaries and the instructions differed. An update of a disposable copy preserved four extra files and a complete backup. |
+| [Interior checks](../apps/Kamovice/README.md#offline-checks) | The extracted application acknowledged a camera move and opening and closing the panel. Previously compiled test binaries from matching Atlas sources passed 11 room tests and three archive tests with the rebuilt reader and packaged library. No game session was started. |
+
 ### Kamovice Preview 3.1 installer
 
-**Verified offline on local changes to `e3470b9`.** The [installer](../mods/Motion/desktop/setup/Setup.cs) had SHA-256 `c2e9bdf8650f2ad429f26ce3edd29eb93b7601af08c4c2fe77b31c8b893ad6be`. The extracted payload matched Preview 3 except for `Navod.txt`. The desktop application, DLL, catalogs and VISE scripts did not change.
+**Verified offline on local changes to `e3470b9`.** The [installer](../apps/Kamovice/setup/Setup.cs) had SHA-256 `c2e9bdf8650f2ad429f26ce3edd29eb93b7601af08c4c2fe77b31c8b893ad6be`. The extracted payload matched Preview 3 except for `Navod.txt`. The desktop application, DLL, catalogs and VISE scripts did not change.
 
 | Check | Result and limit |
 | --- | --- |
 | Published Preview 2 and Preview 3 payloads | Updated disposable copies through the parent and installation folders. Repeated the update through Studio after removing the reader and damaging the DLL in a test copy. All three runs matched the 3,673 packaged files, preserved seven extra files and retained byte-identical backups of the previous trees. |
-| [Windows regression tests](../mods/Motion/desktop/setup/test_setup.py) | Synthetic payloads covered clean extraction, repeated updates, a renamed installation, a running copy, foreign or damaged input, conflicting paths and failure of the final directory move. The noninteractive tests exercise the shared installer logic. They do not operate the folder picker or launch a game. |
+| [Windows regression tests](../apps/Kamovice/setup/test_setup.py) | Synthetic payloads covered clean extraction, repeated updates, a renamed installation, a running copy, foreign or damaged input, conflicting paths and failure of the final directory move. The noninteractive tests exercise the shared installer logic. They do not operate the folder picker or launch a game. |
 
 ### Atlas test repairs after Kamovice integration
 
-**Verified offline on local changes to `523ac62`** with the pinned Atlas source and VISE 0.9.5. The [test procedure](../mods/Motion/README.md#atlas-test-binaries) keeps the guest compiler separate from the desktop build. The local installer SHA-256 was `d1d5b7e12454d05dd75ea78019b1895155ae467c650bbae2bc438ff3001089f7`.
+**Verified offline on local changes to `523ac62`** with the pinned Atlas source and VISE 0.9.5. The [test procedure](../apps/Kamovice/README.md#atlas-test-binaries) keeps the guest compiler separate from the desktop build. The local installer SHA-256 was `d1d5b7e12454d05dd75ea78019b1895155ae467c650bbae2bc438ff3001089f7`.
 
 | Check | Result and limit |
 | --- | --- |
@@ -41,25 +51,25 @@ The platform covers the offline CLI, templates, shared modules, developer profil
 
 ### Kamovice and Motion integration
 
-**Verified offline on the local merge of `7a161d5` and `4af4d69` with integration fixes.** The [desktop checks](../mods/Motion/README.md#offline-checks) used GTA VI 1.0.2.1 archives and the pinned Atlas and reader revisions. The local installer SHA-256 was `f69a9e955fe15c5bedadc8279938926596d9166ca94d4ecbe33fe84d84037447`. This was a local build. The published Preview 2 predates the merge.
+**Verified offline on the local merge of `7a161d5` and `4af4d69` with integration fixes.** The [desktop checks](../apps/Kamovice/README.md#offline-checks) used GTA VI 1.0.2.1 archives and the pinned Atlas and reader revisions. The local installer SHA-256 was `f69a9e955fe15c5bedadc8279938926596d9166ca94d4ecbe33fe84d84037447`. This was a local build. The published Preview 2 predates the merge.
 
 | Check | Result and limit |
 | --- | --- |
-| [Installer](../mods/Motion/desktop/setup/build.py) | All 3,673 extracted files matched the packaged inventory and hashes. The six packaging guards passed. The full catalog passed `--test`, `--library`, `--duo-test`, `--mix-test` and `--parts`. The first two also passed with empty optional catalogs and no Atlas DLL. |
-| [Viewer](../mods/Motion/desktop/Atlas.cs) | `--atlas-check` received a camera acknowledgement followed by the native interior panel opening and closing. The archive index contained 932 shaders, 2,821 particle effects and 351 distinct PNG previews. This checks data and panel state without judging visual quality. |
-| [Editor](../mods/Motion/desktop/interiors/rooms_ui.rs) | Eleven world tests and sixteen viewer tests passed, including a real project, picking, undo/redo, shortcut routing, world manipulation, time and weather, and both collision round trips. Script-only, stock-name and private exports all contained the same tested VFS digest recorded below. No gameplay or walkability check was performed. |
+| [Installer](../apps/Kamovice/setup/build.py) | All 3,673 extracted files matched the packaged inventory and hashes. The six packaging guards passed. The full catalog passed `--test`, `--library`, `--duo-test`, `--mix-test` and `--parts`. The first two also passed with empty optional catalogs and no Atlas DLL. |
+| [Viewer](../apps/Kamovice/Atlas.cs) | `--atlas-check` received a camera acknowledgement followed by the native interior panel opening and closing. The archive index contained 932 shaders, 2,821 particle effects and 351 distinct PNG previews. This checks data and panel state without judging visual quality. |
+| [Editor](../apps/Kamovice/interiors/rooms_ui.rs) | Eleven world tests and sixteen viewer tests passed, including a real project, picking, undo/redo, shortcut routing, world manipulation, time and weather, and both collision round trips. Script-only, stock-name and private exports all contained the same tested VFS digest recorded below. No gameplay or walkability check was performed. |
 | [Scripts](../mods/Motion/tests/Motion.test.luau) | All 43 VISE 0.9.5 tests passed on the stage and extracted add-on. F6 controls the camera and F8 controls pose capture with Ctrl and Shift held. The host cannot supply a real mission flag. Three separate simulations with substitute mission and projection data covered selection, camera cycling and release. |
 | Standalone Atlas | Of 52 failing upstream checks on an intermediate build, 24 also failed on the previous editor. All 28 differences passed on the corrected build. A broader parallel run missed the initial synthetic pick before testing Delete. Ten single-threaded and ten parallel repetitions of the ten world control checks passed on both versions. The final two-thread suite passed 1,432 tests with 11 ignored. Its 24 failures matched the previous editor’s failure list from the comparison. The upstream suite remains red. |
 
 ### Motion 1.5.1 bundled VFS
 
-**Verified offline on local changes to `8e38cd6`.** The [Motion build](../mods/Motion/desktop/setup/motion_vfs.py) extracted the pinned VISE 0.9.7 revision `55d46f99`, applied the local patch and passed 979 VFS checks. Its executable code section matched the previously tested plugin. The distributed editor embeds the exact live-tested plugin with SHA-256 `95ab24a728a3af62b4f796f80d9674dc01cd8b40f5e140436b9d3705e46bc1f1`. Rebuilding with a different compiler or linker can change the binary digest.
+**Verified offline on local changes to `8e38cd6`.** The [Motion build](../apps/Kamovice/setup/motion_vfs.py) extracted the pinned VISE 0.9.7 revision `55d46f99`, applied the local patch and passed 979 VFS checks. Its executable code section matched the previously tested plugin. The distributed editor embeds the exact live-tested plugin with SHA-256 `95ab24a728a3af62b4f796f80d9674dc01cd8b40f5e140436b9d3705e46bc1f1`. Rebuilding with a different compiler or linker can change the binary digest.
 
 The three packaging guard tests and 13 desktop checks passed. Private, stock-name and script-only exports each contained one plugin, a versioned MIT notice and no INI files. For the six-shop case, the exported scripts, plugin and collision file matched the prior in-game test byte for byte. Extracting the installer preserved the verified editor DLL. These are packaging checks. The gameplay observations below are from the earlier live session.
 
 ### Motion 1.5.0 per-placement interior collision
 
-Verified with local changes on `8e38cd6`, VODKA 0.8.1 and VISE 0.9.7 with the per-placement VFS extension. The [editor](../mods/Motion/desktop/interiors/instance.rs) reads the original model and placement from the installed map. The exported add-on contains a single private bounds resource plus the script and library. The VFS extension selects its source slot when constructing the primary bounds of a matching live interior proxy.
+Verified with local changes on `8e38cd6`, VODKA 0.8.1 and VISE 0.9.7 with the per-placement VFS extension. The [editor](../apps/Kamovice/interiors/instance.rs) reads the original model and placement from the installed map. The exported add-on contains a single private bounds resource plus the script and library. The VFS extension selects its source slot when constructing the primary bounds of a matching live interior proxy.
 
 | Status | Check | Result and limit |
 | --- | --- | --- |
@@ -78,7 +88,7 @@ An intermediate mixed-object VFS build crashed before gameplay. A full rebuild r
 
 ### Motion 1.4.0 interior placement and collision checks
 
-Local changes on `8e38cd6`. The [exporter](../mods/Motion/desktop/interiors/motion_rooms.rs) checks every same-model placement in the building before choosing a hide sphere or a retry point. The [runtime](../mods/Motion/scripts/lib/motion_interior.luau) uses volume centres for activation, preserves the original pivot for ownership and rechecks failed attempts while the object is visible. The [collision scan](../mods/Motion/desktop/interiors/room_collision.rs) can read named instanced bounds without offering an override. In the local survey, 916 of 2,115 named placements used instanced resources. A directory labelled unique can still have multiple placements.
+Local changes on `8e38cd6`. The [exporter](../apps/Kamovice/interiors/motion_rooms.rs) checks every same-model placement in the building before choosing a hide sphere or a retry point. The [runtime](../mods/Motion/scripts/lib/motion_interior.luau) uses volume centres for activation, preserves the original pivot for ownership and rechecks failed attempts while the object is visible. The [collision scan](../apps/Kamovice/interiors/room_collision.rs) can read named instanced bounds without offering an override. In the local survey, 916 of 2,115 named placements used instanced resources. A directory labelled unique can still have multiple placements.
 
 | Status | Check | Result and limit |
 | --- | --- | --- |
@@ -96,7 +106,7 @@ Both passes used the same isolated runner, save directory and shader cache with 
 
 Local changes on `8e38cd6`. The ID19 warehouse test used VISE 0.9.5 in offline story mode, one existing isolated runner, its save directory and shader cache. The test reloaded the export for the original 250 slots without a replacement bounds file. A diagnostic replay of the 1.3.0 guard identified the first contact for each of the 44 blocked slots. Thirty were other selected props, four were other visible fixtures, eight were retained building surfaces and two were the target itself. Retrying while the target was visible could also block the retry on its own collider.
 
-The [new runtime](../mods/Motion/scripts/lib/motion_interior.luau) separates the exact target from visible neighbours, repeats obstructed lines and uses the [exported geometry](../mods/Motion/desktop/interiors/room_collision.rs) to check retained floors, walls, steps and rails. A hit on an unrecognised surface still rejects the removal. The model's original collider must pass the post-hide test.
+The [new runtime](../mods/Motion/scripts/lib/motion_interior.luau) separates the exact target from visible neighbours, repeats obstructed lines and uses the [exported geometry](../apps/Kamovice/interiors/room_collision.rs) to check retained floors, walls, steps and rails. A hit on an unrecognised surface still rejects the removal. The model's original collider must pass the post-hide test.
 
 | Status | Check | Result and limit |
 | --- | --- | --- |
@@ -109,7 +119,7 @@ Earlier runs with manual intervention or position drift are excluded from the wa
 
 ### Motion 1.3.0 collision checks
 
-Local changes on `8e38cd6`. The [Motion runtime](../mods/Motion/scripts/lib/motion_interior.luau) uses placement-specific oriented volumes and checks both collision readiness and native results. The [export checklist](../mods/Motion/README.md#collision-and-restoration) describes the sampling limits. Live tests reused the existing isolated runner, its data directory and shader cache. Neither test replaced the normal installation. A test script positioned the player before each walk, then used movement controls.
+Local changes on `8e38cd6`. The [Motion runtime](../mods/Motion/scripts/lib/motion_interior.luau) uses placement-specific oriented volumes and checks both collision readiness and native results. The [export checklist](../apps/Kamovice/README.md#collision-and-restoration) describes the sampling limits. Live tests reused the existing isolated runner, its data directory and shader cache. Neither test replaced the normal installation. A test script positioned the player before each walk, then used movement controls.
 
 | Status | Check | Result and limit |
 | --- | --- | --- |
@@ -123,7 +133,7 @@ The counters report script state. A blocked contact may belong to a neighbour. C
 
 ### Motion 1.2.1 warehouse ID19
 
-Observed live on local changes to `8e38cd6`, GTA VI 1.0.2.1, VODKA 0.8.1 and VISE 0.9.5. All three passes used one game process, the same isolated runner, save directory and shader cache. The test positioned the player before each pass. Each measured walk used movement controls only. The VISE entry changed from an empty selection to the [Motion export](../mods/Motion/README.md#remove-an-interior-prop) and back by script reload. Stream overrides remained disabled.
+Observed live on local changes to `8e38cd6`, GTA VI 1.0.2.1, VODKA 0.8.1 and VISE 0.9.5. All three passes used one game process, the same isolated runner, save directory and shader cache. The test positioned the player before each pass. Each measured walk used movement controls only. The VISE entry changed from an empty selection to the [Motion export](../apps/Kamovice/README.md#remove-an-interior-prop) and back by script reload. Stream overrides remained disabled.
 
 The `ID19_WHS_1_GF` definition yielded 1,310 drawable placements. Room 1 held 453. The project selected 250 props including pallet loads, cartons, shelving and trolleys. Reopening the project and undoing and redoing the selection passed offline. The editor found no separate static boxes to export for these props.
 
@@ -151,7 +161,7 @@ These observations cover the tested interior and selections only. They do not es
 
 ### Motion 1.2.0 interior collision
 
-Local changes on `8e38cd6`. [Collision export and restoration](../mods/Motion/README.md#collision-and-restoration) target VISE 0.9.5 and GTA VI 1.0.2.1.
+Local changes on `8e38cd6`. [Collision export and restoration](../apps/Kamovice/README.md#collision-and-restoration) target VISE 0.9.5 and GTA VI 1.0.2.1.
 
 | Status | Check | Result and limit |
 | --- | --- | --- |
@@ -162,7 +172,7 @@ Local changes on `8e38cd6`. [Collision export and restoration](../mods/Motion/RE
 
 ### Motion 1.1.0 interior editing
 
-Local changes on `8e38cd6`. The [editor and its archive checks](../mods/Motion/README.md#remove-an-interior-prop) target the Xbox 1.0.2.1 data and [VISE 0.9.5](https://github.com/letilav0/VISE/releases/tag/v0.9.5). Earlier observations retain their recorded versions.
+Local changes on `8e38cd6`. The [editor and its archive checks](../apps/Kamovice/README.md#remove-an-interior-prop) target the Xbox 1.0.2.1 data and [VISE 0.9.5](https://github.com/letilav0/VISE/releases/tag/v0.9.5). Earlier observations retain their recorded versions.
 
 | Status | Check | Result and limit |
 | --- | --- | --- |
