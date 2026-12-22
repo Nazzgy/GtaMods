@@ -1,6 +1,7 @@
 //! Motion Studio's interior panel. It owns a child selection, independent of the map gizmo.
 #[path = "room_collision.rs"]
 mod collision;
+use crate::platform::file_dialogs;
 use crate::state::gta6_world::worldview::viewer;
 use egui::{Color32, Key, RichText};
 use or_world::pick::Ray;
@@ -101,19 +102,27 @@ fn home() -> PathBuf {
     studio.parent().unwrap_or(studio).join("Projects")
 }
 
-fn file_dialog() -> rfd::FileDialog {
-    let dir = home();
-    let _ = fs::create_dir_all(&dir);
-    rfd::FileDialog::new()
-        .set_directory(dir)
-        .add_filter("Motion – interiér", &["motionroom"])
+fn project_file(save_as: Option<&str>) -> Option<PathBuf> {
+    let title = if save_as.is_some() {
+        "Uložit projekt interiéru"
+    } else {
+        "Otevřít projekt interiéru"
+    };
+    file_dialogs::ask(title, |dialog| {
+        let dir = home();
+        let _ = fs::create_dir_all(&dir);
+        let dialog = dialog
+            .set_directory(dir)
+            .add_filter("Motion – interiér", &["motionroom"]);
+        match save_as {
+            Some(name) => dialog.set_file_name(name).save_file(),
+            None => dialog.pick_file(),
+        }
+    })
 }
 
 fn save(plan: &Plan) -> Result<Option<PathBuf>, String> {
-    let Some(path) = file_dialog()
-        .set_file_name("Interier.motionroom")
-        .save_file()
-    else {
+    let Some(path) = project_file(Some("Interier.motionroom")) else {
         return Ok(None);
     };
     if path.extension().and_then(|e| e.to_str()) != Some("motionroom") {
@@ -154,20 +163,12 @@ fn export(plan: &Plan, analysis: Option<&collision::Analysis>) -> Result<Option<
             "Pro tento výběr se nepodařilo přiřadit samostatné tvary v budově.\n\n{check}\n\nPro tento výběr je modul volitelný. Exportovat?"
         )
     };
-    if rfd::MessageDialog::new()
-        .set_title("Export VISE")
-        .set_description(question)
-        .set_buttons(rfd::MessageButtons::YesNo)
-        .show()
-        != rfd::MessageDialogResult::Yes
-    {
+    if !file_dialogs::confirm("Export VISE", &question) {
         return Ok(None);
     }
-    let Some(parent) = rfd::FileDialog::new()
-        .set_directory(home())
-        .set_title("Kam vytvořit složku MotionInterior?")
-        .pick_folder()
-    else {
+    let Some(parent) = file_dialogs::ask("Kam vytvořit složku MotionInterior?", |dialog| {
+        dialog.set_directory(home()).pick_folder()
+    }) else {
         return Ok(None);
     };
     let lib = studio()?.join("VISE/scripts/lib/motion_interior.luau");
@@ -175,12 +176,24 @@ fn export(plan: &Plan, analysis: Option<&collision::Analysis>) -> Result<Option<
 }
 
 fn confirm_discard() -> bool {
-    rfd::MessageDialog::new()
-        .set_title("Motion Studio")
-        .set_description("Zahodit neuložené změny interiéru?")
-        .set_buttons(rfd::MessageButtons::YesNo)
-        .show()
-        == rfd::MessageDialogResult::Yes
+    file_dialogs::confirm("Motion Studio", "Zahodit neuložené změny interiéru?")
+}
+
+#[test]
+fn motion_confirmation_never_consumes_the_scripted_project_path() {
+    let path = PathBuf::from("sample.motionroom");
+    file_dialogs::answer_next(path.clone());
+    let lines = crate::platform::tests::said(|| {
+        assert!(!confirm_discard());
+        assert_eq!(project_file(None), Some(path));
+        assert_eq!(project_file(Some("next.motionroom")), None);
+    });
+    assert!(
+        lines
+            .iter()
+            .any(|s| s.contains("declined") && s.contains("Motion Studio"))
+    );
+    assert!(lines.iter().any(|s| s.contains("sample.motionroom")));
 }
 
 fn scene() -> Option<Bodies> {
@@ -320,7 +333,7 @@ impl Editor {
     fn open(&mut self, ctx: &egui::Context, bodies: Bodies, node: Option<Node>) {
         let path = match node {
             Some(_) => None,
-            None => match file_dialog().pick_file() {
+            None => match project_file(None) {
                 Some(path) => Some(path),
                 None => return,
             },

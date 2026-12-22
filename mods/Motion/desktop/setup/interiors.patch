@@ -80,14 +80,6 @@
 +        room_revision = revision;
          for (model, state) in models {
              match state {
---- a/src/motion_lib.rs
-+++ b/src/motion_lib.rs
-@@ -10,4 +10,5 @@
- mod app;
- mod motion;
-+mod rooms_ui;
- mod audio;
- mod bink;
 --- a/src/ui/panels/world_viewer.rs
 +++ b/src/ui/panels/world_viewer.rs
 @@ -205,4 +205,5 @@

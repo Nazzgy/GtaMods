@@ -1,0 +1,135 @@
+--- a/src/ui/dock.rs
++++ b/src/ui/dock.rs
+@@ -662,6 +662,6 @@
+     // ⚠ The start page raised over the workspace takes the whole centre, and so does the page of a window with nothing open: panels that each say they are empty are not drawn around it.
+     if crate::motion::HOST.get().is_some() && ui.visuals().dark_mode {
+-        let pearl = egui::Color32::from_rgb(255, 241, 252);
+-        let ink = egui::Color32::from_rgb(41, 29, 69);
++        let pearl = crate::ui::theme::TEXT_PRIMARY.get();
++        let ink = crate::ui::theme::BG_L1.get();
+         style.tab_bar.height = 32.0;
+         style.tab_bar.corner_radius = egui::CornerRadius::same(9);
+@@ -673,5 +673,5 @@
+         style.separator.color_idle = style.tab_bar.bg_fill;
+         style.separator.color_hovered = crate::ui::theme::ACCENT.get();
+-        style.separator.color_dragged = egui::Color32::from_rgb(255, 130, 202);
++        style.separator.color_dragged = crate::ui::theme::ACCENT_HOVER.get();
+         let tab = &mut style.tab;
+         for state in [&mut tab.focused, &mut tab.focused_with_kb_focus, &mut tab.active, &mut tab.active_with_kb_focus] {
+@@ -683,6 +683,6 @@
+         tab.hovered.outline_color = egui::Color32::TRANSPARENT;
+         tab.hovered.corner_radius = egui::CornerRadius::same(9);
+-        tab.hovered.bg_fill = egui::Color32::from_rgb(85, 51, 87);
+-        tab.hovered.text_color = crate::ui::theme::ACCENT.get();
++        tab.hovered.bg_fill = crate::ui::theme::BG_L3.get();
++        tab.hovered.text_color = crate::ui::theme::ACCENT_TEXT.get();
+     }
+     let nothing_open =
+--- a/src/ui/mod.rs
++++ b/src/ui/mod.rs
+@@ -291,5 +291,5 @@
+
+ fn world_tools(ctx: &egui::Context, expanded: &mut bool) {
+-    use egui::{Color32, RichText, Stroke, vec2};
++    use egui::{RichText, Stroke, vec2};
+     use egui_phosphor::regular as ph;
+     let bounds=ctx.content_rect();
+@@ -300,12 +300,12 @@
+         .constrain_to(bounds)
+         .show(ctx,|ui|{
+-            egui::Frame::NONE.fill(Color32::from_rgba_unmultiplied(35,23,55,238))
++            egui::Frame::NONE.fill(theme::overlay_bg())
+                 .corner_radius(15).inner_margin(5).show(ui,|ui|{
+                 ui.horizontal(|ui|{
+                     ui.spacing_mut().item_spacing.x=3.;
+                     let mut tool=|icon:&str,label:&str,active:bool|{
+-                        let color=if active {Color32::from_rgb(39,24,57)}else{Color32::from_rgb(182,251,246)};
++                        let color = theme::workspace_button_fg(active);
+                         let button=egui::Button::new(RichText::new(icon).size(21.).color(color))
+-                            .fill(if active{Color32::from_rgb(255,235,249)}else{Color32::from_white_alpha(10)})
++                            .fill(theme::workspace_button_fill(active))
+                             .stroke(Stroke::NONE).corner_radius(10);
+                         accessible_name::named(ui.add_sized([38.,36.],button),label)
+--- a/src/ui/panels/leonida.rs
++++ b/src/ui/panels/leonida.rs
+@@ -1,4 +1,5 @@
+ use super::world_viewer_map::{Grid, Overview};
+ use crate::state::gta6_world::worldview::{self, Viewer};
++use crate::ui::theme;
+ use egui::{Color32, Pos2, Rect, TextureHandle, Ui};
+ use glam::Vec2;
+@@ -140,5 +141,5 @@
+         let inside = |v: Vec2| v.min_element() >= 0. && v.max_element() <= 1.;
+         let paint = ui.painter_at(r);
+-        paint.rect_filled(r, 4., Color32::from_rgb(12, 32, 42));
++        paint.rect_filled(r, 4., theme::BG_L0.get());
+         let whole = Rect::from_min_max(Pos2::ZERO, egui::pos2(1., 1.));
+         let mut budget = 3;
+@@ -184,5 +185,5 @@
+         let forward = egui::vec2(-yaw.sin(), -yaw.cos());
+         let right = egui::vec2(-forward.y, forward.x);
+-        paint.circle_filled(at, 11., Color32::from_black_alpha(210));
++        paint.circle_filled(at, 11., theme::overlay_bg());
+         paint.add(egui::Shape::convex_polygon(
+             vec![
+@@ -191,6 +192,6 @@
+                 at - forward * 6. - right * 7.,
+             ],
+-            Color32::YELLOW,
+-            egui::Stroke::new(1.5_f32, Color32::BLACK),
++            theme::graphic(theme::WARNING.get()),
++            egui::Stroke::new(1.5_f32, theme::BG_L0.get()),
+         ));
+         if let Some(p) = resp.interact_pointer_pos().filter(|_| resp.clicked()) {
+@@ -259,6 +260,6 @@
+     let o=state.panels.get::<Overview>();
+     egui::Area::new(egui::Id::new("opal-map")).order(egui::Order::Middle).fixed_pos(at).movable(false).show(ui.ctx(),|ui|{
+-        egui::Frame::NONE.fill(Color32::from_rgb(39,26,60)).corner_radius(16).inner_margin(7)
+-        .stroke(egui::Stroke::new(1.0_f32,Color32::from_rgb(119,96,144))).show(ui,|ui|{
++        egui::Frame::NONE.fill(theme::BG_L1.get()).corner_radius(16).inner_margin(7)
++        .stroke(egui::Stroke::new(1.0_f32,theme::BORDER.get())).show(ui,|ui|{
+             ui.set_width(size.x);
+             ui.allocate_ui(size,|ui|{
+--- a/src/ui/panels/world_viewer_side.rs
++++ b/src/ui/panels/world_viewer_side.rs
+@@ -395,5 +395,5 @@
+
+ fn row(ui:&mut egui::Ui,id:&str,label:impl Into<String>,hint:&str,body:impl FnOnce(&mut egui::Ui)){
+-    use egui::{Align2,FontId,Color32,vec2};
++    use egui::{Align2, FontId, vec2};
+     let key=ui.make_persistent_id(("kamovice-fold",id));
+     let mut open=ui.data(|d|d.get_temp::<bool>(key).unwrap_or(false));
+@@ -408,8 +408,9 @@
+     let p=ui.painter();
+     let active=response.hovered()||response.has_focus();
+-    p.rect_filled(r,9.,if active{Color32::from_rgb(83,56,107)}else if open{Color32::from_rgb(72,49,94)}else{Color32::from_rgb(50,37,77)});
++    let fill = if active { theme::BG_L3 } else if open { theme::SELECTION_BG } else { theme::BG_L2 };
++    p.rect_filled(r, 9., fill.get());
+     p.text(r.left_center()+vec2(20.,0.),Align2::CENTER_CENTER,icon,FontId::proportional(18.),theme::ACCENT.get());
+     p.with_clip_rect(r.shrink2(vec2(32.,0.))).text(r.left_center()+vec2(39.,0.),Align2::LEFT_CENTER,label,FontId::proportional(14.),theme::TEXT_PRIMARY.get());
+-    p.text(r.right_center()-vec2(18.,0.),Align2::CENTER_CENTER,if open{ph::CARET_DOWN}else{ph::CARET_RIGHT},FontId::proportional(13.),Color32::from_rgb(210,186,230));
++    p.text(r.right_center()-vec2(18.,0.),Align2::CENTER_CENTER,if open{ph::CARET_DOWN}else{ph::CARET_RIGHT},FontId::proportional(13.),theme::TEXT_SECONDARY.get());
+     response.on_hover_cursor(egui::CursorIcon::PointingHand).on_hover_text(hint);
+     if open{ui.push_id(key,|ui|world_card(ui,body));}
+--- a/src/ui/the_menus_and_onboarding_read_plainly_on_screen.rs
++++ b/src/ui/the_menus_and_onboarding_read_plainly_on_screen.rs
+@@ -144,6 +144,10 @@
+     let mut shell = a_window_with_a_project(dir.path());
+     open_menu(&mut shell, "Project");
+
++    // The background contains "Builds", "Build all" and a second Build button.
++    // The menu command includes its binding in its accessible name.
++    let build = commands::of(&shell.state, Action::BuildProject).expect("a Build command");
++    let build_row = format!("{} {}", build.label, build.binding.expect("the Build shortcut"));
+     let pitch = row_y(&shell, "Import game files…") - row_y(&shell, "Add files…");
+     for (before, after, between) in [
+         (
+@@ -152,7 +156,7 @@
+             "the ways in and the builds",
+         ),
+         ("Edit build…", "Link content…", "the builds and the links"),
+-        ("Link content…", "Build", "the links and Build"),
++        ("Link content…", build_row.as_str(), "the links and Build"),
+     ] {
+         let gap = row_y(&shell, after) - row_y(&shell, before);
+         assert!(

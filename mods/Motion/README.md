@@ -119,6 +119,38 @@ The [packager](desktop/setup/build.py) uses the current build for executables, s
 
 ## Offline checks
 
+### Atlas test binaries
+
+The [Atlas checker](desktop/setup/check_atlas.py) runs the full library suite, the world tests for rooms and the extra cases individually. Use a fresh output directory and the same Studio build for the reader, scripts and DLL. Run from the GtaMods root. The outer build uses stable Cargo. The plugin tests build their own WASM guests from the Atlas workspace, which requires the matching nightly Cargo, rustc and WASM standard library. The following PowerShell setup keeps that toolchain in the external work directory.
+
+```powershell
+$atlas = Join-Path $work 'atlas'
+$guest = Join-Path $work 'guest-rustup'
+$pin = 'nightly-2026-10-08'
+& {
+    $previous = $env:RUSTUP_HOME
+    try {
+        $env:RUSTUP_HOME = $guest
+        rustup toolchain install $pin --profile minimal --target wasm32-unknown-unknown --no-self-update
+        if ($LASTEXITCODE) { throw 'Guest toolchain installation failed' }
+        cargo "+$pin" fetch --locked --manifest-path "$atlas/plugins/Cargo.toml" --target wasm32-unknown-unknown
+        if ($LASTEXITCODE) { throw 'Guest dependency fetch failed' }
+    } finally { $env:RUSTUP_HOME = $previous }
+}
+$env:CARGO_PROFILE_DEV_DEBUG = '0'
+$bins = cargo +stable test --locked --no-run --lib -p openrage -p or-world-gta6 --manifest-path "$atlas/Cargo.toml" --target-dir "$work/test-target" --config 'profile.dev.package."*".opt-level=0' --config 'profile.dev.opt-level=0' --message-format json-render-diagnostics
+if ($LASTEXITCODE) { throw 'Test build failed' }
+$tests = $bins | ForEach-Object { $_ | ConvertFrom-Json } | Where-Object { $_.profile.test -and $_.executable }
+$viewer = ($tests | Where-Object { $_.target.name -eq 'motion_atlas' }).executable
+$world = ($tests | Where-Object { $_.target.name -eq 'or_world_gta6' }).executable
+python -I -B mods/Motion/desktop/setup/check_atlas.py --atlas "$atlas" --viewer "$viewer" --world "$world" --studio "$work/build/Studio" --game "$game" --output "$work/atlas-check" --rustup-home "$guest"
+if ($LASTEXITCODE) { throw 'See the individual logs in atlas-check' }
+```
+
+Add `--extras-only` to omit the ordinary viewer suite on a repeat run. Add `--gpu` to request device tests, one process at a time with a 120-second limit. Each named case must run exactly once. A device, installation or corpus skip can return zero from libtest. The checker reports that case as incomplete and returns 2 if there were no failures. The full suite reports runtime skip notices separately from Rust's totals. Keep the output private. A missing Legacy shader pack is independent of the two synthetic GTA VI renderer cases.
+
+### Individual checks
+
 In the prepared Atlas checkout run `cargo test --locked -p or-world-gta6 --lib motion_rooms` and `cargo test --locked --lib motion_starts_on_the_hosts_world`. For an archive-backed test set `MOTION_GAME` to the game directory and `MOTION_CHECK` to a fresh external output directory. Run `cargo test --locked -p or-world-gta6 --lib real_interior -- --ignored` followed by `cargo test --locked --lib motion_interiors_panel -- --ignored`. These checks produce a private example project and script and exercise the panel without desktop input.
 
 For the collision round trip, use the same output directory. Set `MOTION_READER` to the newly built `Studio/Engine/index.exe` and `MOTION_LIB` to `Studio/VISE/scripts/lib/motion_interior.luau`. Run `cargo test --locked --lib motion_collision_round_trip -- --ignored`. Run `cargo test --locked --lib motion_instance_collision_round_trip -- --ignored` for the six-shop case. The archive sample needs a supported group of boxes. Keep the resulting project and local collision data private. The desktop builder exposes the resource descriptors in a disposable copy of the pinned reader using [bound_metadata.rs](desktop/setup/bound_metadata.rs).

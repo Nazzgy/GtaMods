@@ -18,6 +18,18 @@ The platform covers the offline CLI, templates, shared modules, developer profil
 | **Unverified** | The named outcome needs direct evidence. |
 | **Known issue** | Prior evidence documents a failure mode. Keep its trigger and regression check together. |
 
+### Atlas test repairs after Kamovice integration
+
+**Verified offline on local changes to `523ac62`** with the pinned Atlas source and VISE 0.9.5. The [test procedure](../mods/Motion/README.md#atlas-test-binaries) keeps the guest compiler separate from the desktop build. The local installer SHA-256 was `d1d5b7e12454d05dd75ea78019b1895155ae467c650bbae2bc438ff3001089f7`.
+
+| Check | Result and limit |
+| --- | --- |
+| Original 24 failures | Providing Cargo and rustc from nightly-2026-10-08 with the WASM standard library resolved 12 on the original code. After repairs to diagnostics, dialogs, module structure, theme colors and the menu test selector, all 24 passed directly. The menu check still measures the original gaps. |
+| Library | Rust reported 1,457 passed, zero failed and 11 ignored. This includes a new dialog test. Some upstream tests return success after reporting missing optional fixtures. The result is not proof of coverage of every private asset. |
+| Additional runs | All 11 ignored cases were requested separately. Two GTA VI rendering tests and one plugin overlay test ran successfully on a device. Three other device cases returned early for lack of the GTA V Legacy pack. The line-count report and 20,000-entity map benchmark ran successfully. Benchmark timing is not gameplay performance. |
+| Archive tests | Eleven room tests passed including the real project producer. The panel test passed. Both collision round trips failed with an older development reader and passed with the integrated Studio reader. All three export layouts retained the previously verified VFS digest. |
+| Packaged desktop | The installer verified 3,673 files and the embedded VFS. The extracted build passed `--atlas-check`, `--test` and `--library`. No gameplay or manual dialog interaction was tested. |
+
 ### Kamovice and Motion integration
 
 **Verified offline on the local merge of `7a161d5` and `4af4d69` with integration fixes.** The [desktop checks](../mods/Motion/README.md#offline-checks) used GTA VI 1.0.2.1 archives and the pinned Atlas and reader revisions. The local installer SHA-256 was `f69a9e955fe15c5bedadc8279938926596d9166ca94d4ecbe33fe84d84037447`. This was a local build. The published Preview 2 predates the merge.

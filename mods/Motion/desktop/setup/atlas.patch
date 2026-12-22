@@ -8,7 +8,7 @@
 +[lib]
 +name = "motion_atlas"
 +crate-type = ["cdylib"]
-+path = "src/motion_lib.rs"
++path = "src/main.rs"
 
  [[bin]]
  name = "openrage"
@@ -153,6 +153,16 @@
  mod audio;
  mod bink;
  #[cfg(test)]
+@@ -48,7 +49,8 @@
+ #[path = "../crates/domain/or-world-gta5/tests/world_fixture/mod.rs"]
+ mod world_fixture;
+
+-fn main() {
++// The executable starts here. The DLL has explicit atlas_* exports and no startup hook.
++pub fn main() {
+     // ⚠ Before anything starts: a packager asks, and the answer is the whole output.
+     if std::env::args().nth(1).as_deref() == Some("--file-types") {
+         println!("{}", platform::associations::file_types_json());
 --- /dev/null
 +++ b/src/motion.rs
 @@ -0,0 +1,161 @@
@@ -317,60 +327,6 @@
 +    fs::rename(tmp,path)?;
 +    Ok(count)
 +}
---- /dev/null
-+++ b/src/motion_lib.rs
-@@ -0,0 +1,51 @@
-+// wgpu's auto-trait chain (`Device: Send`) is deeper than the default 128 on this nightly.
-+#![allow(dead_code)]
-+#![recursion_limit = "256"]
-+
-+/// The editor's allocator: the system one makes threads wait on each other past about 16.
-+#[global_allocator]
-+static ALLOCATOR: mimalloc::MiMalloc = mimalloc::MiMalloc;
-+#[macro_use]
-+mod i18n;
-+mod app;
-+mod motion;
-+mod audio;
-+mod bink;
-+#[cfg(test)]
-+mod default_view_strings;
-+mod diagnostics;
-+#[cfg(test)]
-+mod doc_citations;
-+#[cfg(test)]
-+mod doc_comments;
-+#[cfg(test)]
-+mod doc_counts;
-+#[cfg(test)]
-+mod doc_kinds;
-+#[cfg(test)]
-+mod doc_target_sample;
-+#[cfg(test)]
-+mod edition_strings;
-+mod photo;
-+mod photo_serve;
-+mod photo_timing;
-+mod platform;
-+mod render;
-+mod self_check;
-+#[cfg(test)]
-+mod shell_budget;
-+mod state;
-+// ⚠ The GTA V install built by hand that the adapter's own suites open: its fixtures name each other from the crate's root, so a test of the app that opens it holds the three of them here.
-+#[cfg(test)]
-+#[path = "../crates/domain/or-world-gta5/tests/forest_fixture/mod.rs"]
-+mod forest_fixture;
-+#[cfg(test)]
-+#[path = "../crates/domain/or-world-gta5/tests/hand_built/mod.rs"]
-+mod hand_built;
-+#[cfg(test)]
-+mod suppressions;
-+mod ui;
-+mod video;
-+#[cfg(test)]
-+#[path = "../crates/domain/or-world-gta5/tests/world_fixture/mod.rs"]
-+mod world_fixture;
 --- /dev/null
 +++ b/src/motion_particles.rs
 @@ -0,0 +1,266 @@

@@ -1,0 +1,39 @@
+--- a/src/platform/file_dialogs.rs
++++ b/src/platform/file_dialogs.rs
+@@ -32,3 +32,20 @@
+     }
+     show(rfd::FileDialog::new().set_title(title))
++}
++
++/// A self-check must never approve an export or discard unsaved work.
++/// Keep the next scripted file selection for the next file dialog.
++pub fn confirm(title: &str, description: &str) -> bool {
++    if super::standing_in() {
++        #[cfg(test)]
++        LAST.with(|last| *last.borrow_mut() = Some(title.to_string()));
++        tracing::info!("the stand-in declined the confirmation {title}");
++        return false;
++    }
++    rfd::MessageDialog::new()
++        .set_title(title)
++        .set_description(description)
++        .set_buttons(rfd::MessageButtons::YesNo)
++        .show()
++        == rfd::MessageDialogResult::Yes
+ }
+--- a/src/diagnostics/mod.rs
++++ b/src/diagnostics/mod.rs
+@@ -20,4 +20,5 @@
+     EnvFilter::from_default_env()
+         .add_directive("openrage=debug".parse().expect("a static directive"))
++        .add_directive("motion_atlas=debug".parse().expect("a static directive"))
+         .add_directive("wgpu=warn".parse().expect("a static directive"))
+ }
+--- a/src/diagnostics/log_buffer.rs
++++ b/src/diagnostics/log_buffer.rs
+@@ -124,4 +124,4 @@
+ fn is_own(target: &str) -> bool {
+     let krate = target.split_once("::").map_or(target, |(krate, _)| krate);
+-    krate == "openrage" || krate.starts_with("or_")
++    matches!(krate, "openrage" | "motion_atlas") || krate.starts_with("or_")
+ }

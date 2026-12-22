@@ -47,10 +47,40 @@
              device_retry: None,
 --- a/src/state/mod.rs
 +++ b/src/state/mod.rs
-@@ -670,6 +670,25 @@
-         Self::from_prefs(load_prefs())
-     }
+@@ -334,6 +334,7 @@
+ #[cfg(test)]
+ mod small_faults_in_the_editor_and_the_previews;
+ mod source_textures;
++mod startup;
+ mod tabs;
+ #[cfg(test)]
+ mod tabs_that_behave_like_an_editors;
+@@ -664,12 +665,6 @@
+ }
 
+ impl AppState {
+-    pub fn new() -> Self {
+-        // ⚠ Before the preferences are read: the first text asked for fixes the list of languages for the process.
+-        read_the_languages();
+-        Self::from_prefs(load_prefs())
+-    }
+-
+     /// The state a launch reading `prefs` starts with.
+     pub fn from_prefs(prefs: Prefs) -> Self {
+         read_the_languages();
+--- /dev/null
++++ b/src/state/startup.rs
+@@ -0,0 +1,29 @@
++use super::{load_prefs, read_the_languages, AppState, Game, Workspace};
++use std::path::PathBuf;
++
++impl AppState {
++    pub fn new() -> Self {
++        // ⚠ Before the preferences are read: the first text asked for fixes the list of languages for the process.
++        read_the_languages();
++        Self::from_prefs(load_prefs())
++    }
++
 +    pub(crate) fn motion_world(root: PathBuf) -> Self {
 +        read_the_languages();
 +        let mut prefs = load_prefs();
@@ -69,10 +99,7 @@
 +        );
 +        state
 +    }
-+
-     /// The state a launch reading `prefs` starts with.
-     pub fn from_prefs(prefs: Prefs) -> Self {
-         read_the_languages();
++}
 --- a/src/state/tests.rs
 +++ b/src/state/tests.rs
 @@ -24,6 +24,37 @@
