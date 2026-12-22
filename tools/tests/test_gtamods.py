@@ -152,7 +152,7 @@ class ToolTests(unittest.TestCase):
     def test_standalone_nightshift_and_cli_pin_the_same_release(self):
         import runpy
         fixture = runpy.run_path(str(gm.LAB / "tools/stage.py"))
-        self.assertEqual(gm.VISE_VERSION, "0.9.1")
+        self.assertEqual(gm.VISE_VERSION, "0.9.5")
         self.assertEqual(gm.PACKAGES[gm.RUNNER_ZIP], (fixture["DIGEST"], fixture["BUNDLE"]))
         self.assertEqual(gm.BUNDLE, fixture["BUNDLE"])
         self.assertIn(gm.VISE_VERSION, gm.SDK)

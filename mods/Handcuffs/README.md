@@ -1,6 +1,6 @@
 # Handcuffs 1.1.3
 
-Detain pedestrians, escort them and transport them in offline story mode. The default installation targets Windows x64, game build 1.0.2.1, VODKA 0.8.1 and VISE 0.9.1. It uses stock VISE libraries. Motion Studio, Blender and radio mods are unnecessary.
+Detain pedestrians, escort them and transport them in offline story mode. The default installation targets Windows x64, game build 1.0.2.1, VODKA 0.8.1 and VISE 0.9.5. It uses stock VISE libraries. Motion Studio, Blender and radio mods are unnecessary.
 
 ## Where the files go
 
@@ -20,7 +20,7 @@ scripts/
     ui_kit_font.luau
 ```
 
-For manual installation in a separate unmanaged offline profile with VISE 0.9.1 already installed:
+For manual installation in a separate unmanaged offline profile with VISE 0.9.5 already installed:
 
 1. Check that the four matching VISE libraries above are present in `scripts/lib/`. They come from VISE or the verified stage. Keep the existing launcher settings.
 2. Copy [Handcuffs.luau](scripts/Handcuffs.luau) into `scripts/`. Add the optional files below as desired. Keep filenames unchanged and only one copy of each entry script. When upgrading, replace the previous file even if its capitalization differs.

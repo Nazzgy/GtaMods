@@ -24,10 +24,10 @@ Use `python -I -B tools/check_tree.py` before sharing changes. It flags machine-
 
 Use Python 3.10 or newer. The four default Luau projects use VISE's prebuilt Windows x64 host. C++ and hybrid mods also need Visual Studio with the MSVC x64 C++ tools, a Windows SDK and CMake support. The runner prefers the CMake and CTest packaged with Visual Studio. If they are absent, it searches PATH. CMake must support the installed Visual Studio version and use a Visual Studio generator.
 
-Download both Windows x64 ZIPs from [VISE 0.9.1](https://github.com/letilav0/VISE/releases/tag/v0.9.1). Keep the original filenames.
+Download both Windows x64 ZIPs from [VISE 0.9.5](https://github.com/letilav0/VISE/releases/tag/v0.9.5). Keep the original filenames.
 
-- `VISE-Developer-SDK-0.9.1-windows-x64.zip`
-- `VISE-Runner-Bundle-0.9.1-windows-x64.zip`
+- `VISE-Developer-SDK-0.9.5-windows-x64.zip`
+- `VISE-Runner-Bundle-0.9.5-windows-x64.zip`
 
 ```powershell
 $archives = Read-Host 'Directory containing both VISE ZIP files'
@@ -36,9 +36,9 @@ python -I -B tools\gtamods.py verify
 python -I -B tools\gtamods.py test
 ```
 
-For unattended setup pass the directory directly to `--from-dir`. The CLI verifies the release SHA-256 values pinned in [gtamods.py](../tools/gtamods.py), caches both archives in `downloads` and extracts them into `vendor`. The SDK still has `VISE-Offline-Luau-0.1.0-windows-x64` inside its ZIP. Setup assigns it the versioned directory `VISE-Developer-SDK-0.9.1-windows-x64` alongside `VISE-Runner-Bundle-0.9.1-windows-x64`. This keeps older SDKs intact.
+For unattended setup pass the directory directly to `--from-dir`. The CLI verifies the release SHA-256 values pinned in [gtamods.py](../tools/gtamods.py), caches both archives in `downloads` and extracts them into `vendor`. The SDK still has `VISE-Offline-Luau-0.1.0-windows-x64` inside its ZIP. Setup assigns it the versioned directory `VISE-Developer-SDK-0.9.5-windows-x64` alongside `VISE-Runner-Bundle-0.9.5-windows-x64`. This keeps older SDKs intact.
 
-`verify` compares the installed files to the two pinned archives and rejects extra files. Use `doctor --mode luau` for a script-only check and `doctor --mode native` for the C++ toolchain. Setup preserves existing installations. If verification fails, inspect the reported path or select a fresh home and repeat setup with known-good archives. Mod profiles need a [separate version upgrade](profiles.md#upgrade-vise-from-090-to-091). Previous test reports describe their original toolchains.
+`verify` compares the installed files to the two pinned archives and rejects extra files. Use `doctor --mode luau` for a script-only check and `doctor --mode native` for the C++ toolchain. Setup preserves existing installations. If verification fails, inspect the reported path or select a fresh home and repeat setup with known-good archives. Mod profiles need a [separate version upgrade](profiles.md#upgrade-vise-profiles). Previous test reports describe their original toolchains.
 
 ## Routine checks
 
@@ -112,7 +112,7 @@ Choose the version, author, libraries and public assets in [`gtamods.json`](mani
 
 Run `python -I -B tools\gtamods.py new MyMod` to create `mods/MyMod/`. The command refuses to overwrite an existing project. Put runtime scripts in `scripts/`, reusable modules under `scripts/lib/` and tests in `tests/*.test.luau`. Select [shared modules](../shared/README.md) in `shared.txt`. Run `python -I -B tools\gtamods.py test MyMod`. Keep tests and unrequested diagnostics out of the game's watched directory.
 
-Keep game calls in the VISE script tick and use `vise.log` for short, recognizable diagnostics. Configure fake responses inside a test case and check the number of game calls before relying on an inventory change. The VISE [mod testing guide](https://github.com/letilav0/VISE/blob/v0.9.1/docs/mod-testing.md) explains the fake inputs, native responses and assertions.
+Keep game calls in the VISE script tick and use `vise.log` for short, recognizable diagnostics. Configure fake responses inside a test case and check the number of game calls before relying on an inventory change. The VISE [mod testing guide](https://github.com/letilav0/VISE/blob/v0.9.5/docs/mod-testing.md) explains the fake inputs, native responses and assertions.
 
 ## Additional workflows
 

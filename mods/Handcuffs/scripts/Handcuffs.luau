@@ -1,4 +1,4 @@
--- Offline VISE 0.9.1 / game build 1.0.2.1.
+-- Offline VISE 0.9.5 / game build 1.0.2.1.
 local Helpers = require("vise_helpers")
 local call = vise.native.call
 local pressed = Helpers.make_key_edge()

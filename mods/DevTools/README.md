@@ -1,6 +1,6 @@
 # DevTools
 
-[GtaModsDevTools.luau](scripts/GtaModsDevTools.luau) is a read-only VISE probe for offline story mode on Windows x64. It targets GTA VI 1.0.2.1, VODKA 0.8.1 and VISE 0.9.1. It runs independently of Nightshift. It reads game state and logs samples without drawing an overlay, sending input or writing saves.
+[GtaModsDevTools.luau](scripts/GtaModsDevTools.luau) is a read-only VISE probe for offline story mode on Windows x64. It targets GTA VI 1.0.2.1, VODKA 0.8.1 and VISE 0.9.5. It runs independently of Nightshift. It reads game state and logs samples without drawing an overlay, sending input or writing saves.
 
 ## Check the probe offline
 

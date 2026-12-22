@@ -1,4 +1,4 @@
--- Nightshift Lab 0.4.5 | VISE 0.9.1 | offline story mode
+-- Nightshift Lab 0.4.5 | VISE 0.9.5 | offline story mode
 local H=require("vise_helpers")
 local Nav=require("world_nav")
 local Wallet=require("ns_wallet").new(vise.native)

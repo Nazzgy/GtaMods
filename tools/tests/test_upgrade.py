@@ -18,8 +18,8 @@ import local_profiles as profiles
 import local_upgrade
 
 
-OLD = "0.9.0"
-NEW = "0.9.1"
+OLD = "0.9.1"
+NEW = gm.VISE_VERSION
 SHARED = "scripts/lib/gm_pair.luau"
 
 
@@ -46,13 +46,10 @@ class UpgradeTests(unittest.TestCase):
         put(self.vendor / "vise.ini", b"packaged settings must not be copied")
         self.profile = self.home / "profiles/authoring"
         self.runner = self.profile / "runner"
-        bundle(self.runner, OLD)
         put(self.runner / "vise.ini", b"[vise]\r\ntick_hz = 17\r\n")
         put(self.runner / "D3D12/D3D12Core.dll", b"keep this runtime")
         exe = put(self.runner / "vodka.exe", b"synthetic runner")
-        self.baseline = profiles.inventory(self.runner)
-        profiles.save(self.profile / "profile.json",
-                      dict(schema=profiles.PROFILE_SCHEMA, name="authoring", files=self.baseline))
+        self.set_baseline(OLD)
         stack = ExitStack()
         self.addCleanup(stack.close)
         stack.enter_context(redirect_stdout(StringIO()))
@@ -63,6 +60,12 @@ class UpgradeTests(unittest.TestCase):
         stack.enter_context(patch.object(profiles, "vise_hashes", return_value=self.pinned))
         (self.home / "runs").mkdir()
         self.runs = [self.build(project) for project in ("Alpha", "Beta")]
+
+    def set_baseline(self, version):
+        bundle(self.runner, version)
+        self.baseline = profiles.inventory(self.runner)
+        profiles.save(self.profile / "profile.json",
+                      dict(schema=profiles.PROFILE_SCHEMA, name="authoring", files=self.baseline))
 
     def build(self, project, version=NEW, *, shared=True, entry=None):
         run = Path(tempfile.mkdtemp(dir=self.home / "runs", prefix=project + "-"))
@@ -80,7 +83,7 @@ class UpgradeTests(unittest.TestCase):
         return run
 
     def install_old(self, *, legacy=False):
-        # Construct historical journals without passing a 0.9.0 receipt to the current validator.
+        # Construct historical journals without passing an old receipt to the current validator.
         for project in ("Alpha", "Beta"):
             run = self.build(project, OLD)
             record = profiles.load(run / "tested.json")
@@ -138,6 +141,16 @@ class UpgradeTests(unittest.TestCase):
                      [alpha, self.build("Beta", shared=False)]):  # Same union, different owner.
             with self.subTest(runs=[p.name for p in runs]):
                 self.rejected(runs)
+
+    def test_earlier_090_baseline_still_upgrades_directly(self):
+        self.set_baseline("0.9.0")
+        result = local_upgrade.upgrade(self.home, "authoring", [], apply=True)
+        self.assertEqual((result["previous_version"], result["version"]), ("0.9.0", NEW))
+        self.assertEqual(profiles.inventory(self.runner), self.baseline | self.pinned)
+
+    def test_unsupported_runtime_cannot_be_downgraded(self):
+        self.set_baseline("1.0.0")
+        self.rejected([])
 
     def test_reject_old_missing_and_modified_build_evidence(self):
         self.install_old()

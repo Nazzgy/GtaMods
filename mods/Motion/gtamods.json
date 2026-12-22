@@ -2,12 +2,12 @@
   "schema": "gtamods.project.v2",
   "name": "Motion",
   "kind": "luau",
-  "version": "1.0.0",
+  "version": "1.5.1",
   "author": "GtaMods contributors",
   "compatibility": {
     "game": "1.0.2.1",
     "vodka": "0.8.1",
-    "vise": "0.9.1"
+    "vise": "0.9.5"
   },
   "dependencies": {
     "shared": [],
@@ -18,6 +18,7 @@
   },
   "files": [
     "scripts/MotionStudioPair.luau",
-    "scripts/MotionStudioPose.luau"
+    "scripts/MotionStudioPose.luau",
+    "scripts/lib/motion_interior.luau"
   ]
 }

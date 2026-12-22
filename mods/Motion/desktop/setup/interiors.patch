@@ -1,0 +1,168 @@
+--- a/crates/domain/or-world-gta6/src/lib.rs
++++ b/crates/domain/or-world-gta6/src/lib.rs
+@@ -7,4 +7,5 @@
+ pub mod index;
+ pub mod interior;
++pub mod motion_rooms;
+ pub mod interior_rooms;
+ pub mod lights_law;
+--- a/crates/domain/or-world-gta6/src/interior.rs
++++ b/crates/domain/or-world-gta6/src/interior.rs
+@@ -51,4 +51,8 @@
+ #[derive(Debug, Clone, Copy, PartialEq)]
+ pub struct Child {
++    pub slot: u32,
++    pub word: u64,
++    pub room: u32,
++    pub fixed: bool,
+     pub model: ModelRef,
+     pub rows: Rows,
+@@ -238,5 +242,6 @@
+     }
+     let children = (interior.drawn(&instance.default_entity_sets))
+-        .filter_map(|(e, location)| {
++        .enumerate()
++        .filter_map(|(slot, (e, location))| {
+             let archetype = index.archetype(e.archetype_word)?;
+             let model = index.model(archetype)?;
+@@ -246,4 +251,8 @@
+             let room = room_at(interior, location);
+             Some(Child {
++                slot: slot as u32,
++                word: e.archetype_word,
++                room,
++                fixed: archetype.flags & DOOR != 0 || !matches!(location, EntitySetLocation::Room(_)),
+                 model,
+                 rows,
+--- a/crates/domain/or-world-gta6/src/stream.rs
++++ b/crates/domain/or-world-gta6/src/stream.rs
+@@ -851,4 +851,5 @@
+         out.inside = (walked.inside).and_then(|(k, room)| near.get(k)?.1.inside(room));
+         let mut through = None;
++        let preview = crate::motion_rooms::preview();
+         for (k, ((name, interior), seen)) in near.iter().zip(&walked.seen).enumerate() {
+             let inside = walked.standing.is_some_and(|(at, _)| at == k);
+@@ -858,5 +859,13 @@
+             };
+             let from = out.instances.len();
++            let edits = preview.as_ref().filter(|p| p.matches(*name, interior));
+             interior.each(view, hour, fade, seen, |child, away, fade| {
++                let mut tint = [1.0; 3];
++                if let Some(edits) = edits {
++                    match edits.tint(child) {
++                        None => return,
++                        Some(rgb) => tint = rgb,
++                    }
++                }
+                 match ready(child.model) {
+                     Some(true) => {
+@@ -869,5 +878,5 @@
+                             radius: child.radius,
+                             fade,
+-                            tint: [1.0; 3],
++                            tint,
+                             ambient: child.ambient,
+                             cast_only: false,
+--- a/crates/domain/or-world-gta6/src/stream_world.rs
++++ b/crates/domain/or-world-gta6/src/stream_world.rs
+@@ -326,4 +326,5 @@
+     }
+     let mut ready: HashMap<ModelRef, Option<bool>> = HashMap::new();
++    let mut room_revision = 0;
+     let mut selected_at: Option<(Vec3, f32, [f32; Level::COUNT])> = None;
+     let mut moved_at: Option<(Vec3, Instant)> = None;
+@@ -349,5 +350,7 @@
+         let began = Instant::now();
+         velocity = velocity_at(&mut moved_at, velocity, eye, began);
+-        let mut stale = !models.is_empty() || fading;
++        let revision = crate::motion_rooms::revision();
++        let mut stale = !models.is_empty() || fading || revision != room_revision;
++        room_revision = revision;
+         for (model, state) in models {
+             match state {
+--- a/src/motion_lib.rs
++++ b/src/motion_lib.rs
+@@ -10,4 +10,5 @@
+ mod app;
+ mod motion;
++mod rooms_ui;
+ mod audio;
+ mod bink;
+--- a/src/ui/panels/world_viewer.rs
++++ b/src/ui/panels/world_viewer.rs
+@@ -205,4 +205,5 @@
+     // The session of this install is held: another game's, where one was, ends here.
+     state.world_session();
++    let editing = crate::rooms_ui::panel(ui, clean);
+     let mut viewer = gta6_worldview::viewer();
+     viewer.open(&root);
+@@ -250,6 +251,9 @@
+     state.world_follows_the_documents();
+     state.world_tool_settles();
+-    let (gave_up, on_a_handle) =
+-        super::world_viewer_gizmo::drive(ui, state, &response, &screen, &mut turned, clean);
++    let (gave_up, on_a_handle) = if editing {
++        (false, false)
++    } else {
++        super::world_viewer_gizmo::drive(ui, state, &response, &screen, &mut turned, clean)
++    };
+     let holds_keys = view_keys::holds_keys(ui, &response);
+     // ⚠ Never the Escape that left a clean frame or gave a drag up: that one lets nothing else go.
+@@ -261,5 +265,7 @@
+     // ⚠ Run with the viewer let go, as the manipulator is: a command of the view reaches the viewer through the session.
+     let mut asked = pressed.is_some() || keyed.is_some();
+-    view_keys::run(ui, state, response.has_focus(), keyed, pressed);
++    if !editing {
++        view_keys::run(ui, state, response.has_focus(), keyed, pressed);
++    }
+     state.world_follows_the_documents();
+     let mut moving = response.dragged();
+@@ -312,5 +318,9 @@
+             let aspect = rect.width().max(1.0) / rect.height().max(1.0);
+             if let Some(ray) = ray_through(&camera, aspect, across, down) {
+-                session.click(ray);
++                if editing {
++                    crate::rooms_ui::click(ui.ctx(), ray);
++                } else {
++                    session.click(ray);
++                }
+             }
+         }
+@@ -358,5 +368,7 @@
+         return;
+     }
+-    super::world_viewer_gizmo::paint(&painter, state, &screen);
++    if !editing {
++        super::world_viewer_gizmo::paint(&painter, state, &screen);
++    }
+     let line = match (building, failed) {
+         (Some(done), _) => tr!(
+--- a/src/main.rs
++++ b/src/main.rs
+@@ -9,4 +9,5 @@
+ mod app;
+ mod motion;
++mod rooms_ui;
+ mod audio;
+ mod bink;
+--- a/src/motion.rs
++++ b/src/motion.rs
+@@ -30,5 +30,5 @@
+ #[unsafe(no_mangle)]
+ pub extern "C" fn atlas_applied()->u32 { APPLIED.load(Ordering::Acquire) }
+-pub fn pending()->bool { TARGET.lock().is_ok_and(|t|t.is_some()) }
++pub fn pending()->bool { crate::rooms_ui::reveal() || TARGET.lock().is_ok_and(|t|t.is_some()) }
+ pub fn center(camera:&mut or_renderer::FlyCamera)->bool {
+     let Some((seq,v))=TARGET.lock().ok().and_then(|mut t| t.take()) else {return false;};
+--- a/src/state/gta6_worldview/mod.rs
++++ b/src/state/gta6_worldview/mod.rs
+@@ -34,4 +34,9 @@
+ pub(crate) mod lights_frame;
+ mod model;
++#[cfg(test)]
++pub(crate) fn motion_shape(index: &WorldIndex, key: ModelRef) -> Option<Arc<Shape>> {
++    model::read_model(&mut HashMap::new(), index, None, key).map(|m| m.shape)
++}
++
+ #[cfg(test)]
+ #[path = "pick_tests.rs"]

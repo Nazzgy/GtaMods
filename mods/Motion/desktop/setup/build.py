@@ -3,10 +3,13 @@ import argparse
 import os
 from pathlib import Path
 import subprocess
+import sys
 import tempfile
 import zipfile
 
 src = Path(__file__).resolve().parent
+sys.path.insert(0, str(src))
+import motion_vfs
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("studio", type=Path)
 parser.add_argument("atlas", type=Path, help="Patched OpenRage source directory")
@@ -17,6 +20,7 @@ args = parser.parse_args()
 out = args.output.resolve()
 if out.exists() or out.is_relative_to(src.parents[3]):
     parser.error("Choose a new installer outside the repository")
+motion_vfs.verify_embedded(args.atlas, args.studio / "motion_atlas.dll")
 fw = Path(os.environ["WINDIR"]) / "Microsoft.NET/Framework64/v4.0.30319"
 with tempfile.TemporaryDirectory(dir=out.parent) as temp:
     payload = Path(temp) / "payload.bin"
@@ -24,7 +28,8 @@ with tempfile.TemporaryDirectory(dir=out.parent) as temp:
         for path in ("MotionStudio.exe", "motion_atlas.dll", "Library/hc_motion85.zcd",
                      "Engine/index.exe", "Engine/clips.exe", "Engine/motionreader.exe",
                      "Engine/motionparts.exe", "Blender/Sequence.py", "Blender/ViseLive.py",
-                     "VISE/scripts/MotionStudioPair.luau", "VISE/scripts/MotionStudioPose.luau"):
+                     "VISE/scripts/MotionStudioPair.luau", "VISE/scripts/MotionStudioPose.luau",
+                     "VISE/scripts/lib/motion_interior.luau"):
             z.write(args.studio / path, "Studio/" + path)
         for name in ("cast", "wardrobe", "outfits"):
             z.writestr(f"Studio/Library/{name}.tsv", b"")

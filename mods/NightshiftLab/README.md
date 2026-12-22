@@ -4,7 +4,7 @@ Nightshift Lab is the first step toward building a criminal empire in GTA VI sto
 
 **Version 0.4.5 has one lab**, inside the Abandoned Garage near VCIA. The building can be occupied. Its side door may be locked and an occupant may react to your presence. See [supply runs](#supply-runs) for the two pickup locations.
 
-**Requirements.** This version targets GTA VI **1.0.2.1** on Windows x64, VODKA 0.8.1 and [VISE 0.9.1](https://github.com/letilav0/VISE/releases/tag/v0.9.1). It requires both `vise-luau.asi` and the included `NightshiftPocket.asi` (0.4.1). Keep a separate story save before trying this build. Use it offline only.
+**Requirements.** This version targets GTA VI **1.0.2.1** on Windows x64, VODKA 0.8.1 and [VISE 0.9.5](https://github.com/letilav0/VISE/releases/tag/v0.9.5). It requires both `vise-luau.asi` and the included `NightshiftPocket.asi` (0.4.1). Keep a separate story save before trying this build. Use it offline only.
 
 ## Where the mod is headed
 
@@ -122,7 +122,7 @@ For a first migration only, append `--legacy <path-to-v0.1-save.txt>` to the sta
 ## Installation
 
 1. Close the game. Disable the old `mods/NightshiftLab.dll` panel if installed.
-2. For a clean installation, copy the **contents** of the staging directory beside `vodka.exe`. For an existing installation, use a matching VISE 0.9.1 loader, core, profiles and Luau plugin. Preserve your configuration, unrelated plugins and private seed. Merge only the required Nightshift files below.
+2. For a clean installation, copy the **contents** of the staging directory beside `vodka.exe`. For an existing installation, use a matching VISE 0.9.5 loader, core, profiles and Luau plugin. Preserve your configuration, unrelated plugins and private seed. Merge only the required Nightshift files below.
 3. Check that `plugins/vise-luau.asi` and `plugins/NightshiftPocket.asi` are enabled under VISE. Keep the attribution in `licenses/KEROSENE-LICENSE.txt`. The plugin belongs in `plugins`, outside the launcher's native `mods` folder.
 4. Keep `scripts/NightshiftLab.luau` as the only Nightshift entry point. Copy its helpers to `scripts/lib`, including `vise_helpers`, `world_nav` and `prompt_helpers`. In VODKA, use **Mods → Scripts → NightshiftLab.luau** to switch gameplay on or off between sessions. There is no F4 panel.
 

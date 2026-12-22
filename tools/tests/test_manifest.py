@@ -77,7 +77,7 @@ class ManifestTests(unittest.TestCase):
                 self.assertEqual((data["kind"], data["name"]), (kind, mod.name))
                 self.assertTrue(data["author"].strip())
                 self.assertTrue(data["version"].strip())
-                self.assertEqual(data["compatibility"], {"game": "1.0.2.1", "vodka": "0.8.1", "vise": "0.9.1"})
+                self.assertEqual(data["compatibility"], {"game": "1.0.2.1", "vodka": "0.8.1", "vise": gm.VISE_VERSION})
                 self.assertEqual(data["dependencies"], {"shared": [], "vise": []})
                 expected = [] if kind == "cpp" else ["scripts/*.luau"]
                 if kind != "luau":

@@ -1,6 +1,6 @@
 # Isolated VODKA playtests
 
-These commands target Windows x64, VODKA 0.8.1, VISE 0.9.1 and GTA VI 1.0.2.1 offline story mode. Use a configured launcher and a working local game for authorized live checks. The [offline suite](development.md) runs independently.
+These commands target Windows x64, VODKA 0.8.1, VISE 0.9.5 and GTA VI 1.0.2.1 offline story mode. Use a configured launcher and a working local game for authorized live checks. The [offline suite](development.md) runs independently.
 
 ## Check prerequisites
 
@@ -67,12 +67,12 @@ A deployment adds or updates the selected projects and keeps other projects inst
 - Entry scripts and plugins have one owner. The CLI rejects conflicts with baseline files, unmanaged targets and reserved paths such as `scripts/GtaModsDevTools.luau`. A VISE launch requires the tested DevTools project and matching hashes. Marker checks also require the tested `examples/Interaction` project.
 - If an update drops or renames a file, the plan reports the obsolete path. [Roll back](#restore-an-isolated-profile) the previous deployment before installing the reduced or renamed stage. Check which other projects each rollback affects.
 
-## Upgrade VISE from 0.9.0 to 0.9.1
+## Upgrade VISE profiles
 
-Run [setup and verify](development.md#first-setup) first. The CLI installs the new SDK and runtime side by side with the previous version. `doctor --mode live` and `profile` will reject a mod profile still using the old VISE baseline, even if its own journal matches. The `clean` profile has no VISE components.
+To upgrade from VISE 0.9.0 or 0.9.1 to 0.9.5, run [setup and verify](development.md#first-setup) first. The CLI installs the new SDK and runtime side by side with the previous version. `doctor --mode live` and `profile` will reject a mod profile still using the old VISE baseline, even if its own journal matches. The `clean` profile has no VISE components.
 
 1. Close the game before applying any changes. Verify the old deployment and preserve private edits. If the journal predates ownership, [resolve ownership](#migrate-an-older-profile) using the matching previous tools first.
-2. Set each project manifest to VISE 0.9.1. Rebuild exactly the installed projects with the new SDK. The upgrade requires the same owners and runtime paths. Handle additions, removals and seed changes separately.
+2. Set each project manifest to VISE 0.9.5. Rebuild exactly the installed projects with the new SDK. The upgrade requires the same owners and runtime paths. Handle additions, removals and seed changes separately.
 3. Use a preview for every profile. This example assumes DevTools alone in `authoring` and DevTools, Interaction and Nightshift Lab together in `development` and `regression`. Adapt the list to your actual installations.
 
 ```powershell
@@ -101,13 +101,13 @@ if ($LASTEXITCODE -ne 0) { throw 'Cannot locate profiles' }
 python -I -B -X utf8 tools/gtamods.py compare "$dev/stage" (Join-Path $paths.profiles 'authoring/runner')
 ```
 
-After all selected upgrades, run `python -I -B -X utf8 tools/gtamods.py doctor --mode live`. The new profile preserves the previous VODKA files and `vise.ini`. It installs the eight pinned VISE components and records the rebuilt projects in one new transaction. A normal `rollback` undoes that transaction within 0.9.1.
+After all selected upgrades, run `python -I -B -X utf8 tools/gtamods.py doctor --mode live`. The new profile preserves the previous VODKA files and `vise.ini`. It installs the eight pinned VISE components and records the rebuilt projects in one new transaction. A normal `rollback` undoes that transaction within 0.9.5.
 
 ### Recover the complete previous runtime
 
 Every applied upgrade prints a unique workspace under `profile-backups/`. Keep `previous/` with its original deployment history, `before.json` with its inventory and `upgrade.json` with the completed plan. If activation is interrupted, inspect that workspace and the active profile before retrying. Do not mix journals from different versions.
 
-To revert the runtime, close the game and profile tools. Verify the backup against the inventory, park the current profile intact in a separate unused folder, and restore the whole `previous/` directory to the original profile name. Use the matching 0.9.0 tools and verified archives when checking or running that restored profile. Leave the regular launcher installation untouched.
+To revert the runtime, close the game and profile tools. Verify the backup against the inventory, park the current profile intact in a separate unused folder, and restore the whole `previous/` directory to the original profile name. Use the tools and verified archives that match the original VISE version when checking or running that restored profile. Leave the regular launcher installation untouched.
 
 ## Migrate an older profile
 

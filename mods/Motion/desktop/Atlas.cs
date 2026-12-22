@@ -18,6 +18,10 @@ partial class Studio {
  void OpenAtlas(){
   if(atlas==null){
    atlas=new AtlasPanel(this);
+   w.Closing+=(sender,args)=>{
+    if(atlas.Unsaved() && MessageBox.Show(w,"Zavřít Motion a zahodit neuložené změny interiéru?",
+        "Motion Studio",MessageBoxButton.YesNo,MessageBoxImage.Warning)!=MessageBoxResult.Yes)args.Cancel=true;
+   };
    w.Closed+=(sender,args)=>atlas.Shutdown();
   }
   ShowPage(atlas,atlas.Release);
@@ -28,6 +32,8 @@ partial class Studio {
  [DllImport("motion_atlas.dll",CallingConvention=CallingConvention.Cdecl)] static extern void atlas_visible(int show);
  [DllImport("motion_atlas.dll",CallingConvention=CallingConvention.Cdecl)] static extern int atlas_center(uint id,float x,float y,float z);
  [DllImport("motion_atlas.dll",CallingConvention=CallingConvention.Cdecl)] static extern uint atlas_applied();
+ [DllImport("motion_atlas.dll",CallingConvention=CallingConvention.Cdecl)] static extern void atlas_interiors(int open);
+ [DllImport("motion_atlas.dll",CallingConvention=CallingConvention.Cdecl)] static extern int atlas_unsaved();
  sealed class AtlasHost:HwndHost {
   [DllImport("user32.dll")] static extern IntPtr GetWindow(IntPtr parent,uint cmd);
   [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr hwnd);
@@ -103,7 +109,8 @@ partial class Studio {
   readonly StackPanel controls=new StackPanel();
   readonly DockPanel side=new DockPanel{Width=280,Margin=new Thickness(10)};
   readonly string profile=Path.Combine(Root,"Local","Atlas");
-  bool started,ready;
+  bool started,ready,editing;
+  readonly Button interiors;
   volatile string ended;
   uint pending,serial;
   string targetXYZ;
@@ -118,6 +125,8 @@ partial class Studio {
    var top=new StackPanel{Orientation=Orientation.Horizontal,Margin=new Thickness(6)};
    DockPanel.SetDock(top,Dock.Top);root.Children.Add(top);
    AddButton(top,"‹ Motion",s.Home);
+   interiors=AddButton(top,"Interiéry",ToggleInteriors);
+   interiors.IsEnabled=false;
    Button places=null;
    Action toggle=()=>{
     side.Visibility=side.Visibility==Visibility.Visible?Visibility.Collapsed:Visibility.Visible;
@@ -139,6 +148,21 @@ partial class Studio {
    results.SelectionChanged+=(o,e)=>Draw();plot.SizeChanged+=(o,e)=>Draw();
    timer.Tick+=(o,e)=>Tick();
    LoadSites();
+  }
+  public bool Unsaved(){
+   if(!ready||ended!=null)return false;
+   try{return atlas_unsaved()!=0;}catch(EntryPointNotFoundException){return false;}
+  }
+  void ToggleInteriors(){
+   try{
+    atlas_interiors(editing?0:1);
+    editing=!editing;
+    interiors.Content=editing?"Zavřít editor interiéru":"Interiéry";
+    status.Text=editing?"Vyber vybavení ve 3D  •  Del odebrat  •  Ctrl+Z zpět":"Atlas";
+    host.FocusEditor();
+   }catch(EntryPointNotFoundException){
+    status.Text="Pro úpravu interiéru je potřeba novější motion_atlas.dll.";
+   }
   }
   void LoadSites(){
    var dir=Path.GetFullPath(Path.Combine(Root,"..","Projects"));
@@ -205,7 +229,7 @@ partial class Studio {
    }
    if(!host.Resize())return;
    if(!ready){
-    ready=true;status.Text="Atlas  /  "+sites.Items.Count+" míst";host.FocusEditor();
+    ready=true;interiors.IsEnabled=true;status.Text="Atlas  /  "+sites.Items.Count+" míst";host.FocusEditor();
 
    }
    if(pending!=0&&atlas_applied()==pending){

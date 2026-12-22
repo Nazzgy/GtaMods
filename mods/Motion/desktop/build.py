@@ -21,7 +21,7 @@ out = args.output.resolve()
 if out.is_relative_to(src.parents[2]):
     parser.error("Choose an output outside the checkout")
 if hashlib.sha256(args.writer.read_bytes()).hexdigest() != "e93331e3460a3da0f24e27ce698ab135048f1853f923ef2ee1176d6a883b7c5d":
-    parser.error("Expected the VISE 0.9.1 animation writer")
+    parser.error("Expected the VISE 0.9.5 animation writer")
 studio = out / "Studio"
 engine = studio / "Engine"
 lib = studio / "Library"
@@ -34,7 +34,14 @@ shutil.copytree(src.parent / "scripts", studio / "VISE/scripts")
 shutil.copytree(src / "src", rust / "src", dirs_exist_ok=True)
 shutil.copyfile(src / "Cargo.lock", rust / "Cargo.lock")
 manifest = (src / "Cargo.toml").read_text(encoding="utf8")
-root = args.openrage.resolve().as_posix()
+# The public resource_parts() masks off the version and allocation flags.
+# Extend only the disposable copy used for this build.
+readers = out / "readers"
+shutil.copytree(args.openrage / "crates", readers / "crates", ignore=shutil.ignore_patterns("target"))
+shutil.copyfile(args.openrage / "Cargo.toml", readers / "Cargo.toml")
+with (readers / "crates/rage-rpf/src/rpf9/mod.rs").open("a", encoding="utf8") as module:
+    module.write("\n" + (src / "setup/bound_metadata.rs").read_text(encoding="utf8"))
+root = readers.as_posix()
 (rust / "Cargo.toml").write_text(manifest.replace("openRAGE/", root + "/"), encoding="utf8")
 run = subprocess.check_call
 run(["cargo", "build", "--release", "--locked", "--bins", "--target-dir", rust / "target"], cwd=rust)

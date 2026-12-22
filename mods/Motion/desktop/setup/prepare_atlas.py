@@ -1,0 +1,41 @@
+"""Add Motion Studio's embedded world and interior editor to a clean Atlas checkout."""
+import argparse
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import motion_vfs
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("atlas", type=Path)
+    motion_vfs.arguments(parser)
+    args = parser.parse_args()
+    setup = Path(__file__).resolve().parent
+    atlas = args.atlas.resolve(strict=True)
+    if atlas.is_relative_to(setup.parents[3]):
+        parser.error("Use an external Atlas checkout")
+    git = ["git", "-C", str(atlas)]
+    head = subprocess.check_output([*git, "rev-parse", "HEAD"], text=True).strip()
+    if head != "f7a4f55d7b23fc8cbb2afb95111d8f51b38d564c":
+        parser.error("Wrong Atlas revision, see the Motion README")
+    if subprocess.check_output([*git, "status", "--porcelain"]):
+        parser.error("Start from a clean checkout of Atlas with LF line endings")
+    motion_vfs.prepare(atlas, args.vise, args.tested_vfs)
+    for patch in ("atlas.patch", "atlas-start.patch", "interiors.patch"):
+        subprocess.run([*git, "apply", setup / patch], check=True)
+    source = setup.parent / "interiors"
+    world = atlas / "crates/domain/or-world-gta6/src"
+    (world / "motion_rooms").mkdir()
+    shutil.copyfile(source / "motion_rooms.rs", world / "motion_rooms.rs")
+    shutil.copyfile(source / "tests.rs", world / "motion_rooms/tests.rs")
+    shutil.copyfile(source / "rooms_ui.rs", atlas / "src/rooms_ui.rs")
+    shutil.copyfile(source / "room_collision.rs", atlas / "src/room_collision.rs")
+    shutil.copyfile(source / "instance.rs", atlas / "src/instance.rs")
+
+
+if __name__ == "__main__":
+    main()

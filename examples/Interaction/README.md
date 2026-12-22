@@ -1,6 +1,6 @@
 # Interaction
 
-[Interaction.luau](scripts/Interaction.luau) demonstrates a temporary proximity prompt for offline story mode with VISE 0.9.1. Wait on foot for seven consecutive samples within half a metre of the same point. This avoids placing the marker during the transient spawn sequence. The last sample becomes the center of a fixed three-metre sphere. The example creates no map blip or world object.
+[Interaction.luau](scripts/Interaction.luau) demonstrates a temporary proximity prompt for offline story mode with VISE 0.9.5. Wait on foot for seven consecutive samples within half a metre of the same point. This avoids placing the marker during the transient spawn sequence. The last sample becomes the center of a fixed three-metre sphere. The example creates no map blip or world object.
 
 Version 0.1.1 handles a late change from a stationary loading position. During the first two seconds after the first placement, a direct jump from inside the marker to at least 50 units away on foot can discard the unused marker once. The script logs `Rechecking spawn` and requires seven stable samples again. Acknowledgment, an ordinary departure, a missing reading or entering a vehicle ends this short window. The script never moves the player.
 

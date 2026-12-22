@@ -6,8 +6,8 @@ import shutil
 import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
-BUNDLE = "VISE-Runner-Bundle-0.9.1-windows-x64"
-DIGEST = "22237d6acde43eb4e04fc2fcad8d23ce2191569620d764fead37f52ffe84a0b9"
+BUNDLE = "VISE-Runner-Bundle-0.9.5-windows-x64"
+DIGEST = "d4295e512904354bd1932d01a71ea2cd91a9fd6718635e68794f2c75e584622e"
 FILES = (
     "xinput1_4.dll", "vise_core.dll", "plugins/vise-luau.asi",
     "profiles/1.0.2.1.json", "profiles/natives.1.0.2.1.json",

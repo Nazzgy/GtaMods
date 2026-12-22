@@ -19,7 +19,7 @@ if __name__ == "__main__":
 ROOT = Path(__file__).resolve().parents[1]
 LAB = ROOT / "mods" / "NightshiftLab"
 PLATFORM_PROJECTS = ("examples/Hello", "DevTools", "examples/Interaction", "examples/PhoneNotes")
-VISE_VERSION = "0.9.1"
+VISE_VERSION = "0.9.5"
 # The upstream SDK keeps the same internal directory across releases.
 # Give each verified extraction its own path so upgrades never mix toolchains.
 SDK_ROOT = "VISE-Offline-Luau-0.1.0-windows-x64"
@@ -27,8 +27,8 @@ SDK = f"VISE-Developer-SDK-{VISE_VERSION}-windows-x64"
 BUNDLE = f"VISE-Runner-Bundle-{VISE_VERSION}-windows-x64"
 RUNNER_ZIP = BUNDLE + ".zip"
 PACKAGES = {
-    SDK + ".zip": ("5412384cb9d5873837d8aa7b6e533c3eb73e2d8c6ee9ea43adc5b8ba2566965a", SDK),
-    RUNNER_ZIP: ("22237d6acde43eb4e04fc2fcad8d23ce2191569620d764fead37f52ffe84a0b9", BUNDLE),
+    SDK + ".zip": ("0674fa531d03b715aa6a40cbfb113e13b130512e11880f3351b76a97e9bae6f8", SDK),
+    RUNNER_ZIP: ("d4295e512904354bd1932d01a71ea2cd91a9fd6718635e68794f2c75e584622e", BUNDLE),
 }
 PY = [sys.executable, "-I", "-B", "-X", "utf8"]
 

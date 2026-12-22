@@ -1,6 +1,6 @@
 # Motion Studio
 
-Preview local animation clips, combine roles, build sequences and send reference rigs to Blender. The Windows desktop app reads the user's archives locally. The two optional VISE scripts provide live poses and a pair of scene references. Neither requires Handcuffs to be installed.
+Preview local animation clips, combine roles, build sequences, send reference rigs to Blender and remove individual interior props from the 3D preview. Motion Studio reads the user's archives locally. The optional VISE scripts work independently of Handcuffs.
 
 ## Standalone Lucie preset
 
@@ -12,23 +12,62 @@ Download **MotionStudio-Setup-x64.exe** from [Motion Studio preview 1](https://g
 
 Choose **Svět**, click the view and use WASD. Scroll over the Leonida map to zoom, click to reposition the camera and press V to toggle the full map. Coordinates are approximate. Local projects go in Motion/Projects. Map images are separate from the software licenses.
 
+### Remove an interior prop
+
+The published Preview 1 predates this feature. Use the matching Studio executable and Atlas DLL from the build below.
+
+1. Choose **Svět → Interiéry** and fly inside a building. Click a prop in the 3D view or choose a loaded building under **V okolí**. The list includes drawable children of the interior's default entity sets. Filter by room, name, model hash or slot. Double-click a row to focus it.
+2. Press **Delete** or choose **Odebrat**. **Odebrané** lists removed items. Select one and use **Obnovit** to restore it. **Ctrl+Z** and **Ctrl+Y** undo and redo changes. **Původní** temporarily shows the original layout. Closing the panel keeps the project in memory and clears the preview.
+3. Use **Uložit…** to save a `.motionroom` project. **Otevřít…** checks the original map, instance, interior and each selected child's slot, room, model and transform against the local archives. A mismatched project is rejected. Existing `.motionworld` point lists still work under **Moje místa**.
+4. Wait for the background collision scan. **Export VISE…** displays the proposed static shapes and the number of script-only objects. Review the list and choose a parent directory. Each export writes a new folder containing the entry script, library, Motion's VFS module and license. Matched shapes also produce a loose `.zbn`. Keep the folder outside the game until a separate [isolated profile test](../../docs/profiles.md). The library alone does nothing. Studio can stay closed.
+
+#### Motion-managed VFS
+
+Motion Studio 1.5.1 embeds its VFS module in `motion_atlas.dll`. Every **Export VISE…** in the interior editor writes `plugins/vise-vfs.asi` and `licenses/Motion-VFS.txt` from that DLL. No network connection, VISE checkout or installed plugin is needed to export. The text file identifies the VISE revision, Motion patch and module SHA-256. A VISE update cannot silently change the module inside Studio.
+
+For private bounds use VISE 0.9.7 with the exported module. Stop the game first. Keep only one `vise-vfs.asi` at the runner's standard plugin path. Preserve the existing `vise.ini` and `vise-vfs.ini`. The export contains neither configuration file. A script-only project can omit the plugin at installation. The regular Luau package built by `gtamods.py` and Blender animation exports are separate from the interior editor.
+
+The editor skips portal attachments, flagged doors, invalid geometry, bounds with a radius above 5 m and near-coincident copies of the same model. Combined meshes cannot be split. A project can hide up to 256 props. The original archives stay unchanged.
+
+#### Collision and restoration
+
+**Re-export older projects with Motion 1.5.1.** The project file is unchanged. Each export checks the original placement, the hide point and any alternative against other copies of the same model in the building, including unselected copies. It rejects a selection if it cannot isolate a slot. The message lists the affected slots. Keep the matching entry and library together. Existing entries without probe volumes cannot start with this library. Remove any previous mounted replacement before testing a script-only bundle.
+
+The runtime checks loading and reads back the collision state of matching objects. Each attempted hide is followed in the same tick by five line tests along each of three axes per volume. The script rechecks the area while nearby. It withdraws the hide and tries to restore its own collision change on an unresolved hit, an invalid probe, loss of collision readiness or a failed setter. After restoration it checks the visible prop again, increasing the interval up to five seconds for persistent obstructions. A confirmed hit on the target can trigger a second hide point approved during export. The restored prop may appear in its own retry check, but its collision must disappear in the post-hide test. The editor refuses to export an object without a usable volume.
+
+The script distinguishes the selected placement from visible neighbours by validating the hit handle, model and position. It repeats the line behind a neighbour without switching off that neighbour's physics. For named unique and instanced interiors the export can include nearby retained floors, walls, stair surfaces and rails. A world contact must match the bounded surface within 6 mm and have a matching normal. The probe then continues past the surface. Unknown contacts, people, vehicles and inconclusive measurements still block the edit. The original slot and its pivot remain the identity used to disable or restore an entity's own collision. See the [ID19 comparison](../../docs/knowledge.md#motion-131-warehouse-prop-collisions).
+
+For furniture that intersects another fixture, the editor can use the other fixture's single stock box only when all eight corners match that model within 5 mm and the solid extends beyond the target. For a small box seated on a floor it only exports top triangles also present in an opaque, unskinned structural mesh. Selecting the supporting object for removal withdraws this evidence on the next export. The checks are local to the building and cannot account for another mod changing the same surfaces.
+
+Look for `[MotionInterior] blocked slot=` in the VISE log to identify a rejected placement. The summary distinguishes active checks, accepted hides, blocked placements and outstanding restores. These are script observations. Individual line tests can miss thin features between samples, and the engine's model-hide natives do not confirm what is drawn. Check actual walking routes before using a location. See the [warehouse and missing override checks](../../docs/knowledge.md#motion-130-collision-checks).
+
+For a furnished counter, select the counter and any equipment that would remain in the walkway. A monitor, a cabinet or a refrigerator can be a separate object. Removing the supporting desk alone can leave those items floating or cause them to fall. The [live reception test](../../docs/knowledge.md#motion-121-airport-reception) covers one example.
+
+- **Individual objects.** Within 80 m of any probe volume centre, VISE requests a model hide excluding script objects. The radius is 2–10 cm depending on available space. Lookup uses the same radius around the original pivot and verifies the 64-bit model and static state. The script disables that object's collision when enabled, skipping attached, mission and current-script objects. It rechecks identity before restoring its own changes beyond 100 m, on disable or on reload. The game's visual hide uses spatial bounds and may miss the prop or affect a neighbour. Avoid overlapping rules from other mods.
+- **Shared interiors.** For named instanced resources with matched static shapes, the export dialog says **Pouze tato budova**. Motion writes the edited bounds under `mods/stream/MotionInterior/addon/mlo_<model>_<x>_<y>_<z>.zbn`. The name encodes the original MLO's 64-bit key and the three binary32 world coordinates of the building origin. Keep the name and folder intact. The original shared resource, map and archetype stay unchanged. The script waits for the expected interior at the prop and checks for remaining obstacles. See the [six-shop comparison](../../docs/knowledge.md#motion-150-per-placement-interior-collision).
+- **Baked collision.** The reader checks the named unique interior's archive entry, both model hashes and the RSC8 descriptors. The editor proposes isolated boxes from a geometry with a bounding volume hierarchy. It compares corners in model space. For bespoke meshes at the building origin it also checks the extents of a dedicated box group within 5 mm. These are geometric estimates. The exporter leaves triangles, uncertain matches and other primitive types in place. It rereads the replacement and compares remaining geometry, transforms, materials and flags before writing the bundle.
+- **Detailed boxes.** For a dedicated group, the exporter also looks for finer boxes in other geometries. Their corners must fit the union of the coarse boxes, and together they must reproduce the group's extents within 5 mm. A competing match, a gap in an L-shaped counter or a thin floor plate must not become a new removal by proximity. For a building-origin prop, the visual hide can target a point in the coarse box while the original pivot remains the identity check for the object's handle.
+- **VFS and restart.** Private bounds require the per-placement build of `vise-vfs.asi` on VISE 0.9.7. The stock 0.9.7 release lacks that feature. Enable `enable_stream_overrides = true` in the isolated runner's `vise-vfs.ini`. Check the VISE log for `using private bounds for one interior placement`. An ordinary stock-name replacement can affect every use of that resource. Stop the game before changing files. Restart after installing or removing the entire bundle. Undo affects the next export. Disabling a script alone cannot restore mounted physics.
+- **Limits.** Merged walls, floor geometry, unnamed bounds, repeated interior templates and other unsupported collisions can remain solid. An object without a handle or a matching box may only disappear visually. Verify the walking route, stairs, doors and neighbouring props in game before furnishing a Nightshift location.
+
 ### Build the optional world module and installer
 
-Start with the desktop build above. Keep the two upstream projects separate. Use the clean [Atlas source](https://github.com/openragee/openrage/tree/f7a4f55d7b23fc8cbb2afb95111d8f51b38d564c) at this revision with LF line endings. In PowerShell from the checkout root, with the same $work as above, run
+Start with the [desktop build](#build-the-desktop-app). Keep the two upstream projects separate. Use the clean [Atlas source](https://github.com/openragee/openrage/tree/f7a4f55d7b23fc8cbb2afb95111d8f51b38d564c) at this revision with LF line endings. Run in an x64 MSVC developer shell with CMake 3.24 or newer and Ninja on PATH. In PowerShell from the checkout root, with the same $work, run
 
 ```powershell
-$patch = (Resolve-Path mods/Motion/desktop/setup/atlas.patch).Path
 git -c core.autocrlf=false clone https://github.com/openragee/openrage.git "$work/atlas"
 git -C "$work/atlas" -c core.autocrlf=false checkout --detach f7a4f55d7b23fc8cbb2afb95111d8f51b38d564c
-git -C "$work/atlas" apply $patch
+python -I -B mods/Motion/desktop/setup/prepare_atlas.py "$work/atlas"
 if ($LASTEXITCODE) { throw 'Atlas patch failed' }
 $env:CARGO_PROFILE_DEV_DEBUG = '0'
-cargo +1.99.1 build --lib --locked --manifest-path "$work/atlas/Cargo.toml" --target-dir "$work/target" --config 'profile.dev.package."*".opt-level=0' --config 'profile.dev.opt-level=0'
+cargo build --lib --locked --manifest-path "$work/atlas/Cargo.toml" --target-dir "$work/target" --config 'profile.dev.package."*".opt-level=0' --config 'profile.dev.opt-level=0'
 if ($LASTEXITCODE) { throw 'Atlas build failed' }
 Copy-Item "$work/target/debug/motion_atlas.dll" "$work/build/Studio"
 $tiles = Read-Host "Approved Leonida tile directory"
 python -I -B mods/Motion/desktop/setup/build.py "$work/build/Studio" "$work/atlas" "$work/openRAGE" $tiles "$work/MotionStudio-Setup-x64.exe"
 ```
+
+The [VFS build](desktop/setup/motion_vfs.py) runs during Atlas preparation. It extracts the pinned VISE 0.9.7 sources, applies the [Motion-owned patch](desktop/setup/motion-vfs.patch), builds the x64 plugin and runs the VFS unit tests. Use `--vise <local-vise-repository>` on the preparation command to build offline from the pinned Git object. The working tree and branch are ignored. Alternatively `--tested-vfs <path-to-asi>` accepts only the recorded binary and patch digests. The installer checks for the exact embedded binary and notice before packaging. When updating VISE, review the profile and patch, rebuild the module and repeat the six-shop test before recording a new tested pair. Run `python -I -B mods/Motion/desktop/setup/test_motion_vfs.py` for the packaging guards.
 
 The installer selects runtime files by name. It excludes personal settings, local catalogs, projects and game files. Supply a north-up 11738 × 16384 map with the same alignment as the preview. Scale to heights 512, 1024, 2048, 4096, 8192 and 16384 with respective widths 367, 734, 1467, 2935, 5869 and 11738. Split each level into 512-pixel JPEG tiles from the top left, clipping edge tiles. Name them level-x-y.jpg with all indices starting at zero. Without tiles the viewer falls back to the basic overview. To test extraction without launching the UI, pass `--extract` and a fresh parent path to the installer. Run the offline desktop checks in the resulting Studio directory.
 
@@ -41,19 +80,20 @@ From the checkout root run `python -I -B tools/gtamods.py build Motion --json`, 
 | Ctrl+Shift+F8 | Toggle sampling of 11 player joints into local VISE storage |
 | Ctrl+Shift+F9 | Spawn or remove the two scene references while on foot |
 | Ctrl+Shift+J | Move the player to the selected waypoint and activate the pair on success |
+| Ctrl+Shift+I | Toggle a script-only interior. A static override disables this shortcut until the bundle is removed and the game restarted |
 
-The scripts use vise_helpers, npc_director and world_nav from VISE 0.9.1. The desktop app reads MotionStudioPose.json and MotionStudioPair.json from the configured runner's scripts/.data directory. Select the matching VODKA installation in Settings. The live preview uses Windows thumbnail composition.
+The scripts use vise_helpers, npc_director and world_nav from VISE 0.9.5. The desktop app reads MotionStudioPose.json and MotionStudioPair.json from the configured runner's scripts/.data directory. Select the matching VODKA installation in Settings. The live preview uses Windows thumbnail composition.
 
 ## Build the desktop app
 
-Use Windows x64, Python 3.10+, .NET Framework 4.8 with WPF, Rust MSVC with the C++ build tools and Git. Rust 1.99.1 was used for development. Blender is optional for export. Build into a fresh folder outside the checkout. The commands below use the game directory containing packs.rpf and anim.rpf.
+Use Windows x64, Python 3.10+, .NET Framework 4.8 with WPF, Rust MSVC with the C++ build tools and Git. The interior editor was built with Rust 1.100.0. Blender is optional for export. Build into a fresh folder outside the checkout. The commands below use the game directory containing packs.rpf and anim.rpf.
 
 ```powershell
 $work = Join-Path ([IO.Path]::GetTempPath()) ([guid]::NewGuid().ToString())
 New-Item -ItemType Directory $work | Out-Null
 git clone https://github.com/Two-Play/openRAGE.git "$work/openRAGE"
 git -C "$work/openRAGE" checkout --detach a16a3c2ebc31978b2ba536ac0e879c124cc44ebe
-Invoke-WebRequest https://raw.githubusercontent.com/letilav0/VISE/v0.9.1/scripts/stream-anim/zcd_write.py -OutFile "$work/zcd_write.py"
+Invoke-WebRequest https://raw.githubusercontent.com/letilav0/VISE/v0.9.5/scripts/stream-anim/zcd_write.py -OutFile "$work/zcd_write.py"
 $game = Read-Host "Game archive directory"
 python -I -B mods/Motion/desktop/build.py "$work/build" "$work/openRAGE" "$work/zcd_write.py" --game "$game"
 if ($LASTEXITCODE) { throw 'Motion build failed' }
@@ -73,6 +113,10 @@ A clean archive build includes the animation and model browsers. The cast and wa
 The importers replace the corresponding TSV files. Materials, hair, lighting and outfit matches are approximate. These external programs are unnecessary at runtime.
 
 ## Offline checks
+
+In the prepared Atlas checkout run `cargo test --locked -p or-world-gta6 --lib motion_rooms` and `cargo test --locked --lib motion_starts_on_the_hosts_world`. For an archive-backed test set `MOTION_GAME` to the game directory and `MOTION_CHECK` to a fresh external output directory. Run `cargo test --locked -p or-world-gta6 --lib real_interior -- --ignored` followed by `cargo test --locked --lib motion_interiors_panel -- --ignored`. These checks produce a private example project and script and exercise the panel without desktop input.
+
+For the collision round trip, use the same output directory. Set `MOTION_READER` to the newly built `Studio/Engine/index.exe` and `MOTION_LIB` to `Studio/VISE/scripts/lib/motion_interior.luau`. Run `cargo test --locked --lib motion_collision_round_trip -- --ignored`. The archive sample needs a supported group of boxes. Keep the resulting project and local collision data private. The desktop builder exposes the resource descriptors in a disposable copy of the pinned reader using [bound_metadata.rs](desktop/setup/bound_metadata.rs).
 
 In Studio run MotionStudio.exe separately with `--test`, `--library`, `--duo-test` and `--mix-test`. Wait for exit code zero each time. Use `--parts` with the full reference cast and outfit data. The tests write reports and example sequences beside the executable. Blender/Sequence.py accepts an exported sequence after the Blender argument separator in background mode. Live gameplay requires separate verification.
 

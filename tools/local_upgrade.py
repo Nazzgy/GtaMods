@@ -53,7 +53,7 @@ def upgrade(home: Path, name: str, runs: list[Path], *, apply=False):
     before = profiles.inventory(original)
     old = profiles.load(original / "runner/vise-bundle.json")["version"]
     gm.require(old != gm.VISE_VERSION, f"Already using VISE {old}. Use deploy for mod changes.")
-    gm.require(old == "0.9.0", "Only a verified VISE 0.9.0 profile can be upgraded")
+    gm.require(old in ("0.9.0", "0.9.1"), "Only verified VISE 0.9.0 or 0.9.1 profiles can be upgraded")
     gm.require(deploy.ownership_status(original) != "legacy",
                "Resolve legacy ownership with the previous tool version first")
     active = deploy.deployed_projects(original)

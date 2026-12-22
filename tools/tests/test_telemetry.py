@@ -111,12 +111,12 @@ class TelemetryTests(unittest.TestCase):
 
     def test_latest_boot_requires_exact_vise_version(self):
         healthy = LAB + THREE
-        for version in ("0.9.0", "0.9.10"):
+        for version in ("0.9.0", "0.9.1", VISE_VERSION + "0"):
             with self.subTest(version=version):
                 other = healthy.replace(VISE_VERSION, version)
                 result = self.check_logs(healthy + other)
                 self.assertEqual(result["status"], "failed")
-                self.assertIn("Expected VISE 0.9.1", result["reasons"])
+                self.assertIn(f"Expected VISE {VISE_VERSION}", result["reasons"])
                 self.assertTrue(self.check_logs(other + healthy)["passed"])
 
     def test_player_change_and_reload_reset_samples(self):

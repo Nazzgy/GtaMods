@@ -2,7 +2,7 @@
 
 Use [Graphify for source relationships and REA when needed](analysis.md). Record the checkout revision and its local changes. For artifact-specific claims include a digest and the observed build identity.
 
-Use this register to find an existing implementation, its tests and the limit of each result. The shared target is Windows x64, offline story mode, GTA VI 1.0.2.1, VODKA 0.8.1 and VISE 0.9.1. [Nightshift Lab](../mods/NightshiftLab/README.md) pairs its 0.4.5 entry script with Nightshift Pocket 0.4.1. The [specification](../mods/NightshiftLab/SPEC.md) defines gameplay acceptance.
+Use this register to find an existing implementation, its tests and the limit of each result. The shared target is Windows x64, offline story mode, GTA VI 1.0.2.1, VODKA 0.8.1 and VISE 0.9.5. [Nightshift Lab](../mods/NightshiftLab/README.md) pairs its 0.4.5 entry script with Nightshift Pocket 0.4.1. The [specification](../mods/NightshiftLab/SPEC.md) defines gameplay acceptance.
 
 ## Evidence register
 
@@ -17,6 +17,126 @@ The platform covers the offline CLI, templates, shared modules, developer profil
 | **Source only** | The implementation contains the described path. Execution still needs checking. |
 | **Unverified** | The named outcome needs direct evidence. |
 | **Known issue** | Prior evidence documents a failure mode. Keep its trigger and regression check together. |
+
+### Motion 1.5.1 bundled VFS
+
+**Verified offline on local changes to `8e38cd6`.** The [Motion build](../mods/Motion/desktop/setup/motion_vfs.py) extracted the pinned VISE 0.9.7 revision `55d46f99`, applied the local patch and passed 979 VFS checks. Its executable code section matched the previously tested plugin. The distributed editor embeds the exact live-tested plugin with SHA-256 `95ab24a728a3af62b4f796f80d9674dc01cd8b40f5e140436b9d3705e46bc1f1`. Rebuilding with a different compiler or linker can change the binary digest.
+
+The three packaging guard tests and 13 desktop checks passed. Private, stock-name and script-only exports each contained one plugin, a versioned MIT notice and no INI files. For the six-shop case, the exported scripts, plugin and collision file matched the prior in-game test byte for byte. Extracting the installer preserved the verified editor DLL. These are packaging checks. The gameplay observations below are from the earlier live session.
+
+### Motion 1.5.0 per-placement interior collision
+
+Verified with local changes on `8e38cd6`, VODKA 0.8.1 and VISE 0.9.7 with the per-placement VFS extension. The [editor](../mods/Motion/desktop/interiors/instance.rs) reads the original model and placement from the installed map. The exported add-on contains a single private bounds resource plus the script and library. The VFS extension selects its source slot when constructing the primary bounds of a matching live interior proxy.
+
+| Status | Check | Result and limit |
+| --- | --- | --- |
+| Verified offline | Real shop project | Opening the saved selection preserved slot 76. The six map records yielded distinct names. The edited geometry kept 23 of 24 primitives. A decoded comparison with an independently edited reference passed. No shared stock-name file was exported. |
+| Observed live | Baseline | Registration of the first prototype was too early. The guard left the stock map active. Two scans of 18 probes at seven stops all hit the table. The later private-map experiment still returned the stock interior and obstacle despite registration. That approach was discarded. |
+| Observed live | Final export | One runner and shader cache, all six locations and a return to the first. Each visit used 15 vertical and three horizontal probes twice. All 72 target probes cleared, all 180 control probes hit the original shape and no result was invalid. Seven fixed-camera frames showed the display table missing only at the chosen location. |
+| Observed live | Controls | At both target visits a separate vertical probe reached the floor instead of the 0.803 m table top. Floor, counter, mannequin base and adjacent wooden table controls retained their heights throughout. Separate cap props remained suspended. The test measured contact lines and rendered views, without a player walk through the display. |
+
+An intermediate mixed-object VFS build crashed before gameplay. A full rebuild resolved that startup failure. The final session closed with exit code zero and unchanged original files. The temporary navigation probe was disabled after the test. The scope is a matched box in a named shared interior. Some other collision types have no verified independent shape.
+
+### Motion shared interior feasibility
+
+**Verified offline on local changes to `8e38cd6`.** Six surveyed map placements use `INT_CLT_3_GFA`. Shop table 76 is one of 184 base entities and belongs to none of the seven optional entity sets. In a separate in-memory experiment the map reader accepted a new archetype reference for one placement, leaving the other five maps identical. Re-reading the trial type data confirmed the new archetype identity and physics dictionary, with the other 120 archetypes unchanged. In a separate working buffer the bounds writer removed box 11 from child 2. That geometry retained 23 of 24 primitives and passed comparison with an independently edited reference. The original still contained all 24.
+
+**Earlier offline experiment.** VISE 0.9.5 at `5f086708` treats map and static bounds resources as mount-only in `plugins/vise-vfs/src/stream_index.hpp`. Its add-on registration path excludes these types. The experiment did not register a new resource or exercise streaming. Motion 1.5.0 supersedes this approach by selecting a private source at interior construction time.
+
+### Motion 1.4.0 interior placement and collision checks
+
+Local changes on `8e38cd6`. The [exporter](../mods/Motion/desktop/interiors/motion_rooms.rs) checks every same-model placement in the building before choosing a hide sphere or a retry point. The [runtime](../mods/Motion/scripts/lib/motion_interior.luau) uses volume centres for activation, preserves the original pivot for ownership and rechecks failed attempts while the object is visible. The [collision scan](../mods/Motion/desktop/interiors/room_collision.rs) can read named instanced bounds without offering an override. In the local survey, 916 of 2,115 named placements used instanced resources. A directory labelled unique can still have multiple placements.
+
+| Status | Check | Result and limit |
+| --- | --- | --- |
+| Verified offline | 16 interior definitions | Single-slot geometry checks covered 12,177 drawable children. Of 857 otherwise eligible placements with another origin of the same model within 0.201 m, 671 passed the new individual point and radius checks. The remaining 186 were too close or lacked a safe point. This excludes further restrictions from shared collision files and checks between multiple selections. |
+| Verified offline | Runtime and editor | Four failures reproduced with the earlier runtime covered a stale model, unloaded collision during a retry, an invalid ray and a distant pivot. All 39 Motion checks passed at 20, 30, 60, 120 and 240 Hz and the extracted ZIP passed. The platform passed 59 checks. Atlas passed 41 world checks, the archive round trip and ten editor checks. The airport test still removed 22 primitives and retained all 403 triangles. |
+| Observed live | First three-building pass | The script accepted 15 of 18 attempts. The motel chair touched the desk and tray seam. A nightstand's probe hit a 25 mm high detail of the retained structure. The shop coffee table overlapped the stock box of an unselected display table. The guard restored the three affected props. |
+| Observed live | Same placements after correction | The gym, motel and clothing shop reported 7/7, 6/6 and 5/5 accepted hides with zero pending restores. Two jacket origins were about 18.4 cm apart. The fixed shop display table remained solid. Exporting that table itself was refused because its bounds are shared across locations. |
+| Observed live | Separate collision probes | 54 rays per slot in each state gave 2,916 completed tests and zero invalid results. The gym, motel and shop recorded 266, 219 and 143 target hits before editing, zero while edited, then the original counts after restoration. The mannequin proxy had no attributable hit in any state. Only 17 of the 18 slots had independently measurable starting collision. |
+| Observed live | ID19 regression, same project | 250 accepted hides, zero blocked and zero pending restores. All 250 slots received 54 additional rays in each of three states, 40,500 completed probes in total. The original, edited and restored counts for the selected models at their placements were 10,681, zero and 10,727. Slot 1271 only registered on restoration. All 44 previously blocked slots registered before and after, with 1,477 hits on each control pass and zero while edited. |
+| Observed live | ID19 movement | The player stopped at local positions 2.760 m, 6.773 m and 2.760 m along the same route. The edited stacks cleared to the floor. The retained staircase still stopped the player. |
+
+Both passes used the same isolated runner, save directory and shader cache with VFS overrides disabled. Each session closed normally with unchanged originals. The private probe requested temporary NPC and police ignore. Fixed views showed that objects on top of furniture are separate placements. Removing the nightstand left a lamp and a small item suspended. Retained surfaces and other visible props can still block a path. Sampled lines cannot establish complete clearance for every layout.
+
+### Motion 1.3.1 warehouse prop collisions
+
+Local changes on `8e38cd6`. The ID19 warehouse test used VISE 0.9.5 in offline story mode, one existing isolated runner, its save directory and shader cache. The test reloaded the export for the original 250 slots without a replacement bounds file. A diagnostic replay of the 1.3.0 guard identified the first contact for each of the 44 blocked slots. Thirty were other selected props, four were other visible fixtures, eight were retained building surfaces and two were the target itself. Retrying while the target was visible could also block the retry on its own collider.
+
+The [new runtime](../mods/Motion/scripts/lib/motion_interior.luau) separates the exact target from visible neighbours, repeats obstructed lines and uses the [exported geometry](../mods/Motion/desktop/interiors/room_collision.rs) to check retained floors, walls, steps and rails. A hit on an unrecognised surface still rejects the removal. The model's original collider must pass the post-hide test.
+
+| Status | Check | Result and limit |
+| --- | --- | --- |
+| Verified offline | Export and guard | 29 Motion tests passed at 20, 30, 60, 120 and 240 Hz and the extracted ZIP passed. The platform passed 59 checks. Atlas passed 37 world checks plus the archive test and seven embedded editor checks. |
+| Observed live | Final ID19 run | The script reported 250 accepted hides, no blocked slots and no pending restores. Fixed views showed the main stacks, rear shelving and side racks before and after the edit. The stairs, columns, floor and unselected pallets remained. |
+| Observed live | Independent measurements | Each of the 44 previously rejected slots received 54 additional rays per state, 7,128 in total. Matching the original model and placement within 0.16 m gave 1,441 hits on 43 slots before, zero on all 44 while edited and 1,477 on all 44 after restoration. Shelf 1100 had no attributable hit until restoration. No probe failed. These counts exclude hits on other objects and the building. |
+| Observed live | Walk and controls | Local stopping positions were 2.760 m, 6.773 m and 2.760 m from the same lane origin. During the edited walk all nine cargo points reached the floor in three scans. Seven of nine horizontal paths cleared and two hit the retained stairs. Two original control rays hit another model during the last stock scan. The edited reference heights matched the initial stock scan. |
+
+Earlier runs with manual intervention or position drift are excluded from the walk result. In the final session the private probe requested temporary NPC and police ignore before positioning the player. It left entity and world collision enabled for the walk. These test-only calls are absent from the shipped mod. The runner closed normally with unchanged original files. The observations establish the sampled placements and route in this scene. They do not prove continuous clearance for every possible layout.
+
+### Motion 1.3.0 collision checks
+
+Local changes on `8e38cd6`. The [Motion runtime](../mods/Motion/scripts/lib/motion_interior.luau) uses placement-specific oriented volumes and checks both collision readiness and native results. The [export checklist](../mods/Motion/README.md#collision-and-restoration) describes the sampling limits. Live tests reused the existing isolated runner, its data directory and shader cache. Neither test replaced the normal installation. A test script positioned the player before each walk, then used movement controls.
+
+| Status | Check | Result and limit |
+| --- | --- | --- |
+| Verified offline | VISE 0.9.5 | All 18 Motion tests passed at 20, 30, 60, 120 and 240 Hz. Tests cover invalid rays, missing outputs, ignored setters, late collisions, loss of readiness and visible retries. The extracted ZIP and 59 platform checks passed. |
+| Verified offline | Desktop | 36 world tests and the separate local archive test passed. Five embedded editor checks passed, including the two-volume reception group and its 22 removed collision shapes. |
+| Observed live | Reception without the replacement | The counter entry was active with stream overrides disabled. A contact at Z 3.925 m rejected slot 9. The renderer showed the counter, probes detected the original obstacle and the walk stopped at local Y 7.155 m. |
+| Observed live | Reception with the replacement | A first check restored the counter during streaming even though the walking route later cleared. Retrying while visible allowed a new hide only after the volume cleared. In the combined test VFS intercepted the matching replacement. The script reported 38 accepted hides and one blocked fax out of 39. The counter disappeared, all four horizontal probes cleared and the player walked from local Y 5.900 to 9.455 m. The fax, branding and light strip remained visible. |
+| Observed live | ID19 warehouse, combined session | The selection of 250 yielded 206 accepted hides, 44 blocked slots and zero pending restores. One additional shelf was restored during a later check. All nine vertical cargo probes reached the floor in all three edited scans. Seven of nine horizontal paths cleared and the retained stair structure blocked the other two. Walking stopped at 2.761 m before, 6.773 m after and 2.760 m on restoration. The first and last ray results matched. The comparison covered 198 samples across three passes in one session, with normal shutdown, exit code zero and unchanged original files. |
+
+The counters report script state. A blocked contact may belong to a neighbour. Checks sample oriented volumes and repeat over time, so thin geometry between samples and brief streaming transitions remain possible. No blanket change to building or player collision was used.
+
+### Motion 1.2.1 warehouse ID19
+
+Observed live on local changes to `8e38cd6`, GTA VI 1.0.2.1, VODKA 0.8.1 and VISE 0.9.5. All three passes used one game process, the same isolated runner, save directory and shader cache. The test positioned the player before each pass. Each measured walk used movement controls only. The VISE entry changed from an empty selection to the [Motion export](../mods/Motion/README.md#remove-an-interior-prop) and back by script reload. Stream overrides remained disabled.
+
+The `ID19_WHS_1_GF` definition yielded 1,310 drawable placements. Room 1 held 453. The project selected 250 props including pallet loads, cartons, shelving and trolleys. Reopening the project and undoing and redoing the selection passed offline. The editor found no separate static boxes to export for these props.
+
+| Selection | Measured walk from 0.900 m along the lane | Probes and renderer captures |
+| --- | --- | --- |
+| Original | Stopped at 2.760 m | Nine elevated hits across three rows of cargo. All nine horizontal paths were blocked. |
+| 250 props removed | Stopped at 6.773 m, 4.013 m farther | All nine former cargo points reached the floor at Z 2.5750 m. Seven horizontal paths cleared. The other two hit the building near the stairs at 7.085 m, consistent with retained triangles at 7.086 m. The visible stacks and shelving disappeared. |
+| Original restored | Stopped at 2.760 m | The stacks returned, all nine elevated hits reproduced and all nine horizontal paths were blocked again. |
+
+Three scans per pass agreed. Four reference heights, including a raised surface near the stairs, stayed unchanged. The runner closed normally with exit code zero and the original files unchanged. This establishes the sampled aisle and camera views. The test did not inspect every one of the 250 props individually or exercise the desktop mouse controls.
+
+### Motion 1.2.1 airport reception
+
+Local changes on `8e38cd6`. Offline story mode, GTA VI 1.0.2.1, VODKA 0.8.1 and VISE 0.9.5. The test used the editor's export code and a private copy of a story save. A script ended the opening idle task and positioned the player before the trial. A fixed camera recorded the comparison. The measured walk used forward and lateral controls with steering and no position writes. Two earlier attempts stayed in the opening pose and do not count as room tests. The first stock log exceeded the per-tick message limit after its measurements. The final control repeated the trial with buffered logging.
+
+| Status | Selection | Result and limit |
+| --- | --- | --- |
+| Observed live | Stock and 1.2.0 | At the airport reception the stock counter stopped the player at local Y 7.155 m. The two-box replacement mounted, yet the counter remained visible and stopped the player at 7.156 m. A test hide on the counter itself removed the visible mesh while the independent collision remained. |
+| Verified offline | Corrected export | The coarse group and 20 additional panels across two shared geometries accounted for 22 of 467 primitives. The original 403 triangles were retained. A point on the matched coarse geometry now drives the hide. Object identity still uses the original pivot. |
+| Observed live | Counter alone | VFS reported the matching type 6 mount. The counter disappeared. Horizontal probes at 0.36 and 0.74 m crossed the front. A computer then obstructed the walk. The lateral probe identified a separate refrigerator. Neither was part of the selected mesh. |
+| Observed live | Counter and 38 individually selected props | With the same collision file, the player crossed the former counter from local Y 5.900 to 9.474 m in 2.91 s, deviating by at most 0.10 m laterally in the sampled walk. Three passes found the same 3.4001 m floor at seven counter points and four controls. All four horizontal probes were clear. The separate logo and light strip remained visible. |
+| Observed live | Empty selection and stream overrides disabled after restart | The counter returned on screen, both horizontal paths were obstructed again and the player stopped at local Y 7.155 m. The last three trials reused the same runner, data directory and shader cache. |
+
+These observations cover the tested interior and selections only. They do not establish that the editor can classify arbitrary shared meshes, that every neighbouring prop must be removed, or that a user click in the desktop viewport works in every scene.
+
+### Motion 1.2.0 interior collision
+
+Local changes on `8e38cd6`. [Collision export and restoration](../mods/Motion/README.md#collision-and-restoration) target VISE 0.9.5 and GTA VI 1.0.2.1.
+
+| Status | Check | Result and limit |
+| --- | --- | --- |
+| Verified offline | Object collision | Eight Motion tests passed across 11 simulated tick rates between 20 and 240 Hz and the packaged ZIP passed its retest. Mocks exercise identity checks, pre-disabled collision, protected and replaced handles, late streaming, cleanup, retry and the restart-only mode. |
+| Verified offline | Static bounds | Of 223 placements in the sample airport interior, the geometry checks proposed one reception desk at slot 9. Two boxes formed a dedicated group. Its local extents matched the bespoke model within 5 mm at the building pivot. This is a geometric inference, independent of the model's rotation. The VFS replacement decoded with 465 of 467 primitives, all 403 triangles, remaining materials, transforms and flags intact. Undo produced no replacement. Redo reproduced its bytes. |
+| Verified offline | Desktop | The editor and startup checks, the ambiguous and structural shape checks, the archive round trip and the Studio self-test passed. The installer extracted 1,008 matching Studio files. |
+| Unverified | In game | No proof of the VFS mount, the two boxes' ownership, player access or interaction prompts. Bounds can be shared. No general removal of triangle meshes, ambiguous collisions or repeated templates. Never use a preview or a count of removed shapes as evidence that the route is clear. |
+
+### Motion 1.1.0 interior editing
+
+Local changes on `8e38cd6`. The [editor and its archive checks](../mods/Motion/README.md#remove-an-interior-prop) target the Xbox 1.0.2.1 data and [VISE 0.9.5](https://github.com/letilav0/VISE/releases/tag/v0.9.5). Earlier observations retain their recorded versions.
+
+| Status | Check | Result and limit |
+| --- | --- | --- |
+| Verified offline | Atlas world selection | An interior supplied 223 drawable placements. A ray hit the chosen child's triangles with only that model marked ready for picking. With simulated GPU readiness, the streamer's selected instances contained the target once before removal, zero times after removal and once after restoration. Project reload reproduced the script. Tests also cover stale transforms, same-model siblings, invalid batches and undo history. |
+| Verified offline | Studio and installer | Embedded startup state and headless panel Delete, undo and redo passed. The desktop test, library, duo and mix commands passed. Extracted installer files matched all 1,008 Studio inputs including the interior library and 993 tiles. |
+| Verified offline | VISE SDK and runner | Verified both distributions. Motion passed five tests at 30, 60 and 120 Hz and the extracted ZIP retest. One exported entry dispatched a model hide and matching restore in the mock host. The platform passed 59 checks and Nightshift passed 109 plus CTest. |
+| Unverified | Interactive and gameplay results | The checks do not establish rendered pixels or mouse focus. No live verification of model matching, collision, room access, overlap with other scripts or restoration after unloading. A visibility change alone does not establish a clear floor for Nightshift equipment. |
 
 ### Handcuffs approach and vehicle controls
 

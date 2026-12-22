@@ -2,7 +2,7 @@
 
 Declare a shared dependency by name under `dependencies.shared` in [the project manifest](../docs/manifests.md) or use `shared.txt`. Include transitive dependencies once. For example, `gm_vehicles` also needs `gm_entities`. Rebuild all consumers together when changing a deployed library.
 
-The shared library starts with [gm_snapshot](luau/gm_snapshot.luau), a read-only player and world snapshot used by [DevTools](../mods/DevTools/scripts/GtaModsDevTools.luau). It targets VISE 0.9.1. Keep native calls on the script tick. Avoid reading at render frequency.
+The shared library starts with [gm_snapshot](luau/gm_snapshot.luau), a read-only player and world snapshot used by [DevTools](../mods/DevTools/scripts/GtaModsDevTools.luau). It targets VISE 0.9.5. Keep native calls on the script tick. Avoid reading at render frequency.
 
 For a Luau project, list `gm_snapshot` on its own line in `shared.txt` next to the project's `scripts` folder. The CLI copies only explicitly declared modules to `stage/scripts/lib` before validation and testing. Build, deploy and package use the same staged bytes. A duplicate module or a name outside `gm_[a-z0-9_]+` fails staging. Nightshift has its own existing native build and staging process.
 

@@ -1,6 +1,6 @@
 # LabDebug
 
-Use this optional development add-on with Nightshift Lab and VISE 0.9.1 in a separate offline story save. A debug move can trigger autosaves and encounters. The regular Nightshift build excludes both debug files.
+Use this optional development add-on with Nightshift Lab and VISE 0.9.5 in a separate offline story save. A debug move can trigger autosaves and encounters. The regular Nightshift build excludes both debug files.
 
 | Keyboard | Destination |
 | --- | --- |
