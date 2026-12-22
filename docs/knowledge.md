@@ -18,6 +18,15 @@ The platform covers the offline CLI, templates, shared modules, developer profil
 | **Unverified** | The named outcome needs direct evidence. |
 | **Known issue** | Prior evidence documents a failure mode. Keep its trigger and regression check together. |
 
+### Kamovice Preview 3.1 installer
+
+**Verified offline on local changes to `e3470b9`.** The [installer](../mods/Motion/desktop/setup/Setup.cs) had SHA-256 `c2e9bdf8650f2ad429f26ce3edd29eb93b7601af08c4c2fe77b31c8b893ad6be`. The extracted payload matched Preview 3 except for `Navod.txt`. The desktop application, DLL, catalogs and VISE scripts did not change.
+
+| Check | Result and limit |
+| --- | --- |
+| Published Preview 2 and Preview 3 payloads | Updated disposable copies through the parent and installation folders. Repeated the update through Studio after removing the reader and damaging the DLL in a test copy. All three runs matched the 3,673 packaged files, preserved seven extra files and retained byte-identical backups of the previous trees. |
+| [Windows regression tests](../mods/Motion/desktop/setup/test_setup.py) | Synthetic payloads covered clean extraction, repeated updates, a renamed installation, a running copy, foreign or damaged input, conflicting paths and failure of the final directory move. The noninteractive tests exercise the shared installer logic. They do not operate the folder picker or launch a game. |
+
 ### Atlas test repairs after Kamovice integration
 
 **Verified offline on local changes to `523ac62`** with the pinned Atlas source and VISE 0.9.5. The [test procedure](../mods/Motion/README.md#atlas-test-binaries) keeps the guest compiler separate from the desktop build. The local installer SHA-256 was `d1d5b7e12454d05dd75ea78019b1895155ae467c650bbae2bc438ff3001089f7`.

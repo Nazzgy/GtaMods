@@ -2,9 +2,18 @@
 
 Kamovice combines the world viewer, Motion's prop editor and collision export, effects, wardrobe and animations in one application. Use the matching executable, DLL, tools and scripts from the same build.
 
-The [Windows Preview 2 download](https://github.com/Nazzgy/GtaMods/releases/tag/kamovice-preview-2) predates the combined editor and uses Ctrl+Shift+F8 for both camera and pose capture. The instructions below apply to the current source build. The separate [Lucie preset](desktop/LuciaPreset/README.md) is optional.
+## Install, update or repair
 
-Choose a writable parent folder without an existing Kamovice subfolder. Start `Kamovice/Studio/Kamovice.exe`. The app uses .NET Framework 4.8 and a local game installation. If automatic detection fails, select `packs.rpf`. Only live features require VODKA. Blender is optional. No game archives, saves, personal projects or precomputed world indexes are installed.
+[Download Kamovice Preview 3.1 for Windows x64](https://github.com/Nazzgy/GtaMods/releases/tag/kamovice-preview-3.1). The installer contains the complete Preview 3 application. The separate [Lucie preset](desktop/LuciaPreset/README.md) is optional.
+
+1. Close Kamovice. Run `Kamovice-Setup-x64.exe` from outside the installation. For a fresh install choose a writable parent folder.
+2. To update Preview 2 or reinstall Preview 3, choose the existing Kamovice folder, its parent or its Studio subfolder. Check the displayed destination and confirm. If you renamed the installation, select it directly.
+3. The installer checks the package, stages the new version and copies projects, settings, favorites and other files absent from the package. Bundled files, including catalogs and map tiles, are replaced. The complete old installation remains alongside it in `Kamovice-backup-*`. Allow space for both copies. Keep the backup until you have checked your projects and any custom changes to bundled files.
+4. To roll back, close the application, move the new installation aside and rename the backup to the original folder name. If you installed Live scripts separately, replace them separately too. Preview 2 shared Ctrl+Shift+F8 for camera and pose capture.
+
+## Using Kamovice
+
+Start `Kamovice/Studio/Kamovice.exe`. The app uses .NET Framework 4.8 and a local game installation. If automatic detection fails, select `packs.rpf`. Only live features require VODKA. Blender is optional. The installer does not change game files or activate scripts.
 
 - **Svět** opens the world viewer. Use the menu for editor tools, the cube for objects and the pin for interiors. Click the scene to use WASD, E and C. Press V to toggle the Leonida map. Zoom with the wheel and click to move the camera. Locations are approximate.
 - **Efekty** displays particle textures and shader metadata. Textures are static previews. Ctrl+N opens another object or effects browser and Ctrl+K focuses search.
@@ -118,6 +127,8 @@ The [VFS build](desktop/setup/motion_vfs.py) runs during Atlas preparation. It e
 The [packager](desktop/setup/build.py) uses the current build for executables, scripts, compiled movement, models and clips. It reads the supplemental catalogs, referenced looks, approved Leonida tiles, dictionaries and notices from a clean Preview 2 runtime. Use a fresh extraction of the published installer with `--extract <empty-parent>` and select its Kamovice folder. Keep personal settings and projects separate. The build rejects embedded personal paths and requires all 993 tiles. It reopens a fresh extraction, checks the file set and hashes, and verifies the embedded VFS again. The desktop executable can run without Atlas for animation work.
 
 ## Offline checks
+
+Use `--extract <parent>` only for a new extraction. It refuses to overwrite an existing destination. `--update <folder>` updates a recognized installation without prompting or launching the application. It creates the same backup as the interactive installer. Both commands return a nonzero exit code on failure. Run `python -I -B mods/Motion/desktop/setup/test_setup.py -q` for disposable installation and recovery tests on Windows.
 
 ### Atlas test binaries
 

@@ -1,7 +1,9 @@
-Kamovice (Motion Studio) for Windows x64
+Kamovice (Motion Studio) for Windows x64 | Preview 3.1 installer
 
-Extract the entire Kamovice folder to a writable location. Start Studio\Kamovice.exe.
-Use your own local 1.0.2.1 archives and VODKA 0.8.1. Windows needs .NET Framework 4.8 and a graphics driver that supports the world viewer.
+Start Studio\Kamovice.exe. Keep the Studio folder together.
+To update or reinstall, close Kamovice and run the installer from outside this folder. Select the existing installation and confirm the destination. Projects, settings, favorites and extra files are carried over. The installer replaces bundled files. You can recover custom edits from the complete Kamovice-backup-* folder beside this installation.
+To roll back, close Kamovice, move the new installation aside and rename the backup to the previous folder name.
+Use your own local 1.0.2.1 archives. Only live integration needs VODKA 0.8.1. Windows needs .NET Framework 4.8 and a graphics driver that supports the world viewer.
 The app reads the VODKA launcher configuration. If prompted, select vodka.exe and packs.rpf. No game files are bundled or changed.
 Allow several minutes for the initial local library build. Keep Kamovice running until the models appear. The world viewer builds its own local index. Future starts reuse these files.
 In Svět, click the 3D view and use WASD. Drag to look around. Scroll over the Leonida map to zoom. Click a map location to move the camera. Press V to expand or return. Map coordinates are approximate.

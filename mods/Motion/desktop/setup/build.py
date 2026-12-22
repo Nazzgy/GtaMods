@@ -113,12 +113,15 @@ def prepare(root, stage, atlas, output, extract):
                 hashes[name] = hashlib.sha256(data).digest()
                 compression = zipfile.ZIP_STORED if name.endswith(".jpg") else zipfile.ZIP_DEFLATED
                 archive.writestr(name, data, compress_type=compression)
+        digest = Path(temp) / "payload.sha256"
+        digest.write_bytes(hashlib.sha256(payload.read_bytes()).hexdigest().encode("ascii"))
         compiler = Path(os.environ["WINDIR"]) / "Microsoft.NET/Framework64/v4.0.30319/csc.exe"
         binary = Path(temp) / output.name
         subprocess.run([compiler, "/nologo", "/target:winexe", "/platform:x64", "/optimize+", "/codepage:65001",
                         "/r:System.Windows.Forms.dll", "/r:System.IO.Compression.dll",
                         "/win32icon:" + str(stage / "Studio/Kamovice.ico"),
-                        "/resource:" + str(payload) + ",Payload", "/out:" + str(binary), HERE / "Setup.cs"], check=True)
+                        "/resource:" + str(payload) + ",Payload", "/resource:" + str(digest) + ",PayloadHash",
+                        "/out:" + str(binary), HERE / "Setup.cs"], check=True)
         subprocess.run([binary, "--extract", extract], check=True, timeout=240)
         dest = extract / "Kamovice"
         unpacked = {p.relative_to(dest).as_posix(): p for p in dest.rglob("*") if p.is_file()}
