@@ -1,8 +1,9 @@
-Kamovice (Motion Studio) for Windows x64 | Preview 3.2 installer
+Kamovice (Motion Studio) for Windows x64 | Preview 3.3 installer
 
 Start Studio\Kamovice.exe. Keep the Studio folder together.
-To update or reinstall, close Kamovice and run the installer from outside this folder. Select the existing installation and confirm the destination. Projects, settings, favorites and extra files are carried over. The installer replaces bundled files. You can recover custom edits from the complete Kamovice-backup-* folder beside this installation.
-To roll back, close Kamovice, move the new installation aside and rename the backup to the previous folder name.
+Run Kamovice-Setup-x64.exe to install for the current Windows user. Keep the suggested location or choose an empty folder. Use the Start menu or the optional desktop shortcut to open the app.
+To update or repair, close Kamovice and select its current installation folder or its Studio subfolder. Check the target on the confirmation page. The installer makes a complete Kamovice-backup-* copy next to the installation before replacing bundled files. Projects, settings, favorites and extra files stay in place.
+Use Windows Settings > Apps > Installed apps to uninstall a registered copy. Keep your backups. To return to an older portable version, close Kamovice and open the backup separately.
 Use your own local 1.0.2.1 archives. Only live integration needs VODKA 0.8.1. Windows needs .NET Framework 4.8 and a graphics driver that supports the world viewer.
 The app reads the VODKA launcher configuration. If prompted, select vodka.exe and packs.rpf. No game files are bundled or changed.
 Allow several minutes for the initial local library build. Keep Kamovice running until the models appear. The world viewer builds its own local index. Future starts reuse these files.

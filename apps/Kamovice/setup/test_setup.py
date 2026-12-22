@@ -2,10 +2,16 @@
 import hashlib
 import os
 from pathlib import Path
+import shutil
 import subprocess
+import sys
 import tempfile
+import time
 import unittest
-import zipfile
+from unittest import mock
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import build
 
 
 PAYLOAD = {
@@ -39,35 +45,24 @@ def write_files(root, files):
         path.write_bytes(data)
 
 
-def compile_setup(folder, data, digest):
-    folder.mkdir()
-    (folder / "payload.zip").write_bytes(data)
-    (folder / "hash.txt").write_bytes(digest.encode("ascii"))
-    compiler = Path(os.environ["WINDIR"]) / "Microsoft.NET/Framework64/v4.0.30319/csc.exe"
-    subprocess.run([compiler, "/nologo", "/target:winexe", "/platform:x64", "/optimize+", "/codepage:65001",
-                    "/r:System.Windows.Forms.dll", "/r:System.IO.Compression.dll",
-                    "/resource:payload.zip,Payload", "/resource:hash.txt,PayloadHash",
-                    "/out:Setup.exe", Path(__file__).resolve().with_name("Setup.cs")],
-                   cwd=folder, check=True, timeout=60, creationflags=subprocess.CREATE_NO_WINDOW)
-    return folder / "Setup.exe"
+def compile_setup(folder, *, damaged=False):
+    payload = folder / "payload"
+    write_files(payload, PAYLOAD)
+    hashes = {name: hashlib.sha256(data).digest() for name, data in PAYLOAD.items()}
+    if damaged:
+        (payload / "Studio/Kamovice.exe").write_bytes(b"bad program")
+    return build.compile_setup(folder, hashes)
 
 
-@unittest.skipUnless(os.name == "nt", "Requires the Windows .NET Framework installer toolchain")
+@unittest.skipUnless(os.name == "nt", "Requires Windows with Inno Setup 7")
 class SetupTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         work = tempfile.TemporaryDirectory()
         cls.addClassCleanup(work.cleanup)
         cls.root = Path(work.name).resolve()
-        archive = cls.root / "fixture.zip"
-        with zipfile.ZipFile(archive, "w", zipfile.ZIP_DEFLATED) as payload:
-            for name, data in PAYLOAD.items():
-                payload.writestr(name, data)
-        data = archive.read_bytes()
-        cls.setup = compile_setup(cls.root / "current", data, hashlib.sha256(data).hexdigest())
-        cls.bad_hash = compile_setup(cls.root / "bad-hash", data, "0" * 64)
-        broken = data[:32]
-        cls.bad_zip = compile_setup(cls.root / "bad-zip", broken, hashlib.sha256(broken).hexdigest())
+        cls.setup = compile_setup(cls.root / "current")
+        cls.bad_hash = compile_setup(cls.root / "bad-hash", damaged=True)
 
     def setUp(self):
         work = tempfile.TemporaryDirectory(dir=self.root)
@@ -77,9 +72,84 @@ class SetupTests(unittest.TestCase):
         self.install = self.parent / "Kamovice"
 
     def invoke(self, mode, target, *, binary=None, success=True):
-        result = subprocess.run([binary or self.setup, mode, target], cwd=self.parent, timeout=20,
-                                capture_output=True, creationflags=subprocess.CREATE_NO_WINDOW)
-        self.assertEqual(result.returncode, 0 if success else 1, (mode, target, result.stderr))
+        args = [mode, target] if mode else [f"/DIR={target}"]
+        log = self.parent.parent / "setup.log"
+        result = subprocess.run([binary or self.setup, *build.SILENT, f"/LOG={log}", *args], cwd=self.parent,
+                                timeout=45, capture_output=True, creationflags=subprocess.CREATE_NO_WINDOW)
+        if (result.returncode == 0) != success:
+            notes = log.read_text(encoding="utf-8-sig", errors="replace")[-1100:] if log.exists() else ""
+            self.fail(f"{mode} {target} returned {result.returncode}\n{notes}")
+
+    def test_exact_empty_and_new_folders(self):
+        for name in ("Kamovice", "Moje instalace", "New/Studio tools"):
+            with self.subTest(name=name):
+                folder = self.parent / name
+                if name != "New/Studio tools":
+                    folder.mkdir()
+                self.invoke(None, folder)
+                self.assertEqual(snapshot(folder), PAYLOAD)
+
+    def test_managed_install_shortcuts_repair_and_uninstall(self):
+        # Exercise the native installer and uninstaller. Redirect shell links to
+        # the fixture and disable Windows registration on the test machine.
+        tools = self.parent.parent / "tools"
+        tools.mkdir()
+        script = (build.HERE / "Kamovice.iss").read_text(encoding="utf-8")
+        for key, value in (("AppId=Kamovice.Desktop.x64", "AppId=Kamovice.DisposableTest"),
+                           ("CreateUninstallRegKey=not Portable", "CreateUninstallRegKey=no"),
+                           ("UsePreviousAppDir=yes", "UsePreviousAppDir=no"),
+                           ("{userprograms}", r"{app}\TestMenu"), ("{userdesktop}", r"{app}\TestDesktop")):
+            self.assertIn(key, script)
+            script = script.replace(key, value)
+        (tools / "Kamovice.iss").write_text(script, encoding="utf-8")
+        shutil.copyfile(build.HERE / "Setup.cs", tools / "Setup.cs")
+        with mock.patch.object(build, "HERE", tools):
+            wizard = compile_setup(self.parent.parent / "native")
+        silent = ["/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/SP-"]
+        command = [wizard, *silent, "/TASKS=desktopicon", f"/DIR={self.install}"]
+        self.install.mkdir()
+        subprocess.run(command, cwd=self.parent, check=True, timeout=45, creationflags=subprocess.CREATE_NO_WINDOW)
+        self.assertTrue((self.install / "Kamovice.install").is_file())
+        for name in ("TestMenu", "TestDesktop"):
+            self.assertTrue((self.install / name / "Kamovice.lnk").is_file())
+        write_files(self.install, PERSONAL | {"Studio/Kamovice.exe": b"damaged"})
+        subprocess.run(command, cwd=self.parent, check=True, timeout=45, creationflags=subprocess.CREATE_NO_WINDOW)
+        self.assertEqual((self.install / "Studio/Kamovice.exe").read_bytes(), PAYLOAD["Studio/Kamovice.exe"])
+        uninstaller, = self.install.glob("unins*.exe")
+        subprocess.run([uninstaller, *silent], cwd=self.parent, check=True, timeout=45,
+                       creationflags=subprocess.CREATE_NO_WINDOW)
+        # Inno's temporary child removes the original uninstaller after it exits.
+        deadline = time.monotonic() + 10
+        while uninstaller.exists() and time.monotonic() < deadline:
+            time.sleep(0.1)
+        remaining = snapshot(self.install)
+        self.assertEqual(remaining.keys(), PERSONAL.keys())
+        self.assertEqual(remaining, PERSONAL)
+
+    def test_wizard_upgrades_the_installation_in_place(self):
+        write_files(self.install, PAYLOAD | PERSONAL | {"Studio/Kamovice.exe": b"old"})
+        before = snapshot(self.install)
+        self.invoke(None, self.install / "Studio")
+        self.assertEqual(snapshot(self.install), PAYLOAD | PERSONAL)
+        self.assertEqual(snapshot(next(self.parent.glob("Kamovice-backup-*"))), before)
+
+    def test_installer_in_empty_target_is_allowed(self):
+        self.install.mkdir()
+        setup = self.install / "Kamovice-Setup-x64.exe"
+        shutil.copyfile(self.setup, setup)
+        self.invoke(None, self.install, binary=setup)
+        self.assertEqual(snapshot(self.install), PAYLOAD | {setup.name: self.setup.read_bytes()})
+
+    def test_unknown_nonempty_folder_is_untouched(self):
+        write_files(self.install, {"other.txt": b"not ours"})
+        self.invoke(None, self.install, success=False)
+        self.assertEqual(snapshot(self.install), {"other.txt": b"not ours"})
+
+    def test_marker_allows_repair_of_missing_application_files(self):
+        old = PERSONAL | {"Kamovice.install": b"Kamovice-x64-v1\n"}
+        write_files(self.install, old)
+        self.invoke(None, self.install)
+        self.assertEqual(snapshot(self.install), old | PAYLOAD)
 
     def test_extract_only_creates_a_fresh_installation(self):
         self.invoke("--update", self.parent, success=False)
@@ -145,39 +215,29 @@ class SetupTests(unittest.TestCase):
         self.invoke("--update", self.install)
         self.assertEqual(snapshot(self.install), PAYLOAD | PERSONAL)
 
-    def test_failed_activation_restores_the_original_directory(self):
-        # Simulate the prepared directory becoming unavailable after the old tree is moved.
-        write_files(self.install, PAYLOAD | PERSONAL)
-        before = snapshot(self.install)
-        probe = self.parent / "Swap.cs"
-        probe.write_text("""
-using System.IO;
-class Swap {
-    static int Main(string[] args) {
-        try { Setup.Activate(args[0], args[1], args[2]); }
-        catch (DirectoryNotFoundException) { return 0; }
-        return 1;
-    }
-}
-""", encoding="utf-8")
-        compiler = Path(os.environ["WINDIR"]) / "Microsoft.NET/Framework64/v4.0.30319/csc.exe"
-        subprocess.run([compiler, "/nologo", "/main:Swap", "/codepage:65001", "/out:Swap.exe",
-                        "/r:System.Windows.Forms.dll", "/r:System.IO.Compression.dll",
-                        probe, Path(__file__).resolve().with_name("Setup.cs")], cwd=self.parent,
-                       check=True, timeout=60, creationflags=subprocess.CREATE_NO_WINDOW)
-        subprocess.run([self.parent / "Swap.exe", self.parent / "missing", self.install,
-                        self.parent / "backup"], cwd=self.parent, check=True, timeout=20,
-                       creationflags=subprocess.CREATE_NO_WINDOW)
-        self.assertFalse((self.parent / "backup").exists())
-        self.assertEqual(snapshot(self.install), before)
+    def test_bad_update_is_rejected_before_backup(self):
+        old = PAYLOAD | PERSONAL | {"Studio/Kamovice.exe": b"old program", "Studio/Library/models.tsv": b"old catalog"}
+        write_files(self.install, old)
+        self.invoke("--update", self.parent, binary=self.bad_hash, success=False)
+        self.assertEqual(snapshot(self.install), old)
+        self.assertFalse(list(self.parent.glob("Kamovice-backup-*")))
 
-    def test_corrupt_payload_never_replaces_the_installation(self):
-        write_files(self.install, PAYLOAD | PERSONAL)
-        before = snapshot(self.parent)
-        for binary in (self.bad_hash, self.bad_zip):
-            with self.subTest(binary=binary):
-                self.invoke("--update", self.parent, binary=binary, success=False)
-                self.assertEqual(snapshot(self.parent), before)
+    def test_restore_overlays_the_known_backup_after_a_failed_upgrade(self):
+        old = PAYLOAD | PERSONAL | {"Studio/Kamovice.exe": b"old program"}
+        write_files(self.install, old)
+        helper = self.setup.parent / "KamoviceSupport.exe"
+        report = self.parent.parent / "result.txt"
+        args = ["auto", self.install, self.setup, report]
+        subprocess.run([helper, "backup", *args], check=True, timeout=15, creationflags=subprocess.CREATE_NO_WINDOW)
+        backup = Path(report.read_text(encoding="utf-8-sig").splitlines()[2])
+        write_files(self.install, {"Studio/Kamovice.exe": b"partial replacement", "notes.txt": b"new edit"})
+        subprocess.run([helper, "restore", *args, backup], check=True, timeout=15, creationflags=subprocess.CREATE_NO_WINDOW)
+        self.assertEqual(snapshot(self.install), old | {"notes.txt": b"new edit"})
+        self.assertEqual(snapshot(backup), old)
+
+    def test_corrupt_fresh_install_is_rejected_before_writing(self):
+        self.invoke(None, self.install, binary=self.bad_hash, success=False)
+        self.assertFalse(snapshot(self.install))
 
     def test_conflicting_file_or_directory_leaves_original_intact(self):
         for conflict in ("Studio/Library", "Studio/Library/models.tsv/private.txt"):

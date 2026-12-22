@@ -25,6 +25,36 @@ jobs:
       - name: Run tooling tests
         run: python -I -B -X utf8 -m unittest discover -s tools/tests -q
 
+      - name: Provision pinned portable Inno Setup
+        if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+        shell: pwsh
+        run: |
+          $installer = Join-Path $env:RUNNER_TEMP 'innosetup-7.1.1-x64.exe'
+          $portable = Join-Path $env:RUNNER_TEMP 'Kamovice Inno Setup 7.1.1'
+          Invoke-WebRequest -Uri 'https://github.com/jrsoftware/issrc/releases/download/is-7_1_1/innosetup-7.1.1-x64.exe' -OutFile $installer
+
+          $expected = '8a5a6711c3766a6e5fb74f280ba0e3551e719ce94538d901fdbd1f8f9920b3f0'
+          $actual = (Get-FileHash -LiteralPath $installer -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($actual -cne $expected) { throw "Unexpected Inno Setup SHA-256: $actual" }
+
+          $arguments = @(
+            '/PORTABLE=1'
+            '/CURRENTUSER'
+            '/VERYSILENT'
+            '/SUPPRESSMSGBOXES'
+            '/NORESTART'
+            '/NOICONS'
+            '/SP-'
+            ('/DIR="{0}"' -f $portable)
+          )
+          $process = Start-Process -FilePath $installer -ArgumentList $arguments -WindowStyle Hidden -Wait -PassThru
+          if ($process.ExitCode -ne 0) { throw "Portable Inno Setup installation failed with exit code $($process.ExitCode)" }
+
+          $isccFile = Join-Path $portable 'ISCC.exe'
+          if (!(Test-Path -LiteralPath $isccFile -PathType Leaf)) { throw "Portable Inno Setup did not create $isccFile" }
+          $iscc = (Resolve-Path -LiteralPath $isccFile -ErrorAction Stop).Path
+          "KAMOVICE_ISCC=$iscc" >> $env:GITHUB_ENV
+
       - name: Test Kamovice installer updates and rollback
         if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
         run: python -I -B -X utf8 -m unittest discover -s apps/Kamovice/setup -q

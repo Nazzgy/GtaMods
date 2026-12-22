@@ -18,6 +18,17 @@ The platform covers the offline CLI, templates, shared modules, developer profil
 | **Unverified** | The named outcome needs direct evidence. |
 | **Known issue** | Prior evidence documents a failure mode. Keep its trigger and regression check together. |
 
+### Kamovice Preview 3.3 installer
+
+**Verified offline on local changes to `140a453`.** The previous folder selector returned an existing empty Kamovice directory as its destination. The installation check then rejected it as an unrecognized update. A probe against the Preview 3.2 selection methods reproduced this decision. The exact cause of the reported failure on an existing installation was not established.
+
+The [Inno Setup wizard](../apps/Kamovice/setup/Kamovice.iss) built with the pinned 7.1.1 compiler had SHA-256 `a1c91cb0832083d65410e58a867412abeea1b8b98c07b4ce6d8153fbeb7afc5a`. Only the instructions changed among the 3,673 packaged files compared with Preview 3.2. The installer uses the [support helper](../apps/Kamovice/setup/Setup.cs) for folder checks, payload verification, backups and recovery.
+
+| Check | Result and limit |
+| --- | --- |
+| Full installer | Silent, unregistered installs into a pre-created empty Kamovice directory and through the Studio subfolder of an extracted Preview 3.2 matched all 3,673 files. Seven extra files survived and the backup matched the original tree. The upgraded app passed `--test` and `--library`. |
+| [Windows tests](../apps/Kamovice/setup/test_setup.py) | All 32 Kamovice setup tests passed. A synthetic installation with shell links redirected into the fixture and Windows registration disabled exercised shortcut creation, repair and uninstall while preserving personal data. Tests also covered running copies, damaged payloads, conflicting paths and restoration from backup. No manual wizard interaction, real Windows app registration or gameplay was tested. |
+
 ### Kamovice Preview 3.2 installer
 
 **Verified offline on local changes to `d1b34ab`.** The first package check identified build-directory paths in the Rust readers. Remapping the external build directory as well as the home directory fixed the build without changing the package checks. The installer SHA-256 was `ed4219d53a9cd60dca4e819799c7e99574c063a49cb9aafb940720543a9eccbb`. The packaged desktop executable had SHA-256 `0525c26884b955c4f0819d20c5bdd4caf03340899cae4bc8823ad5fe791714dc`.

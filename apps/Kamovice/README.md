@@ -4,14 +4,17 @@ Kamovice combines the world viewer, the prop editor and collision export, effect
 
 ## Install, update or repair
 
-[Download Kamovice Preview 3.2 for Windows x64](https://github.com/Nazzgy/GtaMods/releases/tag/kamovice-preview-3.2). This is a full installer. The separate [Lucie preset](LuciaPreset/README.md) is optional.
+[Download Kamovice Preview 3.3 for Windows x64](https://github.com/Nazzgy/GtaMods/releases/tag/kamovice-preview-3.3). This release replaces the installer and keeps the Preview 3.2 application. The separate [Lucie preset](LuciaPreset/README.md) is optional.
 
-Preview 3.2 shares one library load across animations, wardrobe and the world browser. It keeps your search while the library loads and uses the same catalog checks when rebuilding missing files as it does when building the application.
+1. Close Kamovice and run `Kamovice-Setup-x64.exe`. The Czech wizard installs for the current Windows user. No separate Inno Setup installation is needed.
+2. **Fresh install.** Keep the suggested location under `%LOCALAPPDATA%\Programs\Kamovice`, enter a new path or select an empty writable folder. This is the actual destination. An existing empty folder named Kamovice is valid.
+3. **Update or repair.** Select the existing installation or its `Studio` subfolder. The parent of an existing Kamovice installation also works. If you renamed the installation, select it directly. The wizard remembers the location after the first registered install.
+4. Review the destination and operation before selecting **Instalovat**. The wizard verifies the package in temporary storage. For an update, it makes a complete sibling copy in `Kamovice-backup-*` before replacing bundled files. Allow space for both copies and the temporary files.
+5. Launch Kamovice from the Start menu or the optional desktop shortcut. Check your projects, settings, favorites and any custom files. Keep the backup until you have recovered any edits to bundled files.
 
-1. Close Kamovice. Run `Kamovice-Setup-x64.exe` from outside the installation. For a fresh install choose a writable parent folder.
-2. To update from Preview 2 or 3.x, or to reinstall, choose the existing Kamovice folder, its parent or its Studio subfolder. Check the displayed destination and confirm. If you renamed the installation, select it directly.
-3. The installer checks the package, stages the new version and copies projects, settings, favorites and other files absent from the package. Bundled files, including catalogs and map tiles, are replaced. The complete old installation remains alongside it in `Kamovice-backup-*`. Allow space for both copies. Keep the backup until you have checked your projects and any custom changes to bundled files.
-4. To roll back, close the application, move the new installation aside and rename the backup to the original folder name. If you installed Live scripts separately, replace them separately too. Preview 2 shared Ctrl+Shift+F8 for camera and pose capture.
+To uninstall a registered copy use **Windows Settings → Apps → Installed apps**. Added files such as projects and local settings remain. To recover an earlier portable installation, close the app and open `Studio/Kamovice.exe` in the backup. VISE scripts installed separately must be updated separately.
+
+If setup fails, check the most recent `Setup Log*.txt` under `%TEMP%`. Keep logs private because they contain local paths. For an unrelated nonempty directory, select a new subfolder instead.
 
 ## Using Kamovice
 
@@ -120,6 +123,8 @@ The importers replace the corresponding TSV files. Materials, hair, lighting and
 
 ## Build Atlas and the installer
 
+The [Windows wizard](setup/Kamovice.iss) requires [Inno Setup 7](https://jrsoftware.org/inno-setup/downloads) with the Czech language file. The build looks for `KAMOVICE_ISCC` (absolute path to `ISCC.exe`), the compiler on PATH, standard installations and the portable compiler under the external tool home. The [Windows CI workflow](../../.github/workflows/offline.yml) shows the pinned 7.1.1 portable setup and SHA-256 check. The [support helper](setup/Setup.cs) runs from temporary storage and checks the chosen folder, manifest, backup and recovery.
+
 Start with the [desktop build](#build-the-desktop-app). Keep the two upstream projects separate. Use the clean [Atlas source](https://github.com/openragee/openrage/tree/f7a4f55d7b23fc8cbb2afb95111d8f51b38d564c) at this revision with LF line endings. Run in an x64 MSVC developer shell with CMake 3.24 or newer and Ninja on PATH. In PowerShell from the checkout root, with the same $work, run
 
 ```powershell
@@ -144,7 +149,7 @@ The [packager](setup/build.py) uses the current build for executables, scripts, 
 
 Run `python -I -B -X utf8 -m unittest discover -s apps/Kamovice/setup -q` from the repository root. The [catalog tests](setup/test_catalog.py) compile the WPF sources without private artwork and run the headless command against synthetic indexes. They require neither game archives nor a running desktop session.
 
-Use `--extract <parent>` only for a new extraction. It refuses to overwrite an existing destination. `--update <folder>` updates a recognized installation without prompting or launching the application. It creates the same backup as the interactive installer. Both commands return a nonzero exit code on failure. Run `python -I -B apps/Kamovice/setup/test_setup.py -q` for disposable installation and recovery tests on Windows.
+For unattended checks use `/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /PORTABLE=1` with `/DIR="<exact destination>"`. Portable mode skips shortcuts, Windows registration and the uninstaller. The older `--extract <parent>` creates a fresh `Kamovice` subfolder and refuses any existing destination. `--update <folder>` requires a recognized installation and creates a backup. Both legacy modes are portable. Use the normal wizard for registered installations. Run `python -I -B apps/Kamovice/setup/test_setup.py -q` for disposable installation and recovery tests on Windows.
 
 ### Atlas test binaries
 

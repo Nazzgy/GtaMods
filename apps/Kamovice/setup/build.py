@@ -1,13 +1,14 @@
 """Build and verify a single Kamovice installer from the desktop stage and approved catalogs."""
 import argparse
 import hashlib
+import json
 import os
 from pathlib import Path
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
-import zipfile
 
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[2]
@@ -93,6 +94,47 @@ def check_payload(name, data, markers):
         raise ValueError("Local paths or secrets in " + name)
 
 
+def find_iscc():
+    configured = os.environ.get("KAMOVICE_ISCC") or shutil.which("ISCC.exe")
+    if configured:
+        return Path(configured).resolve(strict=True)
+    for name in ("LOCALAPPDATA", "ProgramFiles", "ProgramFiles(x86)"):
+        if name in os.environ:
+            base = Path(os.environ[name])
+            if name == "LOCALAPPDATA":
+                base /= "Programs"
+            compiler = base / "Inno Setup 7/ISCC.exe"
+            if compiler.is_file():
+                return compiler
+    paths = subprocess.check_output([sys.executable, "-I", "-B", "-X", "utf8", "tools/gtamods.py", "paths", "--json"],
+                                    cwd=REPO, text=True, encoding="utf-8")
+    compiler = Path(json.loads(paths)["home"]) / "vendor/InnoSetup-7.1.1-x64/ISCC.exe"
+    if not compiler.is_file():
+        raise FileNotFoundError("Set KAMOVICE_ISCC to the Inno Setup 7 compiler (ISCC.exe)")
+    return compiler
+
+
+def compile_setup(work, hashes, *, icon=None, iscc=None):
+    """Compile the native wizard from the allowlisted files in work/payload."""
+    file_list = work / "files.tsv"
+    file_list.write_text("".join(f"{digest.hex()}\t{name}\n" for name, digest in sorted(hashes.items())),
+                         encoding="utf-8")
+    compiler = Path(os.environ["WINDIR"]) / "Microsoft.NET/Framework64/v4.0.30319/csc.exe"
+    subprocess.run([compiler, "/nologo", "/platform:x64", "/optimize+", "/codepage:65001",
+                    "/resource:files.tsv,Files", "/out:KamoviceSupport.exe", HERE / "Setup.cs"],
+                   cwd=work, check=True, timeout=60, creationflags=subprocess.CREATE_NO_WINDOW)
+    (work / "Kamovice.install").write_text("Kamovice-x64-v1\n", encoding="ascii")
+    if icon:
+        shutil.copyfile(icon, work / "art.ico")
+    shutil.copyfile(HERE / "Kamovice.iss", work / "Kamovice.iss")
+    subprocess.run([iscc or find_iscc(), "--quiet", "Kamovice.iss"], check=True, cwd=work, timeout=360,
+                   creationflags=subprocess.CREATE_NO_WINDOW)
+    return work / "Kamovice-Setup-x64.exe"
+
+
+SILENT = ["/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/SP-", "/NOICONS", "/PORTABLE=1"]
+
+
 def prepare(root, stage, atlas, output, extract):
     if output.exists():
         raise FileExistsError(output)
@@ -101,28 +143,26 @@ def prepare(root, stage, atlas, output, extract):
     output.parent.mkdir(exist_ok=True, parents=True)
     hashes = {}
     with tempfile.TemporaryDirectory(dir=output.parent) as temp:
-        payload = Path(temp) / "payload.bin"
-        with zipfile.ZipFile(payload, "w", zipfile.ZIP_DEFLATED, compresslevel=6) as archive:
-            for name, path in manifest(root, stage, atlas):
-                data = checked_file(path).read_bytes()
-                check_payload(name, data, markers)
-                if name == "Licenses/" + motion_vfs.NOTICE:
-                    plugin = atlas / "src/motion_vfs" / motion_vfs.PLUGIN
-                    if data != motion_vfs.notice(plugin.read_bytes()):
-                        raise ValueError("Outdated Motion VFS notice")
-                hashes[name] = hashlib.sha256(data).digest()
-                compression = zipfile.ZIP_STORED if name.endswith(".jpg") else zipfile.ZIP_DEFLATED
-                archive.writestr(name, data, compress_type=compression)
-        digest = Path(temp) / "payload.sha256"
-        digest.write_bytes(hashlib.sha256(payload.read_bytes()).hexdigest().encode("ascii"))
-        compiler = Path(os.environ["WINDIR"]) / "Microsoft.NET/Framework64/v4.0.30319/csc.exe"
-        binary = Path(temp) / output.name
-        subprocess.run([compiler, "/nologo", "/target:winexe", "/platform:x64", "/optimize+", "/codepage:65001",
-                        "/r:System.Windows.Forms.dll", "/r:System.IO.Compression.dll",
-                        "/win32icon:" + str(stage / "Studio/Kamovice.ico"),
-                        "/resource:" + str(payload) + ",Payload", "/resource:" + str(digest) + ",PayloadHash",
-                        "/out:" + str(binary), HERE / "Setup.cs"], check=True)
-        subprocess.run([binary, "--extract", extract], check=True, timeout=240)
+        work = Path(temp)
+        for name, path in manifest(root, stage, atlas):
+            data = checked_file(path).read_bytes()
+            check_payload(name, data, markers)
+            if name == "Licenses/" + motion_vfs.NOTICE:
+                plugin = atlas / "src/motion_vfs" / motion_vfs.PLUGIN
+                if data != motion_vfs.notice(plugin.read_bytes()):
+                    raise ValueError("Outdated Motion VFS notice")
+            hashes[name] = hashlib.sha256(data).digest()
+            target = work / "payload" / name
+            target.parent.mkdir(parents=True, exist_ok=True)
+            with target.open("xb") as file:
+                file.write(data)
+        binary = compile_setup(work, hashes, icon=stage / "Studio/Kamovice.ico")
+        log = work / "verify.log"
+        result = subprocess.run([binary, *SILENT, "--extract", extract, f"/LOG={log}"],
+                                timeout=240, creationflags=subprocess.CREATE_NO_WINDOW)
+        if result.returncode:
+            detail = log.read_text(encoding="utf-8-sig", errors="replace")[-1500:] if log.exists() else ""
+            raise RuntimeError(f"Installer verification failed ({result.returncode})\n{detail}")
         dest = extract / "Kamovice"
         unpacked = {p.relative_to(dest).as_posix(): p for p in dest.rglob("*") if p.is_file()}
         if unpacked.keys() != hashes.keys():

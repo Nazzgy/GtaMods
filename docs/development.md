@@ -67,7 +67,7 @@ python -I -B tools/gtamods.py package $demo
 | Check the read-only player probe and shared module | `python -I -B tools\gtamods.py test DevTools` |
 | Test prompt and input handling | `python -I -B tools\gtamods.py test examples/Interaction` |
 | Test the phone and script preferences | `python -I -B tools\gtamods.py test examples/PhoneNotes` |
-| Compile Kamovice and test component boundaries, catalogs, packaging and recovery with synthetic inputs on Windows | `python -I -B -X utf8 -m unittest discover -s apps/Kamovice/setup -q` |
+| Compile Kamovice and test components, catalogs and the [Windows installer with Inno Setup 7](../apps/Kamovice/README.md#build-atlas-and-the-installer) | `python -I -B -X utf8 -m unittest discover -s apps/Kamovice/setup -q` |
 | Test the embedded Atlas viewer, WASM guests and optional renderer cases | [Kamovice Atlas test binaries](../apps/Kamovice/README.md#atlas-test-binaries) and `python -I -B apps/Kamovice/setup/test_check_atlas.py -q` |
 | Check an isolated Luau project | `python -I -B tools\gtamods.py test examples/Hello` |
 | Run the platform suite without the game | `python -I -B tools\gtamods.py test` |
