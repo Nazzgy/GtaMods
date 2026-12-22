@@ -141,7 +141,7 @@ fn studio() -> Result<PathBuf, String> {
 
 fn export(plan: &Plan, analysis: Option<&collision::Analysis>) -> Result<Option<PathBuf>, String> {
     let replacement = analysis.map(|a| a.replacement(plan)).transpose()?.flatten();
-    let check = "Motion přibalí vlastní modul plugins/vise-vfs.asi pro VISE 0.9.7. Ve hře používej jen jednu verzi modulu. Export nemění instalaci ani nastavení hry.\n\nPokud ve hře zůstane překážka nebo kontrola selže, skript objekt znovu zobrazí.";
+    let check = "Export InteriorObjRemove obsahuje modul plugins/vise-vfs.asi pro VISE 0.9.7. Ve hře používej jen jednu verzi modulu. Export nemění instalaci ani nastavení hry.\n\nPokud ve hře zůstane překážka nebo kontrola selže, skript objekt znovu zobrazí.";
     let question = if let Some(r) = &replacement {
         let details = analysis.unwrap().summary(plan);
         if analysis.unwrap().shared() {
@@ -166,12 +166,12 @@ fn export(plan: &Plan, analysis: Option<&collision::Analysis>) -> Result<Option<
     if !file_dialogs::confirm("Export VISE", &question) {
         return Ok(None);
     }
-    let Some(parent) = file_dialogs::ask("Kam vytvořit složku MotionInterior?", |dialog| {
+    let Some(parent) = file_dialogs::ask("Kam vytvořit složku InteriorObjRemove?", |dialog| {
         dialog.set_directory(home()).pick_folder()
     }) else {
         return Ok(None);
     };
-    let lib = studio()?.join("VISE/scripts/lib/motion_interior.luau");
+    let lib = studio()?.join("VISE/scripts/lib/interior_obj_remove.luau");
     collision::bundle(&parent, plan, analysis, replacement, &lib).map(Some)
 }
 
@@ -836,7 +836,7 @@ fn motion_interiors_panel_edits_real_placement() {
     }
     assert_eq!(
         editor.plan.unwrap().script().unwrap(),
-        fs::read_to_string(out.join("MotionInterior.luau")).unwrap()
+        fs::read_to_string(out.join("InteriorObjRemove.luau")).unwrap()
     );
     motion_rooms::clear();
 }

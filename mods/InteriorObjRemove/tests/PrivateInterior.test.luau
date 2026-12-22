@@ -1,5 +1,5 @@
 local T = require("vise_test")
-local Interior = require("motion_interior")
+local Interior = require("interior_obj_remove")
 local GET = "INTERIOR::GET_INTERIOR_AT_COORDS_WITH_TYPE"
 local READY = "INTERIOR::IS_INTERIOR_READY"
 local CREATE = "ENTITY::CREATE_MODEL_HIDE_EXCLUDING_SCRIPT_OBJECTS"

@@ -2,7 +2,7 @@
 
 Read the [analysis guide](analysis.md) for the required Graphify workflow and when to use REA. See [the mod layout](../mods/README.md) for folder conventions and the difference between source and installed files.
 
-Standalone tools live in [apps/](../apps/README.md). Follow the [Kamovice build guide](../apps/Kamovice/README.md#build-the-desktop-app) for the Windows application. Use the [Motion project](../mods/Motion/README.md) for the optional VISE scripts and their tests.
+Standalone tools live in [apps/](../apps/README.md). Follow the [Kamovice build guide](../apps/Kamovice/README.md#build-the-desktop-app) for the Windows application. Test and package [Motion](../mods/Motion/README.md) for live controls and [InteriorObjRemove](../mods/InteriorObjRemove/README.md) for prop removal independently.
 
 Run these commands from the checkout root in PowerShell. No game installation, desktop control, administrator rights or network access are needed for the offline suite once the two archives and build tools are present.
 

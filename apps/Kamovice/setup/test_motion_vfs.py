@@ -2,6 +2,7 @@
 import hashlib
 import json
 from pathlib import Path
+import runpy
 import sys
 import tempfile
 import unittest
@@ -13,14 +14,25 @@ import motion_vfs as vfs
 
 
 class MotionVfsTests(unittest.TestCase):
-    def test_installer_scripts_match_the_motion_mod(self):
+    def test_installer_uses_live_scripts_and_only_the_interior_library(self):
         self.assertEqual(installer.REPO / "apps/Kamovice/setup", installer.HERE)
-        motion = installer.REPO / "mods/Motion"
-        manifest = json.loads((motion / "gtamods.json").read_text(encoding="utf-8"))
+        mods = installer.REPO / "mods"
+        motion = mods / "Motion"
+        interior = mods / "InteriorObjRemove"
+        live_files = set(json.loads((motion / "gtamods.json").read_text(encoding="utf-8"))["files"])
+        removal_files = set(json.loads((interior / "gtamods.json").read_text(encoding="utf-8"))["files"])
+        library = "scripts/lib/interior_obj_remove.luau"
+        self.assertEqual(removal_files, {"scripts/InteriorObjRemove.luau", library})
+        self.assertTrue(live_files.isdisjoint(removal_files))
         scripts = {name.removeprefix("VISE/") for name in installer.STAGED if name.startswith("VISE/")}
-        self.assertEqual(scripts, set(manifest["files"]))
+        self.assertEqual(scripts, live_files | {library})
+        studio = self.atlas / "Studio"
+        runpy.run_path(str(installer.HERE.parent / "build.py"))["stage_vise_scripts"](studio)
+        tree = studio / "VISE"
+        self.assertEqual({p.relative_to(tree).as_posix() for p in tree.rglob("*") if p.is_file()}, scripts)
         for name in scripts:
-            self.assertTrue((motion / name).is_file(), name)
+            source = interior if name == library else motion
+            self.assertEqual((tree / name).read_bytes(), (source / name).read_bytes(), name)
 
     def setUp(self):
         work = tempfile.TemporaryDirectory()
@@ -90,7 +102,7 @@ class MotionVfsTests(unittest.TestCase):
         (tiles / "5-999-999.jpg").write_bytes(b"extra")
         files = dict(installer.manifest(root, stage, self.atlas))
         for name in ("Kamovice.exe", "motion_atlas.dll", "Engine/index.exe", "Engine/clips.exe",
-                     "VISE/scripts/KamoviceLive.luau", "VISE/scripts/lib/motion_interior.luau",
+                     "VISE/scripts/KamoviceLive.luau", "VISE/scripts/lib/interior_obj_remove.luau",
                      "Blender/Sequence.py", "Library/hc_motion85.zcd"):
             self.assertEqual(files["Studio/" + name], stage / "Studio" / name)
         self.assertIn("Studio/Library/LooksHD/ped_mandy.json", files)

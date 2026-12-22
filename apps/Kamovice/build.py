@@ -11,6 +11,18 @@ SRC = Path(__file__).resolve().parent
 REPO = SRC.parents[1]
 
 
+def stage_vise_scripts(studio):
+    """Keep live controls and the export library separate at the source."""
+    scripts = studio / "VISE/scripts"
+    shutil.copytree(REPO / "mods/Motion/scripts", scripts)
+    # Kamovice generates the project entry at export time. Shipping the
+    # empty standalone entry here could overwrite a user's active selection.
+    library = REPO / "mods/InteriorObjRemove/scripts/lib/interior_obj_remove.luau"
+    (scripts / "lib").mkdir(exist_ok=True)
+    with (scripts / "lib" / library.name).open("xb") as target:
+        target.write(library.read_bytes())
+
+
 def build_readers(out, openrage, engine):
     rust = out / "rust"
     shutil.copytree(SRC / "src", rust / "src")
@@ -79,7 +91,7 @@ def main():
     for folder in (studio, engine, work):
         folder.mkdir(parents=True)
     shutil.copytree(SRC / "Blender", studio / "Blender")
-    shutil.copytree(REPO / "mods/Motion/scripts", studio / "VISE/scripts")
+    stage_vise_scripts(studio)
     build_readers(out, args.openrage, engine)
     exe = compile_desktop(studio, args.art)
     if args.library:

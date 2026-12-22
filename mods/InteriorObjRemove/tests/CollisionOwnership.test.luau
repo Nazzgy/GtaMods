@@ -1,5 +1,5 @@
 local T = require("vise_test")
-local Interior = require("motion_interior")
+local Interior = require("interior_obj_remove")
 local START = "SHAPETEST::START_EXPENSIVE_SYNCHRONOUS_SHAPE_TEST_LOS_PROBE"
 local GET = "SHAPETEST::GET_SHAPE_TEST_RESULT"
 local CREATE = "ENTITY::CREATE_MODEL_HIDE_EXCLUDING_SCRIPT_OBJECTS"

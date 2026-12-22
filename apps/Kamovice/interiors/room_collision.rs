@@ -736,16 +736,16 @@ pub fn bundle(
         .duration_since(std::time::UNIX_EPOCH)
         .map_err(|e| e.to_string())?
         .as_millis();
-    let path = parent.join(format!("MotionInterior-{suffix}"));
-    let stage = parent.join(format!(".MotionInterior-{suffix}.partial"));
+    let path = parent.join(format!("InteriorObjRemove-{suffix}"));
+    let stage = parent.join(format!(".InteriorObjRemove-{suffix}.partial"));
     fs::create_dir(&stage).map_err(|e| e.to_string())?;
     let write = || -> std::io::Result<()> {
         write_vfs(&stage)?;
         fs::create_dir_all(stage.join("scripts/lib"))?;
-        fs::write(stage.join("scripts/lib/motion_interior.luau"), runtime)?;
-        fs::write(stage.join("scripts/MotionInterior.luau"), script)?;
+        fs::write(stage.join("scripts/lib/interior_obj_remove.luau"), runtime)?;
+        fs::write(stage.join("scripts/InteriorObjRemove.luau"), script)?;
         if let Some(r) = replacement {
-            let mut folder = stage.join("mods/stream/MotionInterior");
+            let mut folder = stage.join("mods/stream/InteriorObjRemove");
             if r.private.is_some() {
                 folder.push("addon");
             }

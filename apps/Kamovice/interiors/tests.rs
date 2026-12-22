@@ -453,7 +453,7 @@ fn real_interior() {
             plan.history(false);
             assert_eq!(plan.count(), 0);
             std::fs::write(out.join("example.motionroom"), saved).unwrap();
-            std::fs::write(out.join("MotionInterior.luau"), script).unwrap();
+            std::fs::write(out.join("InteriorObjRemove.luau"), script).unwrap();
             println!(
                 "Round trip with {} independent placements",
                 plan.building.children.len()

@@ -313,7 +313,7 @@ fn motion_instance_collision_round_trip() {
         &library,
     )
     .unwrap();
-    let folder = output.join("mods/stream/MotionInterior");
+    let folder = output.join("mods/stream/InteriorObjRemove");
     println!("Private export {}", output.display());
     check_vfs_export(&output);
     let addon = folder.join("addon");
@@ -328,11 +328,11 @@ fn motion_instance_collision_round_trip() {
     assert!(matches!(g.primitives[11], Primitive::Box(_)));
     delete_bound_primitive(g, 11).unwrap();
     verify(&reference, &after).unwrap();
-    let script = fs::read_to_string(output.join("scripts/MotionInterior.luau")).unwrap();
+    let script = fs::read_to_string(output.join("scripts/InteriorObjRemove.luau")).unwrap();
     assert!(script.contains(",slot=76,"));
     assert!(script.ends_with("}, true, \"0x57FEAE0697470F97\")\n"));
     assert_eq!(
-        fs::read(output.join("scripts/lib/motion_interior.luau")).unwrap(),
+        fs::read(output.join("scripts/lib/interior_obj_remove.luau")).unwrap(),
         fs::read(library).unwrap()
     );
     plan.history(false);
@@ -430,12 +430,12 @@ fn motion_collision_round_trip() {
     .unwrap();
     check_vfs_export(&dir);
     assert_eq!(
-        fs::read(dir.join("mods/stream/MotionInterior").join(name)).unwrap(),
+        fs::read(dir.join("mods/stream/InteriorObjRemove").join(name)).unwrap(),
         bytes
     );
     let script = a.entry(&plan, true).unwrap();
     assert_eq!(
-        fs::read_to_string(dir.join("scripts/MotionInterior.luau")).unwrap(),
+        fs::read_to_string(dir.join("scripts/InteriorObjRemove.luau")).unwrap(),
         script
     );
     assert!(script.ends_with("}, true)\n"));
@@ -460,7 +460,7 @@ fn motion_collision_round_trip() {
     let scripts = bundle(&check, &scripts_only, None, None, &path("MOTION_LIB")).unwrap();
     check_vfs_export(&scripts);
     assert!(
-        fs::read_to_string(scripts.join("scripts/MotionInterior.luau"))
+        fs::read_to_string(scripts.join("scripts/InteriorObjRemove.luau"))
             .unwrap()
             .contains(&format!(",slot={slot},"))
     );

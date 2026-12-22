@@ -33,7 +33,7 @@ local function checkSpacing(points)
                     if not near then near = {}; grid[key] = near end
                     for _, q in ipairs(near) do
                         assert(q.slot == p.slot or distanceSquared(q, p.x, p.y, p.z) > (r + q.radius)^2,
-                            "Motion interior overlapping prop")
+                            "InteriorObjRemove overlapping prop")
                     end
                     table.insert(near, p)
                 end
@@ -51,20 +51,20 @@ end
 
 local function probeVolumes(row)
     assert(type(row.volumes) == "table" and #row.volumes >= 1 and #row.volumes <= 16,
-        "Motion interior needs collision volumes, export the project again")
+        "InteriorObjRemove needs collision volumes, export the project again")
     local volumes = {}
     for j = 1, #row.volumes do
         local b = row.volumes[j]
         assert(type(b) == "table" and #b == 12 and validPosition(b[1],b[2],b[3])
-            and distanceSquared(row,b[1],b[2],b[3]) <= 100^2, "Motion interior invalid volume")
+            and distanceSquared(row,b[1],b[2],b[3]) <= 100^2, "InteriorObjRemove invalid volume")
         for k = 4, 10, 3 do
-            assert(validPosition(b[k],b[k+1],b[k+2]), "Motion interior invalid half-axis")
+            assert(validPosition(b[k],b[k+1],b[k+2]), "InteriorObjRemove invalid half-axis")
             local len = b[k]^2 + b[k+1]^2 + b[k+2]^2
-            assert(len >= .009^2 and len <= 12.01^2, "Motion interior invalid half-axis length")
+            assert(len >= .009^2 and len <= 12.01^2, "InteriorObjRemove invalid half-axis length")
         end
         local det = b[4]*(b[8]*b[12]-b[9]*b[11]) - b[5]*(b[7]*b[12]-b[9]*b[10])
             + b[6]*(b[7]*b[11]-b[8]*b[10])
-        assert(math.abs(det) > 1e-8, "Motion interior degenerate volume")
+        assert(math.abs(det) > 1e-8, "InteriorObjRemove degenerate volume")
         volumes[j] = table.clone(b)
     end
     return volumes
@@ -77,25 +77,25 @@ end
 
 local function supportVolumes(row)
     if row.supports == nil then return nil end
-    assert(type(row.supports) == "table" and #row.supports <= 48, "Motion interior invalid support count")
+    assert(type(row.supports) == "table" and #row.supports <= 48, "InteriorObjRemove invalid support count")
     local shapes = {}
     for i = 1, #row.supports do
         local shape = row.supports[i]
-        assert(type(shape) == "table" and (#shape == 9 or #shape == 12), "Motion interior invalid support")
+        assert(type(shape) == "table" and (#shape == 9 or #shape == 12), "InteriorObjRemove invalid support")
         for j = 1, #shape, 3 do
-            assert(validPosition(shape[j],shape[j+1],shape[j+2]), "Motion interior invalid support vector")
+            assert(validPosition(shape[j],shape[j+1],shape[j+2]), "InteriorObjRemove invalid support vector")
         end
         local a,b,c = vec(shape,1),vec(shape,4),vec(shape,7)
-        assert(distanceSquared(row,a.x,a.y,a.z) <= 100^2, "Motion interior distant support")
+        assert(distanceSquared(row,a.x,a.y,a.z) <= 100^2, "InteriorObjRemove distant support")
         if #shape == 9 then
-            assert(distanceSquared(row,b.x,b.y,b.z) <= 100^2 and distanceSquared(row,c.x,c.y,c.z) <= 100^2, "Motion interior distant triangle")
+            assert(distanceSquared(row,b.x,b.y,b.z) <= 100^2 and distanceSquared(row,c.x,c.y,c.z) <= 100^2, "InteriorObjRemove distant triangle")
             local normal = vector.cross(b-a,c-a)
-            assert(vector.magnitude(normal) > 1e-6, "Motion interior collapsed support face")
+            assert(vector.magnitude(normal) > 1e-6, "InteriorObjRemove collapsed support face")
             shapes[i] = {a,b,c,normal=vector.normalize(normal)}
         else
             local d = vec(shape,10)
             assert(math.max(vector.magnitude(b),vector.magnitude(c),vector.magnitude(d))<=12.01
-                and math.abs(vector.dot(vector.normalize(b),vector.cross(vector.normalize(c),vector.normalize(d))))>.999, "Motion interior collapsed support box")
+                and math.abs(vector.dot(vector.normalize(b),vector.cross(vector.normalize(c),vector.normalize(d))))>.999, "InteriorObjRemove collapsed support box")
             shapes[i] = {a,b,c,d}
         end
     end
@@ -144,45 +144,45 @@ local function supportExit(shapes, point, normal, direction)
 end
 
 local function prepare(rows)
-    assert(type(rows) == "table" and #rows <= 256, "Motion interior expects up to 256 props")
+    assert(type(rows) == "table" and #rows <= 256, "InteriorObjRemove expects up to 256 props")
     for i in pairs(rows) do
-        assert(type(i) == "number" and i % 1 == 0 and i >= 1 and i <= #rows, "Motion interior expects an array")
+        assert(type(i) == "number" and i % 1 == 0 and i >= 1 and i <= #rows, "InteriorObjRemove expects an array")
     end
     local points = {}
     local slots, volumeCount, supportCount, models = {}, 0, 0, {}
     for i = 1, #rows do
         local row = rows[i]
-        assert(type(row) == "table" and validPosition(row.x, row.y, row.z), "Motion interior invalid prop at " .. i)
+        assert(type(row) == "table" and validPosition(row.x, row.y, row.z), "InteriorObjRemove invalid prop at " .. i)
         for field in pairs(row) do
             assert(field == "model" or field == "x" or field == "y" or field == "z" or field == "hide"
                 or field == "supports" or field == "slot" or field == "volumes" or field == "radius"
-                or field == "retry", "Motion interior unexpected field at " .. i)
+                or field == "retry", "InteriorObjRemove unexpected field at " .. i)
         end
         local model = row.model
         assert(type(model) == "string" and #model == 18 and model:match("^0x%x+$")
-            and model:find("[1-9a-fA-F]"), "Motion interior invalid model at " .. i)
+            and model:find("[1-9a-fA-F]"), "InteriorObjRemove invalid model at " .. i)
         -- Validate and retain precisely the coordinates the native will receive.
         local p = { model = model:lower(), x = f32(row.x), y = f32(row.y), z = f32(row.z), hidden = false }
         p.volumes = probeVolumes(row)
         volumeCount += #p.volumes
         assert(volumeCount<=512 and type(row.slot)=="number" and row.slot%1==0 and row.slot>=0
-            and row.slot<=4294967295 and not slots[row.slot], "Motion interior invalid slot or volume count")
+            and row.slot<=4294967295 and not slots[row.slot], "InteriorObjRemove invalid slot or volume count")
         p.supports=supportVolumes(row)
         supportCount += if p.supports then #p.supports else 0
-        assert(supportCount<=512, "Motion interior too many supports")
+        assert(supportCount<=512, "InteriorObjRemove too many supports")
         p.models=models
         models[p.model]=models[p.model] or {}
         table.insert(models[p.model],p)
         p.slot=row.slot
         slots[p.slot]=true
         assert(row.radius == nil or (type(row.radius) == "number" and row.radius >= .02 and row.radius <= .10),
-            "Motion interior invalid radius at " .. i)
+            "InteriorObjRemove invalid radius at " .. i)
         p.radius = if row.radius then f32(row.radius) else RADIUS
         for _,field in ipairs({"hide","retry"}) do
             local anchor = row[field]
             if anchor == nil then continue end
             assert(type(anchor) == "table" and validPosition(anchor.x, anchor.y, anchor.z)
-                and distanceSquared(p, anchor.x, anchor.y, anchor.z) <= 100^2, "Motion interior invalid hide point at " .. i)
+                and distanceSquared(p, anchor.x, anchor.y, anchor.z) <= 100^2, "InteriorObjRemove invalid hide point at " .. i)
             p[field] = { x = f32(anchor.x), y = f32(anchor.y), z = f32(anchor.z), radius = p.radius, slot = p.slot }
         end
         points[i] = p
@@ -447,9 +447,9 @@ local function attempt(p,ped,interior)
 end
 
 function Interior.start(rows, requiresRestart, interior)
-    assert(requiresRestart == nil or type(requiresRestart) == "boolean", "Motion interior invalid restart option")
+    assert(requiresRestart == nil or type(requiresRestart) == "boolean", "InteriorObjRemove invalid restart option")
     assert(interior == nil or (requiresRestart == true and type(interior) == "string" and #interior == 18
-        and interior:match("^0x%x+$") and interior:find("[1-9a-fA-F]")), "Motion interior invalid private variant")
+        and interior:match("^0x%x+$") and interior:find("[1-9a-fA-F]")), "InteriorObjRemove invalid private variant")
     local points = prepare(rows)
     if #points == 0 then return end
     local enabled, stopped, elapsed, now = true, false, 0.25, 0
@@ -460,11 +460,11 @@ function Interior.start(rows, requiresRestart, interior)
         local undone=restore(p)
         if reason=="stream" and undone and not p.blocked then
             p.nextCheck=now+.5
-            if not p.waiting then vise.log("[MotionInterior] waiting for collision slot="..p.slot) end
+            if not p.waiting then vise.log("[InteriorObjRemove] waiting for collision slot="..p.slot) end
             p.waiting=true
             return
         end
-        if not p.blocked then vise.log("[MotionInterior] blocked slot="..p.slot.." "..reason) end
+        if not p.blocked then vise.log("[InteriorObjRemove] blocked slot="..p.slot.." "..reason) end
         p.blocked=true
         -- Recover without requiring a room exit. Persistent obstructions get
         -- infrequent visible prechecks, including after a streaming transition.
@@ -487,7 +487,7 @@ function Interior.start(rows, requiresRestart, interior)
             if p.blocked and (p.hidden or p.disabledObject) then pending += 1 end
         end
         if active>0 and unchecked==0 then
-            local message=string.format("[MotionInterior] checked=%d hidden=%d blocked=%d restorePending=%d",active,hidden,blocked,pending)
+            local message=string.format("[InteriorObjRemove] checked=%d hidden=%d blocked=%d restorePending=%d",active,hidden,blocked,pending)
             if message~=lastReport then vise.log(message);lastReport=message end
         elseif active==0 then lastReport="" end
     end
@@ -495,7 +495,7 @@ function Interior.start(rows, requiresRestart, interior)
         stopped = true
         if reason == "shutdown" then return end
         for _,p in ipairs(points) do
-            if not restore(p) then vise.log("[MotionInterior] cleanup incomplete slot="..p.slot) end
+            if not restore(p) then vise.log("[InteriorObjRemove] cleanup incomplete slot="..p.slot) end
         end
     end
     vise.on_unload(stop)
@@ -505,7 +505,7 @@ function Interior.start(rows, requiresRestart, interior)
             and vise.input.is_down("CTRL") and vise.input.is_down("SHIFT") then
             enabled = not enabled
             elapsed = 0.25
-            vise.log(if enabled then "[MotionInterior] enabled" else "[MotionInterior] disabled")
+            vise.log(if enabled then "[InteriorObjRemove] enabled" else "[InteriorObjRemove] disabled")
         end
         now += dt
         elapsed += dt
@@ -545,7 +545,7 @@ function Interior.start(rows, requiresRestart, interior)
                 if not ok or reason then
                     defer(p,tostring(reason))
                 else
-                    if p.blocked then vise.log("[MotionInterior] rechecked clear slot="..p.slot) end
+                    if p.blocked then vise.log("[InteriorObjRemove] rechecked clear slot="..p.slot) end
                     p.blocked,p.waiting,p.retries=nil,nil,nil
                     p.nextCheck=now+.6
                 end

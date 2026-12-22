@@ -1,5 +1,5 @@
 local T = require("vise_test")
-local Interior = require("motion_interior")
+local Interior = require("interior_obj_remove")
 local CREATE = "ENTITY::CREATE_MODEL_HIDE_EXCLUDING_SCRIPT_OBJECTS"
 local REMOVE = "ENTITY::REMOVE_MODEL_HIDE"
 local PED = "PLAYER::PLAYER_PED_ID"
@@ -68,9 +68,9 @@ local stop = Interior.start(rows)
 local stopMounted = Interior.start({prop(-110)}, true)
 rows[1].x = 999
 
-T.test("Motion rejects the whole selection before registering or hiding", function()
+T.test("InteriorObjRemove rejects the whole selection before registering or hiding", function()
     local function rejects(data)
-        T.expect(function() Interior.start(data) end):to_throw("Motion interior")
+        T.expect(function() Interior.start(data) end):to_throw("InteriorObjRemove")
     end
     rejects({ prop(0), [3] = prop(3) })
     rejects({ prop(0), extra = prop(2) })
@@ -94,13 +94,13 @@ T.test("Motion rejects the whole selection before registering or hiding", functi
     rejects({ prop(0), p })
     rejects({ prop(0), prop(0.20) })
     rejects({ prop(99999.005), prop(99999.206) }) -- 0.201 m becomes 0.1953125 m in f32
-    T.expect(function() Interior.start({prop(1)}, 1) end):to_throw("Motion interior")
+    T.expect(function() Interior.start({prop(1)}, 1) end):to_throw("InteriorObjRemove")
     T.wait(0)
     T.assert_not_called(CREATE)
     T.assert_not_called(REMOVE)
 end)
 
-T.test("Motion hides only nearby models once and restores the same rules beyond 100 m", function()
+T.test("InteriorObjRemove hides only nearby models once and restores the same rules beyond 100 m", function()
     player(10, 20, 111)
     T.wait(250)
     T.assert_not_called(CREATE)
@@ -170,7 +170,7 @@ T.test("Ctrl+Shift+I leaves mounted bounds alone and player loss restores both e
     stopMounted("removed")
 end)
 
-T.test("Motion skips mismatched, moving, protected and already noncolliding objects", function()
+T.test("InteriorObjRemove skips mismatched, moving, protected and already noncolliding objects", function()
     player(1000, 20, 30)
     T.fake_seq(CLOSEST, "h", {71, 72, 73, 74, 75, 76, 77, 78, 0})
     -- One rejection per guard. Only #78 should reach the collision query.
@@ -196,7 +196,7 @@ T.test("Motion skips mismatched, moving, protected and already noncolliding obje
     T.assert_not_called("ENTITY::SET_ENTITY_COMPLETELY_DISABLE_COLLISION")
 end)
 
-T.test("Motion handles late stream-in, replacement and distance without restoring a stale handle", function()
+T.test("InteriorObjRemove handles late stream-in, replacement and distance without restoring a stale handle", function()
     room(0)
     T.wait(250)
     T.assert_not_called(SET)
@@ -216,7 +216,7 @@ T.test("Motion handles late stream-in, replacement and distance without restorin
     })
 end)
 
-T.test("Motion refuses to restore a handle reused for another model", function()
+T.test("InteriorObjRemove refuses to restore a handle reused for another model", function()
     room(90)
     T.fake(PED, "h", 0)
     toggle()
@@ -229,7 +229,7 @@ T.test("Motion refuses to restore a handle reused for another model", function()
     T.equal(T.calls(SET, "h,b,b,b"), {{90, false, true, false}})
 end)
 
-T.test("Motion unload cleanup is idempotent and stops new hides", function()
+T.test("InteriorObjRemove unload cleanup is idempotent and stops new hides", function()
     room(99)
     T.wait(250)
     T.fake_seq(DISABLED, "b", {true, false})

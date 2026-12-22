@@ -22,7 +22,7 @@ STAGED = (
     "Engine/motionreader.exe", "Engine/motionparts.exe", "Engine/index.exe", "Engine/clips.exe",
     "Blender/Sequence.py", "Blender/ViseLive.py",
     "VISE/scripts/KamoviceLive.luau", "VISE/scripts/MotionStudioPair.luau",
-    "VISE/scripts/MotionStudioPose.luau", "VISE/scripts/lib/motion_interior.luau",
+    "VISE/scripts/MotionStudioPose.luau", "VISE/scripts/lib/interior_obj_remove.luau",
     "Library/hc_motion85.zcd", "Library/cliplist.tsv", "Library/models.tsv",
 )
 

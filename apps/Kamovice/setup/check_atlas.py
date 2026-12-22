@@ -65,7 +65,7 @@ def run(args):
     env = guest_environment(atlas, args.rustup_home)
     env.update(MOTION_GAME=str(args.game.resolve(strict=True)),
                MOTION_READER=str((args.studio / "Engine/index.exe").resolve(strict=True)),
-               MOTION_LIB=str((args.studio / "VISE/scripts/lib/motion_interior.luau").resolve(strict=True)),
+               MOTION_LIB=str((args.studio / "VISE/scripts/lib/interior_obj_remove.luau").resolve(strict=True)),
                OPENRAGE_CONFIG_DIR=str(output / "config"), OPENRAGE_SKIP_LEDGER=str(output / "ledger"),
                MOTION_CHECK=str(output / "rooms"))
     cases = ignored_cases(viewer, atlas, env)

@@ -732,13 +732,13 @@ impl Plan {
             ));
         }
         let rules = self.hide_rules(hide_points, volumes)?;
-        let mut out = String::from("-- Motion Studio | GTA VI 1.0.2.1\n");
+        let mut out = String::from("-- InteriorObjRemove | GTA VI 1.0.2.1\n");
         if private.is_some() {
             out.push_str("-- Requires per-instance collision support in VISE VFS. Keep the private .zbn and scripts together. Restart on changes.\n");
         } else if static_bounds {
             out.push_str("-- Requires the matching .zbn at startup. Remove both files together and restart.\n");
         }
-        out.push_str("require(\"motion_interior\").start({\n");
+        out.push_str("require(\"interior_obj_remove\").start({\n");
         for &slot in &self.removed {
             let c = self.child(slot).unwrap();
             let [x, y, z] = origin(&c.rows).to_array();

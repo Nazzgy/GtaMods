@@ -1,5 +1,5 @@
 local T = require("vise_test")
-local Interior = require("motion_interior")
+local Interior = require("interior_obj_remove")
 local CREATE = "ENTITY::CREATE_MODEL_HIDE_EXCLUDING_SCRIPT_OBJECTS"
 local REMOVE = "ENTITY::REMOVE_MODEL_HIDE"
 local READY = "ENTITY::HAS_COLLISION_LOADED_AROUND_POSITION"

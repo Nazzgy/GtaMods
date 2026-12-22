@@ -1,5 +1,5 @@
 local T = require("vise_test")
-local Interior = require("motion_interior")
+local Interior = require("interior_obj_remove")
 local CREATE = "ENTITY::CREATE_MODEL_HIDE_EXCLUDING_SCRIPT_OBJECTS"
 local REMOVE = "ENTITY::REMOVE_MODEL_HIDE"
 local RESULT = "SHAPETEST::GET_SHAPE_TEST_RESULT"
@@ -26,7 +26,7 @@ T.test("A blocked object stays visible on retry until both volumes are clear", f
     T.wait(2100)
     T.assert_called(CREATE,2)
     T.assert_called(REMOVE,1)
-    T.logged("[MotionInterior] rechecked clear slot=9")
+    T.logged("[InteriorObjRemove] rechecked clear slot=9")
     T.truthy(T.call_count(RESULT)>=60)
 end)
 
@@ -34,9 +34,9 @@ T.test("No blind hide for legacy, empty or degenerate volumes", function()
     for _,volumes in ipairs({{},{{0,0,10,1,0,0,0,1,0,0,1,0}},{{0,0,10,1,0,0,0,1,0,0,0,math.huge}}}) do
         local p=table.clone(row)
         p.volumes=volumes
-        T.expect(function() Interior.start({p}) end):to_throw("Motion interior")
+        T.expect(function() Interior.start({p}) end):to_throw("InteriorObjRemove")
     end
     local old=table.clone(row)
     old.volumes=nil
-    T.expect(function() Interior.start({old}) end):to_throw("Motion interior")
+    T.expect(function() Interior.start({old}) end):to_throw("InteriorObjRemove")
 end)

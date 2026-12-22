@@ -7,8 +7,9 @@ Each active mod lives in its own directory. Work from the repository root when i
 | [DevTools](DevTools/README.md) | Read-only instrumentation for isolated test sessions |
 | [CarryLab](CarryLab/README.md) | Isolated NPC knockout, recovery and carry experiment |
 | [Handcuffs](Handcuffs/README.md) | NPC custody, escort, vehicle transport and optional story equipment |
+| [InteriorObjRemove](InteriorObjRemove/README.md) | Standalone removal of interior props and supported collisions from Kamovice projects |
 | [LabDebug](LabDebug/README.md) | Optional test positions for Nightshift Lab |
-| [Motion](Motion/README.md) | VISE scripts for [Kamovice](../apps/Kamovice/README.md) live tracking, pose capture, scene references and interior exports |
+| [Motion](Motion/README.md) | Live tracking, pose capture and scene references for [Kamovice](../apps/Kamovice/README.md) |
 | [Nightshift Lab](NightshiftLab/README.md) | Optional native and Luau integration project |
 | [PhaseOnePad](PhaseOnePad/README.md) | Isolated virtual SDL gamepad for supervised test sessions |
 

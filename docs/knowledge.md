@@ -18,6 +18,14 @@ The platform covers the offline CLI, templates, shared modules, developer profil
 | **Unverified** | The named outcome needs direct evidence. |
 | **Known issue** | Prior evidence documents a failure mode. Keep its trigger and regression check together. |
 
+### InteriorObjRemove runtime split
+
+**Verified offline on local changes to `464ba58`.** [InteriorObjRemove](../mods/InteriorObjRemove/README.md) owns the removal entry, library and collision tests. The default entry starts with an empty selection and leaves the world untouched on load and reload. Kamovice generates `scripts/InteriorObjRemove.luau` for a selected project and includes `scripts/lib/interior_obj_remove.luau`. The saved room format is unchanged.
+
+Discovery found eight projects. The independent InteriorObjRemove and Motion builds and their extracted ZIPs passed 41 and three tests respectively. The ZIP inventories have no common members. The 32 Kamovice checks included staging the three live scripts and one interior library from their separate owners. The shared platform passed 59 checks.
+
+The offline VISE host ran the shop selection for slot 76 using the renamed import from the editor source and the library from the standalone ZIP. Simulated responses confirmed one hide, at least 15 line tests and one restoration on leaving the room. No live physics test was repeated and no game or profile was modified during this split.
+
 ### Kamovice Preview 3.3 installer
 
 **Verified offline on local changes to `140a453`.** The previous folder selector returned an existing empty Kamovice directory as its destination. The installation check then rejected it as an unrecognized update. A probe against the Preview 3.2 selection methods reproduced this decision. The exact cause of the reported failure on an existing installation was not established.
@@ -55,7 +63,7 @@ In a disposable copy with the matching existing Atlas DLL, the off-screen check 
 
 ### Kamovice and Motion directory split
 
-**Verified offline on local changes to `c08edd9`.** The [desktop application](../apps/Kamovice/README.md) builds from `apps/Kamovice`. The [Motion integration](../mods/Motion/README.md) still owns the four Luau files. No installed paths changed.
+**Verified offline on local changes to `c08edd9`.** The [desktop application](../apps/Kamovice/README.md) moved to `apps/Kamovice`. At that revision the [Motion integration](../mods/Motion/README.md) owned all four Luau files. No installed paths changed.
 
 | Check | Result and limit |
 | --- | --- |
@@ -123,7 +131,7 @@ An intermediate mixed-object VFS build crashed before gameplay. A full rebuild r
 
 ### Motion 1.4.0 interior placement and collision checks
 
-Local changes on `8e38cd6`. The [exporter](../apps/Kamovice/interiors/motion_rooms.rs) checks every same-model placement in the building before choosing a hide sphere or a retry point. The [runtime](../mods/Motion/scripts/lib/motion_interior.luau) uses volume centres for activation, preserves the original pivot for ownership and rechecks failed attempts while the object is visible. The [collision scan](../apps/Kamovice/interiors/room_collision.rs) can read named instanced bounds without offering an override. In the local survey, 916 of 2,115 named placements used instanced resources. A directory labelled unique can still have multiple placements.
+Local changes on `8e38cd6`. The [exporter](../apps/Kamovice/interiors/motion_rooms.rs) checks every same-model placement in the building before choosing a hide sphere or a retry point. The [runtime](../mods/InteriorObjRemove/scripts/lib/interior_obj_remove.luau) uses volume centres for activation, preserves the original pivot for ownership and rechecks failed attempts while the object is visible. The [collision scan](../apps/Kamovice/interiors/room_collision.rs) can read named instanced bounds without offering an override. In the local survey, 916 of 2,115 named placements used instanced resources. A directory labelled unique can still have multiple placements.
 
 | Status | Check | Result and limit |
 | --- | --- | --- |
@@ -141,7 +149,7 @@ Both passes used the same isolated runner, save directory and shader cache with 
 
 Local changes on `8e38cd6`. The ID19 warehouse test used VISE 0.9.5 in offline story mode, one existing isolated runner, its save directory and shader cache. The test reloaded the export for the original 250 slots without a replacement bounds file. A diagnostic replay of the 1.3.0 guard identified the first contact for each of the 44 blocked slots. Thirty were other selected props, four were other visible fixtures, eight were retained building surfaces and two were the target itself. Retrying while the target was visible could also block the retry on its own collider.
 
-The [new runtime](../mods/Motion/scripts/lib/motion_interior.luau) separates the exact target from visible neighbours, repeats obstructed lines and uses the [exported geometry](../apps/Kamovice/interiors/room_collision.rs) to check retained floors, walls, steps and rails. A hit on an unrecognised surface still rejects the removal. The model's original collider must pass the post-hide test.
+The [new runtime](../mods/InteriorObjRemove/scripts/lib/interior_obj_remove.luau) separates the exact target from visible neighbours, repeats obstructed lines and uses the [exported geometry](../apps/Kamovice/interiors/room_collision.rs) to check retained floors, walls, steps and rails. A hit on an unrecognised surface still rejects the removal. The model's original collider must pass the post-hide test.
 
 | Status | Check | Result and limit |
 | --- | --- | --- |
@@ -154,7 +162,7 @@ Earlier runs with manual intervention or position drift are excluded from the wa
 
 ### Motion 1.3.0 collision checks
 
-Local changes on `8e38cd6`. The [Motion runtime](../mods/Motion/scripts/lib/motion_interior.luau) uses placement-specific oriented volumes and checks both collision readiness and native results. The [export checklist](../apps/Kamovice/README.md#collision-and-restoration) describes the sampling limits. Live tests reused the existing isolated runner, its data directory and shader cache. Neither test replaced the normal installation. A test script positioned the player before each walk, then used movement controls.
+Local changes on `8e38cd6`. The [Motion runtime](../mods/InteriorObjRemove/scripts/lib/interior_obj_remove.luau) uses placement-specific oriented volumes and checks both collision readiness and native results. The [export checklist](../apps/Kamovice/README.md#collision-and-restoration) describes the sampling limits. Live tests reused the existing isolated runner, its data directory and shader cache. Neither test replaced the normal installation. A test script positioned the player before each walk, then used movement controls.
 
 | Status | Check | Result and limit |
 | --- | --- | --- |
