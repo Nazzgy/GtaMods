@@ -11,7 +11,7 @@ Run `python -I -B -X utf8 tools/gtamods.py discover --json` without the SDK to l
 | Pull request or manual run outside `main` | Check project layouts, then build and package Luau projects including a fresh Luau template. The log identifies deferred native projects. |
 | Push to `main` or manual run on `main` | Also generate [C++ and hybrid templates](native.md) in the disposable checkout and test every native project. NightshiftLab uses its dedicated CTest and staging procedure. |
 
-Trusted runs on `main` also run `python -I -B -X utf8 -m unittest discover -s apps/Kamovice/setup -q`. This compiles the Kamovice installer against small synthetic archives and tests installation, repair and rollback without opening the desktop app. The release installer and real archive checks remain separate.
+Trusted runs on `main` also run `python -I -B -X utf8 -m unittest discover -s apps/Kamovice/setup -q`. The [component checks](../apps/Kamovice/setup/test_components.py) compile each desktop feature separately and exercise a library retry without WPF. The suite also compiles Kamovice, tests headless catalog generation with synthetic indexes and checks installation, repair and rollback with synthetic installer payloads. The release installer and real archive checks remain separate.
 
 Review native sources and build scripts before merging into `main`. CMake and the SDK host execute project code. A pull request pass leaves native builds and their ZIPs unverified. The job runs on a GitHub-hosted runner with read-only repository access, no persisted checkout credentials and no project secrets. It uploads no artifacts and never starts the game.
 

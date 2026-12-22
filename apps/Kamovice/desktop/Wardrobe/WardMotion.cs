@@ -10,7 +10,7 @@ using System.Windows.Controls;
 using System.Windows.Media.Media3D;
 using System.Windows.Threading;
 
-partial class Studio {
+sealed partial class WardrobeController {
  sealed partial class Preview {
   static string GarmentName(Piece p){
    string name=p.drawable.Split('_')[0];
@@ -127,9 +127,13 @@ partial class Studio {
    try{
     await Task.Delay(170);
     if(closed||version!=searchVersion||picker.Visibility!=Visibility.Visible)return;
-    var list=studio.clips;
-    if(list.Count==0){play.Content="Čekám na knihovnu…";if(picker.IsVisible&&version<20)FindClips();return;}
-    var hits=text.Length==0?list:await Task.Run(()=>list.Where(i=>!i.Model&&i.Match(text)).OrderByDescending(i=>i.Id==text).ToList());
+    if(controller.library.Clips.Count==0){
+     play.Content="Čekám na knihovnu…";
+     await controller.library.EnsureLoaded();
+     if(closed||version!=searchVersion||picker.Visibility!=Visibility.Visible)return;
+    }
+    var list=controller.library.Clips;
+    IReadOnlyList<Item> hits=text.Length==0?list:(IReadOnlyList<Item>)(await Task.Run(()=>list.Where(i=>!i.Model&&i.Match(text)).OrderByDescending(i=>i.Id==text).ToList()));
     if(closed||version!=searchVersion)return;
     clipList.ItemsSource=hits;
     if(hits.Count>0)clipList.SelectedIndex=0;
@@ -255,7 +259,7 @@ partial class Studio {
    var token=source.Token;
    try{
     var command="ward "+item.Id+" "+rig+" "+string.Join(" ",meshKeys);
-    var asset=await Task.Run(()=>Asset.FetchCommand(Root,command,token),token);
+    var asset=await Task.Run(()=>Asset.FetchCommand(StudioPaths.Root,command,token),token);
     if(token.IsCancellationRequested)return;
     if(asset.Duration<=0||asset.Data.Count<2||asset.HeadFrames.Count!=asset.Data.Count||asset.Parts.Count!=moving.Count)
      throw new InvalidDataException("Animace neodpovídá sestavě.");

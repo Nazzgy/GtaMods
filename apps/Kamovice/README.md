@@ -4,10 +4,12 @@ Kamovice combines the world viewer, the prop editor and collision export, effect
 
 ## Install, update or repair
 
-[Download Kamovice Preview 3.1 for Windows x64](https://github.com/Nazzgy/GtaMods/releases/tag/kamovice-preview-3.1). The installer contains the complete Preview 3 application. The separate [Lucie preset](LuciaPreset/README.md) is optional.
+[Download Kamovice Preview 3.2 for Windows x64](https://github.com/Nazzgy/GtaMods/releases/tag/kamovice-preview-3.2). This is a full installer. The separate [Lucie preset](LuciaPreset/README.md) is optional.
+
+Preview 3.2 shares one library load across animations, wardrobe and the world browser. It keeps your search while the library loads and uses the same catalog checks when rebuilding missing files as it does when building the application.
 
 1. Close Kamovice. Run `Kamovice-Setup-x64.exe` from outside the installation. For a fresh install choose a writable parent folder.
-2. To update Preview 2 or reinstall Preview 3, choose the existing Kamovice folder, its parent or its Studio subfolder. Check the displayed destination and confirm. If you renamed the installation, select it directly.
+2. To update from Preview 2 or 3.x, or to reinstall, choose the existing Kamovice folder, its parent or its Studio subfolder. Check the displayed destination and confirm. If you renamed the installation, select it directly.
 3. The installer checks the package, stages the new version and copies projects, settings, favorites and other files absent from the package. Bundled files, including catalogs and map tiles, are replaced. The complete old installation remains alongside it in `Kamovice-backup-*`. Allow space for both copies. Keep the backup until you have checked your projects and any custom changes to bundled files.
 4. To roll back, close the application, move the new installation aside and rename the backup to the original folder name. If you installed Live scripts separately, replace them separately too. Preview 2 shared Ctrl+Shift+F8 for camera and pose capture.
 
@@ -62,6 +64,23 @@ For a furnished counter, select the counter and any equipment that would remain 
 
 The [Motion integration](../../mods/Motion/README.md) provides the [keyboard shortcuts](../../mods/Motion/README.md#controls), live data and interior runtime. Its four Luau files come from [mods/Motion/scripts](../../mods/Motion/scripts). The desktop build copies them into `Studio/VISE/scripts`. The installer leaves activation to the user. Keep one copy of each script in the runner.
 
+## Source layout
+
+| Area | Start here |
+| --- | --- |
+| Startup | [Program.cs](desktop/Program.cs) selects interactive or diagnostic mode. [Studio.cs](desktop/Studio.cs) creates the controllers and routes menu commands, shortcuts and requests between features. |
+| Window and navigation | [PageHost.cs](desktop/PageHost.cs) owns the WPF tree, active page and cleanup callback. [ViewResources.cs](desktop/ViewResources.cs) loads XAML and shared styles. [StudioPaths.cs](desktop/StudioPaths.cs) handles local paths and settings. |
+| Library | [Catalog.cs](desktop/Library/Catalog.cs) builds the model and clip tables. [Item.cs](desktop/Library/Item.cs) reads them and links animation roles. [LibrarySession.cs](desktop/Library/LibrarySession.cs) publishes both lists together and lets callers retry a failed load. |
+| Desktop features | [AnimationController](desktop/Animation/Viewer.cs) handles playback and sequences. [WardrobeController](desktop/Wardrobe/Cast.cs) owns the cast, outfits and clothing index. [WorldWorkspace](desktop/World/Atlas.cs) hosts Atlas and the object and effects browsers. [LiveMonitor](desktop/LiveMonitor.cs) manages live window thumbnails. |
+| Shared previews | [Asset.cs](desktop/Asset.cs) reads the preview streams. [RigGeometry.cs](desktop/RigGeometry.cs) builds the skeleton shared by animation and wardrobe views. |
+| Native tools | [src](src) contains the Rust readers built into `Studio/Engine`. [interiors](interiors) contains Rust modules added to the separate Atlas build by [prepare_atlas.py](setup/prepare_atlas.py). |
+| Optional data and integrations | [catalog](catalog) contains the cast and clothing importers. [Blender](Blender) contains the export and live scripts. [Motion](../../mods/Motion) owns the VISE scripts. |
+| Build and verification | [build.py](build.py) assembles Studio. [setup](setup) contains the Atlas patches, installer and offline regression tests. [DesktopChecks.cs](desktop/DesktopChecks.cs) runs the desktop checks. |
+
+The WPF application is one assembly. Keep desktop C# and XAML under `desktop/`. The compiler embeds each XAML file by its filename, so names must be unique across subdirectories. Keep the installer and the [optional preset](LuciaPreset/README.md) outside this tree.
+
+Keep a feature's state in its own controller. Use `PageHost.Show` to attach a page and register its cleanup. On exit, the host releases the page once and removes it, or hides it for reuse if it owns a native viewport. Route cross-feature requests through callbacks in `Studio`. For example, the wardrobe can request a live view and return to the selected character without holding a reference to the monitor. The [component checks](setup/test_components.py) compile each feature without `Studio` or the other controllers and exercise the shared library without WPF.
+
 ## Build the desktop app
 
 Supply Kamovice.png, Kamovice.ico, Club.jpg and ClubWide.png in an external artwork directory. Use Windows x64, Python 3.10+, .NET Framework 4.8 with WPF, Rust MSVC with the C++ build tools and Git. The interior editor was built with Rust 1.100.0. Blender is optional for export. Build into a fresh folder outside the checkout. The commands below use the game directory containing packs.rpf and anim.rpf.
@@ -73,15 +92,22 @@ git clone https://github.com/Two-Play/openRAGE.git "$work/openRAGE"
 git -C "$work/openRAGE" checkout --detach a16a3c2ebc31978b2ba536ac0e879c124cc44ebe
 Invoke-WebRequest https://raw.githubusercontent.com/letilav0/VISE/v0.9.5/scripts/stream-anim/zcd_write.py -OutFile "$work/zcd_write.py"
 $art = Read-Host "Local artwork directory"
-$env:RUSTFLAGS = "--remap-path-prefix=$HOME=local --remap-path-prefix=$($HOME.Replace('\','/'))=local"
+$env:CARGO_ENCODED_RUSTFLAGS = @(
+    "--remap-path-prefix=$HOME=local", "--remap-path-prefix=$($HOME.Replace('\','/'))=local",
+    "--remap-path-prefix=$work=work", "--remap-path-prefix=$($work.Replace('\','/'))=work"
+) -join [char]31
 $game = Read-Host "Game archive directory"
 python -I -B apps/Kamovice/build.py "$work/build" "$work/openRAGE" "$work/zcd_write.py" --game "$game" --art "$art"
 if ($LASTEXITCODE) { throw 'Kamovice build failed' }
 ```
 
+Map both the home and build directories before compiling. The Rust readers can embed the path to the disposable openRAGE copy, including when the build runs outside the user profile. The installer rejects binaries containing private paths.
+
 Keep the resulting Studio directory together. Move it to a permanent writable location before using it. Start Kamovice.exe and select vodka.exe, packs.rpf and blender.exe if automatic discovery misses them. The UI is in Czech. The build verifies the animation writer and compiles the [shared movement source](../../mods/Handcuffs/original/hc_motion85.vanim.json) into the local library. No game installation files are modified.
 
 For a rebuild replace `--game` with `--indexes` pointing to previously extracted levels.rpf.tsv, packs.rpf.tsv, data.rpf.tsv, anim.rpf.tsv and raw cliplist.tsv, or `--library` pointing to an existing Motion Studio Library. The game archive layout is version specific. The desktop tools and generated indexes stay outside Git.
+
+The builder runs the headless `Kamovice.exe --catalog` command with either `--game` or `--indexes`. This uses the same generation and validation code as recovery of missing files at startup. The raw clip index has six tab-separated fields. The finished catalog has a seventh field for the category. Input indexes are read only. The `--library` option reuses finished files directly.
 
 ## Optional cast and wardrobe
 
@@ -115,6 +141,8 @@ The [VFS build](setup/motion_vfs.py) runs during Atlas preparation. It extracts 
 The [packager](setup/build.py) uses the current build for executables, scripts, compiled movement, models and clips. It reads the supplemental catalogs, referenced looks, approved Leonida tiles, dictionaries and notices from a clean Preview 2 runtime. Use a fresh extraction of the published installer with `--extract <empty-parent>` and select its Kamovice folder. Keep personal settings and projects separate. The build rejects embedded personal paths and requires all 993 tiles. It reopens a fresh extraction, checks the file set and hashes, and verifies the embedded VFS again. The desktop executable can run without Atlas for animation work.
 
 ## Offline checks
+
+Run `python -I -B -X utf8 -m unittest discover -s apps/Kamovice/setup -q` from the repository root. The [catalog tests](setup/test_catalog.py) compile the WPF sources without private artwork and run the headless command against synthetic indexes. They require neither game archives nor a running desktop session.
 
 Use `--extract <parent>` only for a new extraction. It refuses to overwrite an existing destination. `--update <folder>` updates a recognized installation without prompting or launching the application. It creates the same backup as the interactive installer. Both commands return a nonzero exit code on failure. Run `python -I -B apps/Kamovice/setup/test_setup.py -q` for disposable installation and recovery tests on Windows.
 

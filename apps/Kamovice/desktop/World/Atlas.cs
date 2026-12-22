@@ -13,8 +13,17 @@ using System.Windows.Media;
 using Ellipse=System.Windows.Shapes.Ellipse;
 using System.Windows.Threading;
 
-partial class Studio {
+sealed partial class WorldWorkspace {
+ readonly PageHost pages;
+ readonly StudioPaths paths;
+ readonly LibrarySession library;
  AtlasPanel atlas;
+ public WorldWorkspace(PageHost pages,StudioPaths paths,LibrarySession library){
+  if(pages==null)throw new ArgumentNullException("pages");
+  if(paths==null)throw new ArgumentNullException("paths");
+  if(library==null)throw new ArgumentNullException("library");
+  this.pages=pages;this.paths=paths;this.library=library;
+ }
  // Validate the combined ABI before any workspace calls into the native viewer.
  [DllImport("kernel32.dll",CharSet=CharSet.Unicode)]
  static extern IntPtr LoadLibraryEx(string path,IntPtr file,uint flags);
@@ -23,7 +32,7 @@ partial class Studio {
  [DllImport("kernel32.dll")] static extern bool FreeLibrary(IntPtr module);
  static readonly Lazy<bool> atlasBindings=new Lazy<bool>(CheckAtlasBindings);
  static bool CheckAtlasBindings(){
-  string path=Path.Combine(Root,"motion_atlas.dll");
+  string path=Path.Combine(StudioPaths.Root,"motion_atlas.dll");
   if(!File.Exists(path))return false;
   const uint searchDllDirectory=0x100,searchSystem32=0x800;
   var module=LoadLibraryEx(path,IntPtr.Zero,searchDllDirectory|searchSystem32);
@@ -39,27 +48,33 @@ partial class Studio {
  bool RequireAtlas(){
   if(AtlasAvailable())return true;
   if(Environment.GetCommandLineArgs().Contains("--atlas-check"))Application.Current.Shutdown(1);
-  else OpalNotice(w,"Chybí kompatibilní motion_atlas.dll. Použij Kamovice.exe a motion_atlas.dll ze stejného sestavení.","Svět");
+  else ViewResources.OpalNotice(pages.Window,"Chybí kompatibilní motion_atlas.dll. Použij Kamovice.exe a motion_atlas.dll ze stejného sestavení.","Svět");
   return false;
  }
  void EnsureAtlasPanel(){
   if(atlas!=null)return;
   atlas=new AtlasPanel(this);
-  w.Closing+=(sender,args)=>{
-   if(!args.Cancel && atlas.Unsaved() && MessageBox.Show(w,"Zavřít Kamovice a zahodit neuložené změny interiéru?",
+  pages.Window.Closing+=(sender,args)=>{
+   if(!args.Cancel && atlas.Unsaved() && MessageBox.Show(pages.Window,"Zavřít Kamovice a zahodit neuložené změny interiéru?",
        "Kamovice",MessageBoxButton.YesNo,MessageBoxImage.Warning,MessageBoxResult.No)!=MessageBoxResult.Yes)args.Cancel=true;
   };
-  w.Closed+=(sender,args)=>atlas.Shutdown();
+  pages.Window.Closed+=(sender,args)=>atlas.Shutdown();
  }
- void OpenAtlas(){OpenWorkspace(false);}
- void OpenWorkspace(bool editor){
+ public void OpenLanding(){
+  EnsureAtlasPanel();
+  if(pages.Current!=atlas)pages.Show(atlas,atlas.Release,Section.Projects,true);
+  else pages.Highlight(Section.Projects);
+  atlas.Landing();
+ }
+ public void OpenWorkspace(bool editor){
   if(!RequireAtlas())return;
   EnsureAtlasPanel();
-  ShowPage(atlas,atlas.Release);
-  atlas.Visibility=Visibility.Visible;
+  pages.Show(atlas,atlas.Release,Section.World,true);
   if(editor)atlas.Editor();else atlas.Workspace(false);
   atlas.Begin();
  }
+ public bool TogglePrint(){return atlas!=null&&pages.Current==atlas&&atlas.TogglePrint();}
+ public TextBox SearchBox(){return atlas!=null&&pages.Current==atlas?atlas.SearchBox():null;}
  [DllImport("motion_atlas.dll",CallingConvention=CallingConvention.Cdecl)] static extern int atlas_run(IntPtr parent);
  [DllImport("motion_atlas.dll",CallingConvention=CallingConvention.Cdecl)] static extern void atlas_visible(int show);
  [DllImport("motion_atlas.dll",CallingConvention=CallingConvention.Cdecl)] static extern int atlas_center(uint id,float x,float y,float z);
@@ -67,6 +82,7 @@ partial class Studio {
  [DllImport("motion_atlas.dll",CallingConvention=CallingConvention.Cdecl)] static extern void atlas_interiors(int open);
  [DllImport("motion_atlas.dll",CallingConvention=CallingConvention.Cdecl)] static extern int atlas_unsaved();
  [DllImport("motion_atlas.dll",CallingConvention=CallingConvention.Cdecl)] static extern int atlas_interiors_visible();
+ [DllImport("motion_atlas.dll",CallingConvention=CallingConvention.Cdecl)] static extern void atlas_workspace(int files);
  sealed class AtlasHost:HwndHost {
   [DllImport("user32.dll")] static extern IntPtr GetWindow(IntPtr parent,uint cmd);
   [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr hwnd);
@@ -129,7 +145,7 @@ partial class Studio {
  }
  public class AtlasSite:AtlasPoint {public int InteriorId {get;set;} public string Layout {get;set;} public List<AtlasPoint> Objects {get;set;}}
  sealed class AtlasPanel:UserControl {
-  readonly Studio studio;
+  readonly WorldWorkspace workspace;
   readonly AtlasHost host=new AtlasHost();
   readonly DispatcherTimer timer=new DispatcherTimer{Interval=TimeSpan.FromMilliseconds(300)};
   readonly TextBlock status=new TextBlock{VerticalAlignment=VerticalAlignment.Center,Foreground=Brushes.LightGray};
@@ -141,7 +157,7 @@ partial class Studio {
 
   readonly StackPanel controls=new StackPanel();
   readonly DockPanel side=new DockPanel{Width=280,Margin=new Thickness(10)};
-  readonly string profile=Path.Combine(Root,"Local","Atlas");
+  readonly string profile=Path.Combine(StudioPaths.Root,"Local","Atlas");
   bool started,ready,editing;
   readonly Button interiors;
   volatile string ended;
@@ -183,7 +199,7 @@ partial class Studio {
   bool RevealLogo(IntPtr region,int[] cut){
    int width=cut[2]-cut[0]-1,height=cut[3]-cut[1]-1;
    if(width<1||height<1)return true;
-   var logo=(Border)studio.header.Children[0];
+   var logo=workspace.pages.Logo;
    var bitmap=new System.Windows.Media.Imaging.RenderTargetBitmap(width,height,96,96,PixelFormats.Pbgra32);
    var visual=new DrawingVisual();
    using(var dc=visual.RenderOpen()){
@@ -214,12 +230,12 @@ partial class Studio {
    double scale=matrix.M11;
    int width=(int)Math.Ceiling(host.ActualWidth*scale),height=(int)Math.Ceiling(host.ActualHeight*scale);
    var holes=new List<int[]>();int diameter=compact?0:(int)Math.Round(40*scale);string key=host.Container+" "+width+" "+height+" "+diameter;
-   if(compact)foreach(var panel in studio.header.Children.Cast<FrameworkElement>().Concat(new FrameworkElement[]{leftCard,rightCard,bottomCard})){
+   if(compact)foreach(var panel in workspace.pages.HeaderOverlays.Concat(new FrameworkElement[]{leftCard,rightCard,bottomCard})){
     if(!panel.IsVisible||panel.ActualWidth<1)continue;
     var origin=panel.TranslatePoint(new Point(),host);var far=panel.TranslatePoint(new Point(panel.ActualWidth,panel.ActualHeight),host);
     int radius=(int)(Math.Min(60,panel.ActualHeight)*scale*(far.Y-origin.Y)/panel.ActualHeight);
     var cut=new[]{(int)Math.Round(origin.X*scale),(int)Math.Round(origin.Y*scale),(int)Math.Round(far.X*scale)+1,(int)Math.Round(far.Y*scale)+1,radius};
-    if(panel==studio.header.Children[0])cut[4]=-1;holes.Add(cut);key+=":"+string.Join(",",cut);
+    if(panel==workspace.pages.Logo)cut[4]=-1;holes.Add(cut);key+=":"+string.Join(",",cut);
    }
    if(lastClip==key)return;
    var region=CreateRoundRectRgn(0,0,width+1,height+1,diameter,diameter);
@@ -244,14 +260,14 @@ partial class Studio {
   AtlasPoint waiting;
   void PrintCard(){
    var path=Path.Combine(profile,"Leonida","0-0-0.jpg");
-   if(!File.Exists(path))path=Path.Combine(Root,"Library","Leonida.jpg");
+   if(!File.Exists(path))path=Path.Combine(StudioPaths.Root,"Library","Leonida.jpg");
    var map=new ImageBrush{Stretch=Stretch.UniformToFill};
    if(File.Exists(path))map.ImageSource=new System.Windows.Media.Imaging.BitmapImage(new Uri(path));
    print=new Border{Width=189,Height=216,CornerRadius=new CornerRadius(31),Background=map,BorderThickness=new Thickness(2),BorderBrush=new SolidColorBrush(Color.FromArgb(110,255,255,255)),HorizontalAlignment=HorizontalAlignment.Left,VerticalAlignment=VerticalAlignment.Bottom,Margin=new Thickness(20,0,0,16),Cursor=System.Windows.Input.Cursors.Hand,ToolTip="Kliknutí přemístí kameru  ·  V zvětší mapu",Visibility=Visibility.Collapsed};
    var layer=new Grid();
    var marker=new TextBlock{Text="◉",FontSize=22,Foreground=Brushes.White,HorizontalAlignment=HorizontalAlignment.Center,VerticalAlignment=VerticalAlignment.Center,Margin=new Thickness(47,0,0,12)};
    layer.Children.Add(marker);
-   var key=new Button{Content="V",ToolTip="Zvětšit mapu Leonidy (V)",Background=Glass(),Margin=new Thickness(0,0,10,9),Padding=new Thickness(10,5,10,5),HorizontalAlignment=HorizontalAlignment.Right,VerticalAlignment=VerticalAlignment.Bottom};
+   var key=new Button{Content="V",ToolTip="Zvětšit mapu Leonidy (V)",Background=ViewResources.Glass(),Margin=new Thickness(0,0,10,9),Padding=new Thickness(10,5,10,5),HorizontalAlignment=HorizontalAlignment.Right,VerticalAlignment=VerticalAlignment.Bottom};
    key.Click+=(s,e)=>TogglePrint();layer.Children.Add(key);print.Child=layer;surface.Children.Add(print);
    print.MouseLeftButtonDown+=(s,e)=>{
     var at=e.GetPosition(print);
@@ -275,14 +291,14 @@ partial class Studio {
    if(editing)EditInterior(false);
    browsing=false;
    if(started&&ended==null)atlas_visible(0);
-   timer.Stop();landing=true;waiting=null;compact=true;studio.Frame(true);
+   timer.Stop();landing=true;waiting=null;compact=true;workspace.pages.Frame(true);
    tools.Visibility=Visibility.Collapsed;Background=Brushes.Transparent;
    leftCard.Visibility=rightCard.Visibility=bottomCard.Visibility=print.Visibility=Visibility.Visible;
    if(bigPrint)TogglePrint();LayoutFloat();
   }
   void StartAt(AtlasPoint point){
    if(landing){
-    if(!studio.RequireAtlas())return;
+    if(!workspace.RequireAtlas())return;
     waiting=point;Workspace(false);Begin();
     atlas_adjust((uint)Math.Round(speed.Value*10),0);
    }else MoveTo(point);
@@ -307,9 +323,9 @@ partial class Studio {
    speed=new Slider{Minimum=.1,Maximum=7,Value=4,Margin=new Thickness(0,5,0,8),IsMoveToPointEnabled=true};
    speed.ValueChanged+=(s,e)=>{speedText.Text=speed.Value.ToString("0.#")+" m/s";if(!syncing&&!landing)atlas_adjust((uint)Math.Round(speed.Value*10),0);};
    speedText.Text="4 m/s";details.Children.Add(speed);
-   var go=AddButton(details,"Přejít dovnitř     →",Travel);go.Background=Tide;go.Foreground=Ink;go.FontSize=15;go.Height=44;go.Margin=new Thickness(0);
+   var go=AddButton(details,"Přejít dovnitř     →",Travel);go.Background=ViewResources.Tide;go.Foreground=ViewResources.Ink;go.FontSize=15;go.Height=44;go.Margin=new Thickness(0);
    var edit=AddButton(details,"Upravit vybavení",()=>{
-    if(!studio.RequireAtlas())return;
+    if(!workspace.RequireAtlas())return;
     if(landing)waiting=shortList.SelectedItem as Entry;
     Editor();Begin();EditInterior(true);
    });
@@ -361,7 +377,8 @@ partial class Studio {
   void SyncFloat(){
    uint v=atlas_readout();bool big=(v&(1u<<29))!=0;
    var vis=big?Visibility.Collapsed:Visibility.Visible;
-   studio.header.Visibility=leftCard.Visibility=rightCard.Visibility=bottomCard.Visibility=vis;
+   workspace.pages.SetHeaderVisible(!big);
+   leftCard.Visibility=rightCard.Visibility=bottomCard.Visibility=vis;
    if((v&65535)>0){
 
     double ms=(v&65535)/10.0;syncing=true;speed.Maximum=Math.Max(7,ms);speed.Value=ms;syncing=false;
@@ -370,8 +387,8 @@ partial class Studio {
    Cutouts();
   }
   void FloatMode(bool on){
-   landing=false;print.Visibility=Visibility.Collapsed;tools.Visibility=Visibility.Visible;Background=on?Glass():Brushes.Transparent;
-   compact=on;atlas_opal(on?1:0);studio.Frame(on);
+   landing=false;print.Visibility=Visibility.Collapsed;tools.Visibility=Visibility.Visible;Background=on?ViewResources.Glass():Brushes.Transparent;
+   compact=on;atlas_opal(on?1:0);workspace.pages.Frame(on);
    oldBar.Visibility=on?Visibility.Collapsed:Visibility.Visible;
    leftCard.Visibility=rightCard.Visibility=bottomCard.Visibility=on?Visibility.Visible:Visibility.Collapsed;
    if(on){
@@ -391,7 +408,7 @@ partial class Studio {
   public bool Running {get{return started&&ended==null;}}
   public void Editor(){
    browsing=false;FloatMode(false);sideBox.Visibility=Visibility.Collapsed;
-   atlas_workspace(0);studio.Highlight(1);
+   atlas_workspace(0);workspace.pages.Highlight(Section.World);
   }
   public void Workspace(bool files){
    if(editing)EditInterior(false);
@@ -399,15 +416,15 @@ partial class Studio {
    if(files){pending=0;waiting=null;}
    FloatMode(!files);
    if(files)oldBar.Visibility=Visibility.Collapsed;
-   atlas_workspace(files?1:0);studio.Highlight(1);
+   atlas_workspace(files?1:0);workspace.pages.Highlight(Section.World);
    sideBox.Visibility=Visibility.Collapsed;
   }
-  public AtlasPanel(Studio s){
-   studio=s;Background=Brushes.Transparent;RoundSurface(plot);Foreground=Brushes.White;
+  public AtlasPanel(WorldWorkspace owner){
+   workspace=owner;Background=Brushes.Transparent;ViewResources.RoundSurface(plot);Foreground=Brushes.White;
    surface=new Grid();Content=surface;var root=new DockPanel();tools=root;surface.Children.Add(root);
    var top=new StackPanel{Orientation=Orientation.Horizontal,Margin=new Thickness(6)};
-   oldBar=new Border{Child=top,Background=Glass(),CornerRadius=new CornerRadius(25),Margin=new Thickness(0,0,0,9),Padding=new Thickness(4,0,4,0)};DockPanel.SetDock(oldBar,Dock.Top);root.Children.Add(oldBar);
-   AddButton(top,"‹  Projekty",s.OpenLanding);
+   oldBar=new Border{Child=top,Background=ViewResources.Glass(),CornerRadius=new CornerRadius(25),Margin=new Thickness(0,0,0,9),Padding=new Thickness(4,0,4,0)};DockPanel.SetDock(oldBar,Dock.Top);root.Children.Add(oldBar);
+   AddButton(top,"‹  Projekty",owner.OpenLanding);
    interiors=AddButton(top,"Upravit vybavení",()=>EditInterior(!editing));
    interiors.ToolTip="Otevřít nebo zavřít editor vybavení interiéru a export VISE";
    interiors.IsEnabled=false;
@@ -417,7 +434,7 @@ partial class Studio {
    });
    places.ToolTip="Zobrazit nebo skrýt vyhledávání a uložená místa";
    top.Children.Add(status);
-   sideBox=new Border{Child=side,Background=Glass(),CornerRadius=new CornerRadius(24),Margin=new Thickness(9,0,0,0)};DockPanel.SetDock(sideBox,Dock.Right);root.Children.Add(sideBox);root.Children.Add(host);
+   sideBox=new Border{Child=side,Background=ViewResources.Glass(),CornerRadius=new CornerRadius(24),Margin=new Thickness(9,0,0,0)};DockPanel.SetDock(sideBox,Dock.Right);root.Children.Add(sideBox);root.Children.Add(host);
    DockPanel.SetDock(controls,Dock.Top);side.Children.Add(controls);side.Children.Add(results);
    controls.Children.Add(new TextBlock{Text="Moje místa",FontFamily=new FontFamily("Georgia"),FontSize=22,Margin=new Thickness(3,8,0,8)});
    controls.Children.Add(sites);controls.Children.Add(plot);controls.Children.Add(coords);
@@ -460,7 +477,7 @@ partial class Studio {
   readonly ComboBox order=new ComboBox{Margin=new Thickness(0,8,0,2),Padding=new Thickness(6)};
   Button enter;
   void FillCatalog(){
-   var path=Path.Combine(Root,"Library","Interiors.tsv");
+   var path=Path.Combine(StudioPaths.Root,"Library","Interiors.tsv");
    if(File.Exists(path))foreach(var line in File.ReadLines(path)){
     var f=line.Split('\t'); if(f.Length!=11)continue;
     double x,y,z;int rooms,variants;
@@ -508,7 +525,7 @@ partial class Studio {
    Button b=null,c=null;
    Action<bool> show=on=>{
     panel.Visibility=on?Visibility.Visible:Visibility.Collapsed;original.Visibility=on?Visibility.Collapsed:Visibility.Visible;
-    b.Background=on?Tide:Slate;c.Background=on?Slate:Tide;b.Foreground=on?Ink:Brushes.White;c.Foreground=on?Brushes.White:Ink;
+    b.Background=on?ViewResources.Tide:ViewResources.Slate;c.Background=on?ViewResources.Slate:ViewResources.Tide;b.Foreground=on?ViewResources.Ink:Brushes.White;c.Foreground=on?Brushes.White:ViewResources.Ink;
    };
    selectSearch=show;b=AddButton(tabs,"Interiéry",()=>show(true));c=AddButton(tabs,"Moje místa",()=>show(false));
    AddButton(tabs,"✕",()=>{sideBox.Visibility=Visibility.Collapsed;host.FocusEditor();}).ToolTip="Skrýt panel míst";
@@ -518,7 +535,7 @@ partial class Studio {
    foreach(var label in new[]{"Podle názvu  A–Z","Podle kategorie","Jen se známým herním ID","Uložená místa"})order.Items.Add(label);
    order.SelectedIndex=0;top.Children.Add(total);
    var foot=new StackPanel();DockPanel.SetDock(foot,Dock.Bottom);panel.Children.Add(foot);foot.Children.Add(info);
-   enter=AddButton(foot,"Přejít dovnitř     ↵",Jump);enter.Background=Tide;enter.Foreground=Ink;
+   enter=AddButton(foot,"Přejít dovnitř     ↵",Jump);enter.Background=ViewResources.Tide;enter.Foreground=ViewResources.Ink;
    matches.ItemTemplate=(DataTemplate)System.Windows.Markup.XamlReader.Parse(@"<DataTemplate xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation'><StackPanel Width='282' Margin='5,6'><TextBlock FontWeight='SemiBold' Text='{Binding Caption}' TextTrimming='CharacterEllipsis'/><TextBlock Margin='0,3,0,0' FontSize='11' Text='{Binding Meta}' Opacity='0.8'/></StackPanel></DataTemplate>");
    ScrollViewer.SetHorizontalScrollBarVisibility(matches,ScrollBarVisibility.Disabled);
    panel.Children.Add(matches);
@@ -531,7 +548,7 @@ partial class Studio {
   }
 
   void LoadSites(){
-   var dir=Path.GetFullPath(Path.Combine(Root,"..","Projects"));
+   var dir=Path.GetFullPath(Path.Combine(StudioPaths.Root,"..","Projects"));
    if(!Directory.Exists(dir))return;
    var json=new JavaScriptSerializer{MaxJsonLength=64000000};
    foreach(var file in Directory.GetFiles(dir,"*.motionworld",SearchOption.AllDirectories)){
@@ -592,12 +609,12 @@ partial class Studio {
     EditInterior(false);checkStep=2;
    }else if(checking&&checkStep==2&&atlas_interiors_visible()==0){
     File.WriteAllText(Path.Combine(profile,"atlas-internal-check.txt"),"PASS world camera, interior panel opened and closed");
-    checking=false;studio.w.Close();return;
+    checking=false;workspace.pages.Window.Close();return;
    }
    if(ended!=null){timer.Stop();interiors.IsEnabled=false;status.Text=ended;return;}
    if(!started){
     IntPtr box=host.Container;if(box==IntPtr.Zero)return;
-    SetEffectProfile();
+    workspace.SetEffectProfile();
     Environment.SetEnvironmentVariable("OPENRAGE_CONFIG_DIR",profile);
     var worker=new System.Threading.Thread(new System.Threading.ThreadStart(()=>{
      try{ended="Atlas ukončen ("+atlas_run(box)+")";}
@@ -610,7 +627,7 @@ partial class Studio {
    if(compact)SyncFloat();
    else {
     uint flags=atlas_readout();
-    if((flags&(1u<<31))!=0)studio.OpenBrowser(false);
+    if((flags&(1u<<31))!=0)workspace.OpenBrowser(false);
     if((flags&(1u<<30))!=0){
      if(sideBox.IsVisible){sideBox.Visibility=Visibility.Collapsed;host.FocusEditor();}
      else {var f=SearchBox();if(f!=null){f.Focus();f.SelectAll();}}
@@ -636,6 +653,6 @@ partial class Studio {
    }else if(pending!=0&&(DateTime.UtcNow-requested).TotalSeconds>15)status.Text="Čekám na načtení světa…";
   }
   public void Shutdown(){timer.Stop();if(started&&ended==null)atlas_visible(-1);}
-  public void Release(){timer.Stop();studio.Frame(false);if(started&&ended==null)atlas_visible(0);}
+  public void Release(){timer.Stop();workspace.pages.Frame(false);if(started&&ended==null)atlas_visible(0);}
  }
 }

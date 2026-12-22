@@ -9,7 +9,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Web.Script.Serialization;
 
-partial class Studio {
+sealed partial class AnimationController {
  readonly List<Item> playlist=new List<Item>();
  int generation;
  int prepared=-1;
@@ -80,7 +80,7 @@ partial class Studio {
     if(Together()&&!duo&&clipsNow.Any(i=>i.Grouped))throw new InvalidDataException("Sestava obsahuje i sólo. Vypni Spojit role, nebo vyber jen párové klipy.");
     int fade=FadeFrames();bool ik=UseIK();
     if(duo)L("Status").Text="Spojuji role…";
-    var data=await Task.Run(()=>duo?DuoAsset(clipsNow,who,fade,ik,source.Token):Asset.FetchCommand(Root,command,source.Token),source.Token);
+    var data=await Task.Run(()=>duo?DuoAsset(clipsNow,who,fade,ik,source.Token):Asset.FetchCommand(StudioPaths.Root,command,source.Token),source.Token);
     if(source.IsCancellationRequested||version!=generation||active!=source)return;
     if(data.Starts.Length!=clipsNow.Length)throw new InvalidDataException("Nesouhlasí počet klipů.");
     main=data;main.Mount();content.Children.Add(data.Group);prepared=version;
@@ -91,16 +91,16 @@ partial class Studio {
     L("Status").Text=(data.Partner==null?"":DuoText(data)+"   ·   ")+(UseIK()?"IK zapnuto":"IK vypnuto")+"   ·   "+data.Frames+" snímků při 24 fps"+(data.Stride>1?"   ·   náhled po "+data.Stride+" snímcích":"");
    }
    if(send){
-    if(source.IsCancellationRequested||page!=null)return;
+    if(source.IsCancellationRequested||!pages.IsHome)return;
     var file=Path.Combine(Path.GetTempPath(),"MotionStudio-"+Guid.NewGuid().ToString("N")+".json");
     var data=main;bool solve=UseIK();
     await Task.Run(()=>WriteSequence(file,data,clipsNow,solve),source.Token);
-    if(source.IsCancellationRequested||page!=null||active!=source){File.Delete(file);return;}
-    var start=new ProcessStartInfo(BlenderPath,"--factory-startup --disable-autoexec --python \""+Path.Combine(Root,"Blender","Sequence.py")+"\" -- \""+file+"\""){UseShellExecute=false};
+    if(source.IsCancellationRequested||!pages.IsHome||active!=source){File.Delete(file);return;}
+    var start=new ProcessStartInfo(paths.BlenderPath,"--factory-startup --disable-autoexec --python \""+Path.Combine(StudioPaths.Root,"Blender","Sequence.py")+"\" -- \""+file+"\""){UseShellExecute=false};
     try{using(var child=Process.Start(start)){}}
     catch{File.Delete(file);throw;}
     L("Status").Text="Spouštím Blender se sestavou na referenční kostře.";
-   }else if(page==null){Seek(0);SetPlaying(true);}
+   }else if(pages.IsHome){Seek(0);SetPlaying(true);}
   }catch(Exception e){if(active==source&&!source.IsCancellationRequested)L("Status").Text="Sestava • "+e.Message;}
   finally{if(active==source){making=false;QueueButtons();}}
  }
@@ -113,42 +113,42 @@ partial class Studio {
   using(var writer=new StreamWriter(f))writer.Write(json);
  }
 
- void TestMix(){
-  var catalog=Item.Load(Path.Combine(Root,"Library","cliplist.tsv"),false);
+ public void TestMix(){
+  var catalog=Item.Load(Path.Combine(StudioPaths.Root,"Library","cliplist.tsv"),false);
   D("Blend").SelectedIndex=6;
-  Check(FadeFrames()==-1,"automatic selection");
+  Checks.Require(FadeFrames()==-1,"automatic selection");
   var transition=new[]{"48:29:1","179:1479:0"}.Select(id=>catalog.First(i=>i.Id==id)).ToArray();
-  var preview=Asset.FetchCommand(Root,Args(transition,"vicki",FadeFrames(),true),CancellationToken.None);
-  Check(preview.Starts.Length==2&&preview.Starts[1]>=46&&preview.Starts[1]<=67&&preview.Frames==preview.Starts[1]+144,"automatic overlap");
-  File.WriteAllText(Path.Combine(Root,"transition.log"),"PASS overlap "+(70-preview.Starts[1]));
+  var preview=Asset.FetchCommand(StudioPaths.Root,Args(transition,"vicki",FadeFrames(),true),CancellationToken.None);
+  Checks.Require(preview.Starts.Length==2&&preview.Starts[1]>=46&&preview.Starts[1]<=67&&preview.Frames==preview.Starts[1]+144,"automatic overlap");
+  File.WriteAllText(Path.Combine(StudioPaths.Root,"transition.log"),"PASS overlap "+(70-preview.Starts[1]));
   D("Blend").SelectedIndex=2;
   var chosen=new[]{"9:54:0","159:156:16","9:75:2"}.Select(id=>catalog.First(i=>i.Id==id)).ToArray();
   foreach(var clip in chosen){current=clip;QueueButtons();B("AddClip").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));}
-  Check(playlist.SequenceEqual(chosen)&&D("Order").SelectedIndex==2,"selection");
-  MoveClip(-1);Check(playlist[1]==chosen[2],"order");MoveClip(1);
-  Check(playlist.SequenceEqual(chosen),"restore");
-  var loaded=Asset.FetchCommand(Root,Args(playlist.ToArray(),"vicki",6,true),CancellationToken.None);
-  Check(loaded.Starts.SequenceEqual(new[]{0,90,123})&&loaded.Frames==219,"timeline "+string.Join(",",loaded.Starts)+" frames "+loaded.Frames);
-  Check(loaded.Sequence.Count==219&&loaded.Sequence.All(f=>f.Length==45),"samples");
-  loaded.Mount();loaded.Show(loaded.Duration);Check(loaded.last==loaded.Data.Count-1,"last");
+  Checks.Require(playlist.SequenceEqual(chosen)&&D("Order").SelectedIndex==2,"selection");
+  MoveClip(-1);Checks.Require(playlist[1]==chosen[2],"order");MoveClip(1);
+  Checks.Require(playlist.SequenceEqual(chosen),"restore");
+  var loaded=Asset.FetchCommand(StudioPaths.Root,Args(playlist.ToArray(),"vicki",6,true),CancellationToken.None);
+  Checks.Require(loaded.Starts.SequenceEqual(new[]{0,90,123})&&loaded.Frames==219,"timeline "+string.Join(",",loaded.Starts)+" frames "+loaded.Frames);
+  Checks.Require(loaded.Sequence.Count==219&&loaded.Sequence.All(f=>f.Length==45),"samples");
+  loaded.Mount();loaded.Show(loaded.Duration);Checks.Require(loaded.last==loaded.Data.Count-1,"last");
   foreach(var frame in loaded.Sequence){
    foreach(var pair in new[]{new[]{3,11},new[]{11,13},new[]{4,12},new[]{12,14},new[]{5,7},new[]{7,9},new[]{6,8},new[]{8,10}}){
     double d=Math.Sqrt(Enumerable.Range(0,3).Sum(i=>Math.Pow(frame[pair[0]*3+i]-frame[pair[1]*3+i],2)));
-    Check(d>.07&&d<.85,"limb "+d);
+    Checks.Require(d>.07&&d<.85,"limb "+d);
    }
   }
-  var testDir=Path.Combine(Root,"checks-"+Guid.NewGuid().ToString("N"));
+  var testDir=Path.Combine(StudioPaths.Root,"checks-"+Guid.NewGuid().ToString("N"));
   Directory.CreateDirectory(testDir);
   WriteSequence(Path.Combine(testDir,"mix.json"),loaded,chosen,true);
-  var cut=Asset.FetchCommand(Root,Args(chosen,"mandy",0,false),CancellationToken.None);
-  Check(cut.Starts.SequenceEqual(new[]{0,96,135})&&cut.Frames==231,"hard cuts");
+  var cut=Asset.FetchCommand(StudioPaths.Root,Args(chosen,"mandy",0,false),CancellationToken.None);
+  Checks.Require(cut.Starts.SequenceEqual(new[]{0,96,135})&&cut.Frames==231,"hard cuts");
   WriteSequence(Path.Combine(testDir,"cut.json"),cut,chosen,false);
-  var single=Asset.Fetch(Root,chosen[1],"vicki",CancellationToken.None,true);
+  var single=Asset.Fetch(StudioPaths.Root,chosen[1],"vicki",CancellationToken.None,true);
   single.Mount();single.Show(single.Duration*.5);
-  Check(single.Frames==40&&Math.Abs(single.Duration-1.633)<.001&&single.HeadFrames.Count==single.Data.Count&&!single.Group.Bounds.IsEmpty,"single IK "+single.Frames+" frames "+single.Duration);
-  var custom=Asset.FetchCommand(Root,Args(new[]{catalog.First(x=>x.Id=="vise:hc_sit"),catalog.First(x=>x.Id=="vise:hc_rise")},"mandy",6,true),CancellationToken.None);
-  Check(custom.Starts.SequenceEqual(new[]{0,80})&&custom.Frames==166,"VISE join");
-  File.WriteAllText(Path.Combine(Root,"check-dir.txt"),testDir);
-  File.WriteAllText(Path.Combine(Root,"mix.log"),"PASS single IK, VISE join, hard cut, order, 3 clips, 2 overlaps, 219 poses, 8 limb lengths, last frame, stride "+loaded.Stride);
+  Checks.Require(single.Frames==40&&Math.Abs(single.Duration-1.633)<.001&&single.HeadFrames.Count==single.Data.Count&&!single.Group.Bounds.IsEmpty,"single IK "+single.Frames+" frames "+single.Duration);
+  var custom=Asset.FetchCommand(StudioPaths.Root,Args(new[]{catalog.First(x=>x.Id=="vise:hc_sit"),catalog.First(x=>x.Id=="vise:hc_rise")},"mandy",6,true),CancellationToken.None);
+  Checks.Require(custom.Starts.SequenceEqual(new[]{0,80})&&custom.Frames==166,"VISE join");
+  File.WriteAllText(Path.Combine(StudioPaths.Root,"check-dir.txt"),testDir);
+  File.WriteAllText(Path.Combine(StudioPaths.Root,"mix.log"),"PASS single IK, VISE join, hard cut, order, 3 clips, 2 overlaps, 219 poses, 8 limb lengths, last frame, stride "+loaded.Stride);
  }
 }

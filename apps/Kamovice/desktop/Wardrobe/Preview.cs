@@ -11,7 +11,7 @@ using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Media.Media3D;
 
-partial class Studio {
+sealed partial class WardrobeController {
  public class Response {public Look look{get;set;}}
  public class Look {public string fit{get;set;} public string model{get;set;} public Outfit[] outfits{get;set;}}
  public class Outfit {public string label{get;set;} public Piece[] parts{get;set;}}
@@ -27,7 +27,7 @@ partial class Studio {
  }
  static Look ReadLook(string model,CancellationToken cancel){
   if(!ValidPed(model))throw new InvalidDataException("Neplatný model.");
-  string local=Path.Combine(Root,"Library","LooksHD",model+".json");
+  string local=Path.Combine(StudioPaths.Root,"Library","LooksHD",model+".json");
   if(File.Exists(local)){
    try{return Decode(File.ReadAllText(local),model);}
    catch(IOException){}catch(InvalidDataException){}catch(ArgumentException){}catch(InvalidOperationException){}
@@ -35,7 +35,7 @@ partial class Studio {
   cancel.ThrowIfCancellationRequested();
   throw new InvalidDataException("Pro tuto položku chybí místní 3D sestava.");
  }
- static Dictionary<string,Item> PartsIndex(List<Item> items){
+ static Dictionary<string,Item> PartsIndex(IEnumerable<Item> items){
   var map=new Dictionary<string,Item>(StringComparer.OrdinalIgnoreCase);
   foreach(var x in items.Where(x=>x.Id.StartsWith("packs.rpf:")&&x.Group=="Postavy")){
    bool hi=x.Name.EndsWith("+hi",StringComparison.OrdinalIgnoreCase);
@@ -44,6 +44,13 @@ partial class Studio {
    if(System.Text.RegularExpressions.Regex.IsMatch(key,@"^[0-9]{6}_[0-9a-fA-F]{16}$")){var guid="@"+key.Substring(7);if(hi||!map.ContainsKey(guid))map[guid]=x;}
   }
   return map;
+ }
+ Task<Dictionary<string,Item>> partsIndex;
+ public async Task<Dictionary<string,Item>> WardrobeIndex(){
+  if(library.Models.Count==0)await library.EnsureLoaded();
+  if(partsIndex==null||partsIndex.IsFaulted||partsIndex.IsCanceled)
+   partsIndex=Task.Run(()=>PartsIndex(library.Models),library.Token);
+  return await partsIndex;
  }
  static readonly string[] JointNames={"SKEL_Pelvis","SKEL_Spine2","SKEL_Head","SKEL_L_UpperArm","SKEL_R_UpperArm","SKEL_L_Thigh","SKEL_R_Thigh","SKEL_L_Calf","SKEL_R_Calf","SKEL_L_Foot","SKEL_R_Foot"};
  sealed class Reference {
@@ -102,7 +109,7 @@ partial class Studio {
   return fallback;
  }
  static readonly Lazy<Piece[]> WardData=new Lazy<Piece[]>(()=>{
-  string file=Path.Combine(Root,"Library","WardItems.jsonl");
+  string file=Path.Combine(StudioPaths.Root,"Library","WardItems.jsonl");
   if(!File.Exists(file))return new Piece[0];
   var decoder=new JavaScriptSerializer();
   return File.ReadLines(file).Where(line=>line.Length>0).Select(line=>decoder.Deserialize<Piece>(line)).Where(p=>p!=null&&p.drawable!=null&&p.slot!=null).ToArray();
@@ -234,7 +241,7 @@ partial class Studio {
   byte[] Request(Item item,string command,CancellationToken token){
    if(!Item.Safe(item.Id))throw new InvalidDataException("Neplatné ID.");
    if(proc==null){
-    proc=Process.Start(new ProcessStartInfo(Path.Combine(Root,"Engine","motionparts.exe")){UseShellExecute=false,CreateNoWindow=true,RedirectStandardInput=true,RedirectStandardOutput=true,WorkingDirectory=Root});
+    proc=Process.Start(new ProcessStartInfo(Path.Combine(StudioPaths.Root,"Engine","motionparts.exe")){UseShellExecute=false,CreateNoWindow=true,RedirectStandardInput=true,RedirectStandardOutput=true,WorkingDirectory=StudioPaths.Root});
     reader=new BinaryReader(proc.StandardOutput.BaseStream);
     proc.PriorityClass=ProcessPriorityClass.BelowNormal;
    }
@@ -353,7 +360,7 @@ partial class Studio {
   readonly System.Windows.Controls.Primitives.UniformGrid cards;
   readonly TextBlock status,heading;
   readonly ComboBox choice;
-  readonly Studio studio;
+  readonly WardrobeController controller;
   readonly PartsReader worker=new PartsReader();
   readonly SemaphoreSlim gate=new SemaphoreSlim(1);
   readonly Dictionary<string,Look> recent=new Dictionary<string,Look>();
@@ -369,8 +376,8 @@ partial class Studio {
   bool pan;
   Rect3D poseBounds=Rect3D.Empty;
   bool updating; internal bool Updating {get{return updating;}}
-  internal Preview(UserControl window,Studio owner){
-   win=window;studio=owner;screen=(Grid)win.FindName("Screen");cards=(System.Windows.Controls.Primitives.UniformGrid)win.FindName("Cards");
+  internal Preview(UserControl window,WardrobeController owner,Dictionary<string,Item> readyIndex=null){
+   win=window;controller=owner;index=readyIndex;screen=(Grid)win.FindName("Screen");cards=(System.Windows.Controls.Primitives.UniformGrid)win.FindName("Cards");
    status=(TextBlock)win.FindName("State");heading=(TextBlock)win.FindName("Active");choice=(ComboBox)win.FindName("Looks");
    skeleton=(Button)win.FindName("Bones");
    skeleton.Click+=(s,e)=>{if(bones!=null)Show(focus==bones?scene:bones);};
@@ -401,10 +408,10 @@ partial class Studio {
    Fill=new RadialGradientBrush(Color.FromArgb(195,22,9,13),Color.FromArgb(0,22,9,13))
   };
   void ClubBackground(){
-   using(var stream=typeof(Studio).Assembly.GetManifestResourceStream("Club.jpg")){
+   using(var stream=typeof(WardrobeController).Assembly.GetManifestResourceStream("Club.jpg")){
     club.ImageSource=System.Windows.Media.Imaging.BitmapFrame.Create(stream,System.Windows.Media.Imaging.BitmapCreateOptions.None,System.Windows.Media.Imaging.BitmapCacheOption.OnLoad);
    }
-   using(var stream=typeof(Studio).Assembly.GetManifestResourceStream("ClubWide.png")){
+   using(var stream=typeof(WardrobeController).Assembly.GetManifestResourceStream("ClubWide.png")){
     extension.ImageSource=System.Windows.Media.Imaging.BitmapFrame.Create(stream,System.Windows.Media.Imaging.BitmapCreateOptions.None,System.Windows.Media.Imaging.BitmapCacheOption.OnLoad);
    }
    screen.Background=extension;
@@ -546,7 +553,7 @@ partial class Studio {
      }
      string match="";
      if(wardrobeId!=null){
-      string recipe=Path.Combine(Root,"Library","outfits.tsv");
+      string recipe=Path.Combine(StudioPaths.Root,"Library","outfits.tsv");
       var row=File.Exists(recipe)?File.ReadLines(recipe).FirstOrDefault(s=>s.StartsWith(wardrobeId+"\t",StringComparison.OrdinalIgnoreCase)):null;
       match="   ·   bez shody";
       if(row!=null){
@@ -561,15 +568,12 @@ partial class Studio {
       choice.ItemsSource=look.outfits.Select((o,i)=>(i+1)+"   ·   "+o.label).ToArray();
       choice.SelectedIndex=variant<look.outfits.Length?variant:0;
      }finally{updating=false;}
-     studio.variants[p.Id]=choice.SelectedIndex;}
+     controller.variants[p.Id]=choice.SelectedIndex;}
      var outfit=look.outfits[choice.SelectedIndex];
      currentLook=look;
      outfit=Layered(outfit);
      var nextHeading=changes.Count>0?"Vlastní kombinace   ·   "+changes.Count+(changes.Count==1?" změna":changes.Count<5?" změny":" změn"):outfit.label+match;if(!reuse)Inventory(look);
-     if(index==null){
-      var list=studio.models;
-      index=await Task.Run(()=>PartsIndex(list.Count>0?list:Item.Load(Path.Combine(Root,"Library","models.tsv"),true)),token);
-     }
+     if(index==null)index=await controller.WardrobeIndex();
      token.ThrowIfCancellationRequested();worker.BeginOutfit(outfit,reuse);worker.bodyRig=reuse?rig:null;
      int missed=0,mapped=0,hi=0,substitutes=0,pixels=0;
      Item body;
@@ -577,7 +581,7 @@ partial class Studio {
       try{
        var sk=await Task.Run(()=>worker.Bones(body,token),token);
        token.ThrowIfCancellationRequested();
-       LinkBody(sk);worker.bodyRig=rig=body.Id;bones=RigModel(sk.Points,sk.Edges,.009);
+       LinkBody(sk);worker.bodyRig=rig=body.Id;bones=RigGeometry.Create(sk.Points,sk.Edges,.009);
        skeleton.ToolTip=body.Name+"   ·   "+sk.Names.Length+" kostí   ·   hlavní vazby SKEL";
        skeleton.IsEnabled=true;
       }catch(InvalidDataException){skeleton.ToolTip="Kostra není dostupná.";}
@@ -652,34 +656,34 @@ partial class Studio {
  }
 }
 
-partial class Studio {
- void CheckParts(){
-  var people=File.ReadLines(Path.Combine(Root,"Library","cast.tsv")).Select(Person.Parse).ToList();
-  Check(people.Count==2960&&people.All(p=>p!=null)&&people.Count(p=>p.Source=="Local")==2631&&people.Select(p=>p.Id).Distinct().Count()==people.Count,"reference cast");
-  var sets=File.ReadAllLines(Path.Combine(Root,"Library","wardrobe.tsv"));
-  Check(sets.Count(x=>x.Contains("cs_mandy"))==3&&sets.Count(x=>x.Contains("cs_vicki"))==2,"reference wardrobe");
-  var map=PartsIndex(Item.Load(Path.Combine(Root,"Library","models.tsv"),true));
+sealed partial class WardrobeController {
+ public void CheckParts(){
+  var people=File.ReadLines(Path.Combine(StudioPaths.Root,"Library","cast.tsv")).Select(Person.Parse).ToList();
+  Checks.Require(people.Count==2960&&people.All(p=>p!=null)&&people.Count(p=>p.Source=="Local")==2631&&people.Select(p=>p.Id).Distinct().Count()==people.Count,"reference cast");
+  var sets=File.ReadAllLines(Path.Combine(StudioPaths.Root,"Library","wardrobe.tsv"));
+  Checks.Require(sets.Count(x=>x.Contains("cs_mandy"))==3&&sets.Count(x=>x.Contains("cs_vicki"))==2,"reference wardrobe");
+  var map=PartsIndex(Item.Load(Path.Combine(StudioPaths.Root,"Library","models.tsv"),true));
   var reports=new List<string>();
-  Check(map["cs_vicki_head_fr1_cau_000_m_full"].Name.EndsWith("+hi"),"prefer HD");
-  Check(map["ambient_femalebody"].Id=="packs.rpf:26:255","normal detail fallback");
+  Checks.Require(map["cs_vicki_head_fr1_cau_000_m_full"].Name.EndsWith("+hi"),"prefer HD");
+  Checks.Require(map["ambient_femalebody"].Id=="packs.rpf:26:255","normal detail fallback");
   int score;
   var cases=new[]{new Outfit{parts=new[]{new Piece{item="abc"}}},new Outfit{parts=new[]{new Piece{item="abc"},new Piece{item="DEF"}}}};
-  Check(Preview.BestMatch(cases,new[]{"ABC","def","123"},out score)==1&&score==2,"wardrobe partial");
-  Check(Preview.BestMatch(cases,new[]{"ABC","def"},out score)==1&&score==2,"wardrobe full");
-  Check(people.Single(p=>p.Id=="cs_vicki").Matches("viki shorts"),"clothing search");
+  Checks.Require(Preview.BestMatch(cases,new[]{"ABC","def","123"},out score)==1&&score==2,"wardrobe partial");
+  Checks.Require(Preview.BestMatch(cases,new[]{"ABC","def"},out score)==1&&score==2,"wardrobe full");
+  Checks.Require(people.Single(p=>p.Id=="cs_vicki").Matches("viki shorts"),"clothing search");
   using(var timer=new CancellationTokenSource(60000))
   using(var reader=new PartsReader()){
    foreach(string body in new[]{"ambient_femalebody","ambient_malebody","ambient_kidbody","ambient_infantbody"}){
     var sk=reader.Bones(map[body],timer.Token);
-    Check(JointNames.All(n=>sk.Names.Contains(n))&&sk.Edges.Length>30,body+" bones");
-    Check(RigModel(sk.Points,sk.Edges,.009).Bounds.SizeZ>.25,body+" pose");
+    Checks.Require(JointNames.All(n=>sk.Names.Contains(n))&&sk.Edges.Length>30,body+" bones");
+    Checks.Require(RigGeometry.Create(sk.Points,sk.Edges,.009).Bounds.SizeZ>.25,body+" pose");
     reports.Add(body+" "+sk.Names.Length+" bones "+sk.Edges.Length/2+" links");
    }
    foreach(string id in new[]{"cs_abe_gonzales","cs_mandy","cs_vicki","cs_ali","a_f_m_aa_corporate_formal_mixed_high_00"}){
     var watch=Stopwatch.StartNew();
     var person=people.Single(x=>x.Id==id);
     var look=ReadLook(person.Target,timer.Token);
-    Check(look.outfits.Length==person.Count,id+" count");
+    Checks.Require(look.outfits.Length==person.Count,id+" count");
     var scene=new Model3DGroup();
     reader.BeginOutfit(look.outfits[0]);int hits=0,textures=0;
     foreach(var piece in Pieces(look.outfits[0])){
@@ -688,25 +692,24 @@ partial class Studio {
      if(HasMap(part))textures++;
      if(piece.slot=="head"&&(id=="cs_vicki"||id=="cs_mandy")){
       var head=(GeometryModel3D)part.Children[0];var geometry=(MeshGeometry3D)head.Geometry;
-      Check(item.Name.EndsWith("+hi")&&HasMap(part)&&geometry.Positions.Count==8983&&geometry.TriangleIndices.Count==39960&&geometry.Normals.Count==8983&&geometry.TextureCoordinates.Count==8983,id+" HD");
+      Checks.Require(item.Name.EndsWith("+hi")&&HasMap(part)&&geometry.Positions.Count==8983&&geometry.TriangleIndices.Count==39960&&geometry.Normals.Count==8983&&geometry.TextureCoordinates.Count==8983,id+" HD");
       var image=(ImageBrush)BaseBrush(head);
-      Check(image.ImageSource.Width>=1024&&image.ImageSource.Width<=2048,id+" face map");
+      Checks.Require(image.ImageSource.Width>=1024&&image.ImageSource.Width<=2048,id+" face map");
      }
      if(piece.slot=="hair"&&(id=="cs_vicki"||id=="cs_mandy"||id=="cs_ali")){
-      Check(!part.Bounds.IsEmpty&&part.Bounds.Z+part.Bounds.SizeZ>.68&&part.Bounds.Z+part.Bounds.SizeZ<.85,id+" hair");
+      Checks.Require(!part.Bounds.IsEmpty&&part.Bounds.Z+part.Bounds.SizeZ>.68&&part.Bounds.Z+part.Bounds.SizeZ<.85,id+" hair");
       reports.Add(id+" hair "+part.Bounds);
      }
-     if(id=="cs_vicki"&&piece.slot=="bottom")Check(item.Id=="packs.rpf:52:1217"&&!part.Bounds.IsEmpty,"guid fallback");
+     if(id=="cs_vicki"&&piece.slot=="bottom")Checks.Require(item.Id=="packs.rpf:52:1217"&&!part.Bounds.IsEmpty,"guid fallback");
      if(!part.Bounds.IsEmpty){scene.Children.Add(part);hits++;}
     }
-    if(id=="cs_vicki"||id=="cs_mandy")Check(hits>=11,id+" complete");
-    Check(hits>=3&&scene.Bounds.SizeZ>.3,id+" geometry "+hits);
-    var view=View(scene);Frame(view,scene,.2,1);Check(view.Camera!=null,"camera");
-    Check(textures>0,id+" material");reports.Add(id+" textures="+textures+" pieces="+hits+" "+watch.ElapsedMilliseconds+" ms "+scene.Bounds);
+    if(id=="cs_vicki"||id=="cs_mandy")Checks.Require(hits>=11,id+" complete");
+    Checks.Require(hits>=3&&scene.Bounds.SizeZ>.3,id+" geometry "+hits);
+    var view=View(scene);Frame(view,scene,.2,1);Checks.Require(view.Camera!=null,"camera");
+    Checks.Require(textures>0,id+" material");reports.Add(id+" textures="+textures+" pieces="+hits+" "+watch.ElapsedMilliseconds+" ms "+scene.Bounds);
    }
   }
-  models=Item.Load(Path.Combine(Root,"Library","models.tsv"),true);
-  var shell=CastWindow();var panel=new Preview(shell,this);
+  var shell=CastWindow();var panel=new Preview(shell,this,map);
   var frame=new System.Windows.Threading.DispatcherFrame();
   var clock=new System.Windows.Threading.DispatcherTimer{Interval=TimeSpan.FromMilliseconds(100)};
   var elapsed=Stopwatch.StartNew();
@@ -718,25 +721,24 @@ partial class Studio {
   }));
   clock.Start();System.Windows.Threading.Dispatcher.PushFrame(frame);clock.Stop();
   panel.Close();
-  Check(cards.Children.Count>=3&&((ComboBox)shell.FindName("Looks")).Items.Count==15,"cards "+((TextBlock)shell.FindName("State")).Text);
+  Checks.Require(cards.Children.Count>=3&&((ComboBox)shell.FindName("Looks")).Items.Count==15,"cards "+((TextBlock)shell.FindName("State")).Text);
   reports.Add("cards "+cards.Children.Count);
   foreach(string actorId in new[]{"mandy","vicki"}){
-   var clip=Asset.Fetch(Root,new Item{Id="9:54:0"},actorId,CancellationToken.None);
-   Check(clip.Frames>1&&clip.HeadFrames.Count==clip.Data.Count&&clip.Parts.Last().Base.Count>20000,"clip hair");
+   var clip=Asset.Fetch(StudioPaths.Root,new Item{Id="9:54:0"},actorId,CancellationToken.None);
+   Checks.Require(clip.Frames>1&&clip.HeadFrames.Count==clip.Data.Count&&clip.Parts.Last().Base.Count>20000,"clip hair");
    clip.Mount();
    foreach(double t in new[]{0.0,clip.Duration*.5,clip.Duration}){
     clip.Show(t);
     var head=clip.Parts[1].Mesh.Positions;
     var start=clip.Parts[1].Base[0];
     var predicted=clip.HeadFrames[clip.last].Transform(start);
-    Check((predicted-head[0]).Length<.0001,actorId+" head transform");
-    Check(clip.Group.Children.Last().Transform.Value==clip.HeadFrames[clip.last],actorId+" hair follows head");
+    Checks.Require((predicted-head[0]).Length<.0001,actorId+" head transform");
+    Checks.Require(clip.Group.Children.Last().Transform.Value==clip.HeadFrames[clip.last],actorId+" hair follows head");
    }
    reports.Add(actorId+" clip frames "+clip.Frames+" hair points "+clip.Parts.Last().Base.Count);
   }
-  Cast("cs_vicki",null);Check(page!=null&&Window.GetWindow(page)==w,"cast inline");
-  Wardrobe("cs_vicki#");Check(page.FindName("SetList") is ListBox&&Window.GetWindow(page)==w,"wardrobe inline");
-  OpenView();Check(page.FindName("Zoom") is Button&&Window.GetWindow(page)==w,"live inline");Home();
-  File.WriteAllLines(Path.Combine(Root,"parts.log"),reports.Concat(new[]{"PASS"}));
+  Open("cs_vicki");Checks.Require(pages.Current!=null&&Window.GetWindow(pages.Current)==pages.Window,"cast inline");
+  Open("cs_vicki");Checks.Require(pages.Current.FindName("SetList") is ListBox&&Window.GetWindow(pages.Current)==pages.Window,"wardrobe inline");
+  File.WriteAllLines(Path.Combine(StudioPaths.Root,"parts.log"),reports.Concat(new[]{"PASS"}));
  }
 }

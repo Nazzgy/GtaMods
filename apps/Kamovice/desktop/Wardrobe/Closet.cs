@@ -11,7 +11,7 @@ using System.Windows.Controls.Primitives;
 using System.Windows.Media;
 using System.Windows.Media.Media3D;
 
-partial class Studio {
+sealed partial class WardrobeController {
  sealed partial class Preview {
   Canvas anchors;
   Person person;
@@ -199,7 +199,7 @@ partial class Studio {
     host.Children.Add(win);
     options=(Border)win.FindName("Options");
     tabs=(WrapPanel)win.FindName("Subzones");products=(UniformGrid)win.FindName("Products");
-    win.PreviewMouseDown+=(s,e)=>owner.studio.RaisePane(win);
+    win.PreviewMouseDown+=(s,e)=>owner.controller.RaisePane(win);
     SetupWindow();
    Btn("CloseZone").Click+=(s,e)=>CloseZone();
 
@@ -286,7 +286,7 @@ partial class Studio {
    ((FrameworkElement)win.FindName("Pager")).Visibility=((FrameworkElement)win.FindName("ItemFilter")).Visibility=Visibility.Collapsed;
    Txt("ZoneHint").Text="Vyber kategorii oblečení nebo doplňků.";
 
-   owner.studio.RaisePane(win);options.Visibility=Visibility.Visible;Txt("ZoneName").Text=Zones[k];
+   owner.controller.RaisePane(win);options.Visibility=Visibility.Visible;Txt("ZoneName").Text=Zones[k];
    tabs.Children.Clear();
    foreach(string name in Layers[k]){
     var b=new Button{Content=name,FontSize=12,Padding=new Thickness(9,6,9,6),Margin=new Thickness(0,0,5,5)};

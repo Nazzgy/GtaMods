@@ -1,59 +1,29 @@
 using System;
-using System.IO;
 using System.Collections.Generic;
 using System.Diagnostics;
-using System.Linq;
+using System.Globalization;
+using System.IO;
+using System.Runtime.InteropServices;
+using System.Text.RegularExpressions;
 using System.Windows;
 using System.Windows.Controls;
-using System.Windows.Markup;
+using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Threading;
-using System.Windows.Interop;
-using System.Windows.Media.Imaging;
-using System.Runtime.InteropServices;
-using System.Globalization;
-using System.Text;
-using System.Text.RegularExpressions;
 
-[assembly:System.Reflection.AssemblyTitle("Kamovice")]
-[assembly:System.Reflection.AssemblyProduct("Kamovice")]
-partial class Studio {
- static void Brand(Window window){
-  using(var stream=typeof(Studio).Assembly.GetManifestResourceStream("Kamovice.ico")){
-   var icon=new IconBitmapDecoder(stream,BitmapCreateOptions.PreservePixelFormat,BitmapCacheOption.OnLoad);
-   window.Icon=icon.Frames.OrderBy(f=>Math.Abs(f.PixelWidth-48)).First();
-   var image=window.FindName("Brand") as Image;
-   if(image!=null)image.Source=window.Icon;
-  }
+sealed class LiveMonitor {
+ readonly PageHost pages;
+ readonly StudioPaths paths;
+ readonly Window w;
+ Window monitor;
+
+ public LiveMonitor(PageHost pages,StudioPaths paths){
+  this.pages=pages;
+  this.paths=paths;
+  w=pages.Window;
+  w.Closed+=(s,e)=>{if(monitor!=null)monitor.Close();};
  }
- Grid pages;
- UIElement home;
- UserControl page;
- Action releasePage;
- void Home(){
-  if(page==null)return;
-  var old=page;page=null;
-  var stop=releasePage;releasePage=null;
-  if(stop!=null)stop();
-  if(old==atlas)old.Visibility=Visibility.Collapsed;else pages.Children.Remove(old);home.Visibility=Visibility.Visible;Highlight(0);
- }
- void ShowPage(UserControl next,Action stop){
-  Home();SetPlaying(false);home.Visibility=Visibility.Collapsed;
-  page=next;releasePage=stop;if(!pages.Children.Contains(next))pages.Children.Add(next);
- }
- void SetupHub(){
-  Brand(w);
-  home=(UIElement)w.Content;w.Content=null;
-  pages=new Grid();pages.Children.Add(home);OpalInit();
-  w.Closed+=(s,e)=>Home();
-  // Let nested controls close their own panels before navigating away.
-  w.KeyDown+=(s,e)=>{if(page!=null&&e.Key==System.Windows.Input.Key.Escape&&!e.Handled){Home();e.Handled=true;}};
-  bind("Wardrobe",()=>Wardrobe());
-  bind("Atlas",OpenAtlas);bind("ViewGame",OpenView);
-  bind("Characters",()=>Cast(lastCast??"cs_"+actor,null));
-  bind("Paths",OpalSettings);
- }
- void Wardrobe(string filter=null,string returnTo=null){Cast(returnTo??(filter==null?lastCast:filter.TrimEnd('#'))??"cs_"+actor,null);}
+
  [StructLayout(LayoutKind.Sequential)] struct Box {public int x,y,r,b;}
  [StructLayout(LayoutKind.Sequential)] struct Thumb {public uint flags;public Box dest,src;public byte opacity;public int visible,client;}
  [StructLayout(LayoutKind.Sequential)] struct Dim {public int w,h;}
@@ -72,7 +42,7 @@ partial class Studio {
   double x=(p[0]+p[2])*dim.w/2,y=p[1]*dim.h+h*.50-(p[3]-p[1])*dim.h*.07;
   return new Box{x=(int)Math.Max(0,x-h*.285),y=(int)Math.Max(0,y-h*.5),r=(int)Math.Min(dim.w,x+h*.285),b=(int)Math.Min(dim.h,y+h*.5)};
  }
- static void TestWindowLink(){
+ public static void TestWindowLink(){
   var src=new Window{Width=320,Height=240,ShowInTaskbar=false,WindowStyle=WindowStyle.None};
   var dst=new Window{Width=320,Height=240,ShowInTaskbar=false,WindowStyle=WindowStyle.None};
   IntPtr id=IntPtr.Zero;
@@ -91,28 +61,28 @@ partial class Studio {
   var parts=match.Groups[1].Value.Split('|');
   return parts.Length==2?parts:null;
  }
- static void CheckCrop(){
-  Check(StudioBounds.EndsWith(@"\MotionStudioPair.json"),"VISE storage name");
+ public void CheckCrop(){
+  Checks.Require(paths.StudioBounds.EndsWith(@"\MotionStudioPair.json"),"VISE storage name");
   var test=ReadBoxes(@"{""once"":true,""bounds"":""0.4,0.2,0.41,0.6|-"",""trip1"":true}");
-  Check(test!=null&&ParseBounds(test[0])!=null&&test[1]=="-"&&ReadBoxes("{}")==null,"pair json");
+  Checks.Require(test!=null&&ParseBounds(test[0])!=null&&test[1]=="-"&&ReadBoxes("{}")==null,"pair json");
 
   var src=Crop(ParseBounds("0.40,0.3,0.42,0.65"),new Dim{w=3440,h=1440},1);
-  Check(src.x<1376&&src.r>1445&&src.y<432&&src.b>936,"crop");
-  Check(ParseBounds("-")==null&&ParseBounds("0,NaN,0,1")==null,"invalid bounds");
-  Check(Marshal.SizeOf(typeof(Thumb))==48,"DWM layout");
+  Checks.Require(src.x<1376&&src.r>1445&&src.y<432&&src.b>936,"crop");
+  Checks.Require(ParseBounds("-")==null&&ParseBounds("0,NaN,0,1")==null,"invalid bounds");
+  Checks.Require(Marshal.SizeOf(typeof(Thumb))==48,"DWM layout");
  }
  [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr handle);
  [DllImport("user32.dll",EntryPoint="GetForegroundWindow")] static extern IntPtr LiveForeground();
  [DllImport("user32.dll")] static extern short GetAsyncKeyState(int key);
  [DllImport("user32.dll")] static extern void keybd_event(byte key,byte scan,uint flags,UIntPtr extra);
- static bool IsLiveGame(IntPtr hwnd){
-  if(hwnd==IntPtr.Zero||IsIconic(hwnd)||string.IsNullOrEmpty(runner))return false;
+ bool IsLiveGame(IntPtr hwnd){
+  if(hwnd==IntPtr.Zero||IsIconic(hwnd)||string.IsNullOrEmpty(paths.Runner))return false;
   foreach(var proc in Process.GetProcessesByName("vodka"))using(proc){
-   if(proc.MainWindowHandle==hwnd&&string.Equals(proc.MainModule.FileName,Path.Combine(runner,"vodka.exe"),StringComparison.OrdinalIgnoreCase))return true;
+   if(proc.MainWindowHandle==hwnd&&string.Equals(proc.MainModule.FileName,Path.Combine(paths.Runner,"vodka.exe"),StringComparison.OrdinalIgnoreCase))return true;
   }
   return false;
  }
- static async System.Threading.Tasks.Task<string> LiveShortcut(IntPtr hwnd,byte key){
+ async System.Threading.Tasks.Task<string> LiveShortcut(IntPtr hwnd,byte key){
   if(!IsLiveGame(hwnd))return "Nejdřív spusť hru a obnov její okno.";
   if(!SetForegroundWindow(hwnd))return "Aktivuj okno hry a použij zkratku.";
   await System.Threading.Tasks.Task.Delay(100);
@@ -131,22 +101,21 @@ partial class Studio {
   }
   return null;
  }
- Window monitor;
  [DllImport("user32.dll")] static extern bool GetClientRect(IntPtr handle,out Box rect);
  [DllImport("user32.dll")] static extern bool IsIconic(IntPtr handle);
- void OpenMonitor(){
-  if(!LiveAvailable())return;
+ public void OpenMonitor(){
+  if(!paths.LiveAvailable(w))return;
   if(monitor!=null){monitor.WindowState=WindowState.Normal;monitor.Activate();return;}
-  var panel=new Window{Title="Kamovice  ·  Live",Icon=w.Icon,Width=740,Height=516,MinWidth=450,MinHeight=320,Background=Ink,Foreground=Brushes.White,WindowStartupLocation=WindowStartupLocation.CenterScreen};
+  var panel=new Window{Title="Kamovice  ·  Live",Icon=w.Icon,Width=740,Height=516,MinWidth=450,MinHeight=320,Background=ViewResources.Ink,Foreground=Brushes.White,WindowStartupLocation=WindowStartupLocation.CenterScreen};
   monitor=panel;
-  panel.Resources.MergedDictionaries.Add((ResourceDictionary)XamlReader.Parse(OpalStyles));
+  panel.Resources.MergedDictionaries.Add(ViewResources.LoadView<ResourceDictionary>("Styles.xaml"));
   var root=new DockPanel{Margin=new Thickness(10)};
   panel.Content=root;
   var top=new DockPanel{Margin=new Thickness(0,0,0,8)};
   DockPanel.SetDock(top,Dock.Top);root.Children.Add(top);
   var pin=new Button{Content="Připnout",ToolTip="Zobrazovat okno nad ostatními aplikacemi"};
   DockPanel.SetDock(pin,Dock.Right);top.Children.Add(pin);
-  pin.Click+=(s,e)=>{panel.Topmost=!panel.Topmost;pin.Content=panel.Topmost?"Odepnout":"Připnout";pin.Background=panel.Topmost?Tide:Slate;pin.Foreground=panel.Topmost?Ink:Brushes.White;};
+  pin.Click+=(s,e)=>{panel.Topmost=!panel.Topmost;pin.Content=panel.Topmost?"Odepnout":"Připnout";pin.Background=panel.Topmost?ViewResources.Tide:ViewResources.Slate;pin.Foreground=panel.Topmost?ViewResources.Ink:Brushes.White;};
   var options=new ComboBox{ItemsSource=new[]{"Celá hra","NPC · postava","NPC · detail","Ruční výřez"},SelectedIndex=0,Width=143,Margin=new Thickness(0,0,8,0)};
   DockPanel.SetDock(options,Dock.Right);top.Children.Add(options);
   top.Children.Add(new TextBlock{Text="●  LIVE",Foreground=Brushes.PaleTurquoise,FontWeight=FontWeights.Bold,VerticalAlignment=VerticalAlignment.Center,Margin=new Thickness(6,0,0,0)});
@@ -171,7 +140,7 @@ partial class Studio {
    line.Children.Add(new TextBlock{Text=title,FontSize=13});
    content.Children.Add(line);
    content.Children.Add(new TextBlock{Text=shortcut,FontSize=11,Foreground=Brushes.Thistle,HorizontalAlignment=HorizontalAlignment.Center,Margin=new Thickness(0,3,0,0)});
-   var btn=new Button{Content=content,Tag=shortcut,Background=Slate,ToolTip=hint+"\n"+shortcut,Padding=new Thickness(3,7,3,7),Margin=new Thickness(2,0,2,0)};
+   var btn=new Button{Content=content,Tag=shortcut,Background=ViewResources.Slate,ToolTip=hint+"\n"+shortcut,Padding=new Thickness(3,7,3,7),Margin=new Thickness(2,0,2,0)};
    System.Windows.Automation.AutomationProperties.SetName(btn,title+" "+shortcut);
    btn.Click+=async(s,e)=>{
     if(!actions.IsEnabled)return;
@@ -205,7 +174,7 @@ partial class Studio {
      retry=DateTime.UtcNow.AddSeconds(2);
      var handles=new List<IntPtr>();
      foreach(var proc in Process.GetProcessesByName("vodka"))using(proc){
-      if(proc.MainWindowHandle!=IntPtr.Zero&&string.Equals(proc.MainModule.FileName,Path.Combine(runner,"vodka.exe"),StringComparison.OrdinalIgnoreCase))handles.Add(proc.MainWindowHandle);
+      if(proc.MainWindowHandle!=IntPtr.Zero&&string.Equals(proc.MainModule.FileName,Path.Combine(paths.Runner,"vodka.exe"),StringComparison.OrdinalIgnoreCase))handles.Add(proc.MainWindowHandle);
      }
      if(handles.Count!=1){note.Text="Čekám na okno hry. Spusť ji v okně nebo bez rámečku.";return;}
      source=handles[0];
@@ -217,7 +186,7 @@ partial class Studio {
     string msg="Živý obraz hry   ·   Kolečko přiblíží, tažením posuneš výřez.";
     if(mode==1||mode==2){
      double[] coords=null;
-     string stateFile=Path.Combine(runner,"scripts",".data","KamoviceLive.json");
+     string stateFile=Path.Combine(paths.Runner,"scripts",".data","KamoviceLive.json");
      if((DateTime.UtcNow-File.GetLastWriteTimeUtc(stateFile)).TotalSeconds<2){
       var match=Regex.Match(File.ReadAllText(stateFile),@"""live""\s*:\s*""([0-4])\|([0-9.,\-]+)""");
       if(match.Success){
@@ -248,12 +217,9 @@ partial class Studio {
   panel.Show();
  }
 
- void OpenView(){LivePage(null);}
- void LivePage(string returnTo){
-
-  SetPlaying(false);
-  var win=(UserControl)XamlReader.Parse(ViewLayout);
-  ((Button)win.FindName("Back")).Click+=(sender,arg)=>{if(returnTo!=null)Cast(returnTo,null);else Home();};
+ public void OpenPage(Action back=null){
+  var win=ViewResources.LoadView<UserControl>("Monitor.xaml");
+  ((Button)win.FindName("Back")).Click+=(sender,arg)=>{if(back!=null)back();else pages.Home();};
   var clock=new DispatcherTimer{Interval=TimeSpan.FromMilliseconds(240)};
   var note=(TextBlock)win.FindName("Note");
   var cards=new[]{(Border)win.FindName("Left"),(Border)win.FindName("Right")};
@@ -262,13 +228,13 @@ partial class Studio {
   Action update=()=>{
    try{
     if(w.WindowState==WindowState.Minimized||!win.IsVisible){clear();return;}
-    if(String.IsNullOrEmpty(runner)){clear();note.Text="Pro živý přenos vyber v Nastavení přes Změnit cesty spouštěč vodka.exe.";return;}
-    if((DateTime.UtcNow-File.GetLastWriteTimeUtc(StudioBounds)).TotalSeconds>4){clear();note.Text="Čekám na VISE. Ve hře použij Ctrl + Shift + F9 a namiř kameru na postavy.";return;}
-    var a=ReadBoxes(File.ReadAllText(StudioBounds));if(a==null){clear();note.Text="Čekám na polohu obou postav.";return;}
+    if(String.IsNullOrEmpty(paths.Runner)){clear();note.Text="Pro živý přenos vyber v Nastavení přes Změnit cesty spouštěč vodka.exe.";return;}
+    if((DateTime.UtcNow-File.GetLastWriteTimeUtc(paths.StudioBounds)).TotalSeconds>4){clear();note.Text="Čekám na VISE. Ve hře použij Ctrl + Shift + F9 a namiř kameru na postavy.";return;}
+    var a=ReadBoxes(File.ReadAllText(paths.StudioBounds));if(a==null){clear();note.Text="Čekám na polohu obou postav.";return;}
     if(ids[0]==IntPtr.Zero){
      var handles=new List<IntPtr>();
      foreach(var proc in Process.GetProcessesByName("vodka"))using(proc){
-      if(proc.MainWindowHandle!=IntPtr.Zero&&string.Equals(proc.MainModule.FileName,Path.Combine(runner,"vodka.exe"),StringComparison.OrdinalIgnoreCase))handles.Add(proc.MainWindowHandle);
+      if(proc.MainWindowHandle!=IntPtr.Zero&&string.Equals(proc.MainModule.FileName,Path.Combine(paths.Runner,"vodka.exe"),StringComparison.OrdinalIgnoreCase))handles.Add(proc.MainWindowHandle);
      }
      if(handles.Count!=1){note.Text="Čekám na jedno okno hry.";return;}
      for(int i=0;i<2;i++)Marshal.ThrowExceptionForHR(DwmRegisterThumbnail(new WindowInteropHelper(w).Handle,handles[0],out ids[i]));
@@ -293,13 +259,8 @@ partial class Studio {
    }catch(Exception e){clear();note.Text="Přenos pozastaven. "+e.Message;}
   };
   ((Button)win.FindName("Zoom")).Click+=(sender,arg)=>{zoom=zoom==1?1.8:1;((Button)sender).Content=zoom==1?"Detail":"Celá postava";update();};
-  win.Loaded+=(sender,arg)=>{if(page!=win)return;clock.Tick+=(s,e)=>update();update();clock.Start();};
+  win.Loaded+=(sender,arg)=>{if(pages.Current!=win)return;clock.Tick+=(s,e)=>update();update();clock.Start();};
   EventHandler change=(sender,arg)=>{if(w.WindowState==WindowState.Minimized){clock.Stop();clear();}else clock.Start();};
-  w.StateChanged+=change;ShowPage(win,()=>{w.StateChanged-=change;clock.Stop();clear();});Highlight(5);
+  w.StateChanged+=change;pages.Show(win,()=>{w.StateChanged-=change;clock.Stop();clear();},Section.Live);
  }
- const string ViewLayout=@"<UserControl xmlns=""http://schemas.microsoft.com/winfx/2006/xaml/presentation"" xmlns:x=""http://schemas.microsoft.com/winfx/2006/xaml"" Background=""Transparent"" Foreground=""#EFF8FF"" FontSize=""14""><Border Background=""#DF291D45"" CornerRadius=""25"" Padding=""20""><DockPanel>
- <DockPanel DockPanel.Dock=""Top""><Button Name=""Back"" DockPanel.Dock=""Right"" Padding=""12,5"" Margin=""10,0,0,0"">Zpět</Button><Button Name=""Zoom"" DockPanel.Dock=""Right"" Padding=""12,5"">Detail</Button><TextBlock Foreground=""White"" FontFamily=""Georgia"" FontSize=""24"">Živý obraz</TextBlock></DockPanel>
- <TextBlock Name=""Note"" DockPanel.Dock=""Bottom"" Margin=""0,14,0,0"" TextWrapping=""Wrap""/>
- <UniformGrid Columns=""2"" Margin=""0,12,0,0""><DockPanel Margin=""0,0,5,0""><TextBlock DockPanel.Dock=""Top"" Margin=""4,5"" Text=""Mandy""/><Border Name=""Left"" CornerRadius=""19"" Background=""#231732""><TextBlock VerticalAlignment=""Center"" HorizontalAlignment=""Center"" Foreground=""#A8BBD3"">Mimo záběr</TextBlock></Border></DockPanel>
- <DockPanel Margin=""5,0,0,0""><TextBlock DockPanel.Dock=""Top"" Margin=""4,5"" Text=""Viki""/><Border Name=""Right"" CornerRadius=""19"" Background=""#231732""><TextBlock VerticalAlignment=""Center"" HorizontalAlignment=""Center"" Foreground=""#A8BBD3"">Mimo záběr</TextBlock></Border></DockPanel></UniformGrid></DockPanel></Border></UserControl>";
 }

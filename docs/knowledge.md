@@ -18,6 +18,30 @@ The platform covers the offline CLI, templates, shared modules, developer profil
 | **Unverified** | The named outcome needs direct evidence. |
 | **Known issue** | Prior evidence documents a failure mode. Keep its trigger and regression check together. |
 
+### Kamovice Preview 3.2 installer
+
+**Verified offline on local changes to `d1b34ab`.** The first package check identified build-directory paths in the Rust readers. Remapping the external build directory as well as the home directory fixed the build without changing the package checks. The installer SHA-256 was `ed4219d53a9cd60dca4e819799c7e99574c063a49cb9aafb940720543a9eccbb`. The packaged desktop executable had SHA-256 `0525c26884b955c4f0819d20c5bdd4caf03340899cae4bc8823ad5fe791714dc`.
+
+The packager verified all 3,673 extracted files and the embedded VFS. Compared with the published Preview 3.1 package, only the instructions, six binaries and the clip table changed. The table contained the same clip IDs and row contents in a different order. Disposable upgrades from Preview 3.1 and from Preview 2 with a damaged executable preserved seven additional files and a complete backup of each original installation. No existing installation was upgraded.
+
+### Kamovice desktop component boundaries
+
+**Verified offline on local changes to `d1b34ab`.** [Studio](../apps/Kamovice/desktop/Studio.cs) composes the desktop in one place. The [component tests](../apps/Kamovice/setup/test_components.py) compiled animation, wardrobe, world, live monitoring and settings separately without the coordinator or sibling controllers. A separate library probe held the models file open, confirmed that neither list was published after the failed read, then released the file and obtained both read-only lists in a single notification. All 25 setup tests and 245 tooling tests passed.
+
+The final desktop executable built with the reused library had SHA-256 `529381aa643c8960f566e83517501a494ddca14b06a58ed1d92f1f3de4918993`. Both TSV catalogs and the custom movement file matched the earlier index-based build. The built-in checks passed for navigation, shared loading, duo and trio playback, sequence mixing and the reference wardrobe. The [page lifecycle check](../apps/Kamovice/desktop/DesktopChecks.cs) covered a persistent page, a transient page, reactivation and a repeated return home.
+
+In a disposable copy with the matching existing Atlas DLL, the off-screen check acknowledged a camera move and the interior panel opening and closing. The check did not assess the rendered image, live input or gameplay.
+
+### Kamovice desktop layout and shared catalog
+
+**Verified offline on local changes to `d1b34ab`.** The [desktop build](../apps/Kamovice/README.md#source-layout) compiled the WPF application and four Rust readers. The [catalog tests](../apps/Kamovice/setup/test_catalog.py) ran the headless build without artwork. All 23 setup tests passed, including incomplete input, duplicate IDs, cancellation of a waiting reader and cleanup.
+
+| Check | Result and limit |
+| --- | --- |
+| Catalog generation | An initial build read the local archives. Its model table differed from the previous archive build only in line endings. After restoring CRLF for models, a rebuild using the saved indexes and the six raw clip fields reproduced both previous files byte for byte. The model table had 265,791 rows and the clip table had 294,838. |
+| Desktop | The index-based build of `Kamovice.exe` had SHA-256 `c95d87cdb50e2d3123f5853680495e88f26d695fb823af1cd08dc76251499528`. The library, UI, duo and mix checks passed with empty optional catalogs. The library check exercised shared loading, search during startup and reuse of the wardrobe index. |
+| Optional components | With the reference wardrobe and an existing matching Atlas DLL in a disposable copy, the parts check built nine cards. The off-screen Atlas check acknowledged a camera move and opening and closing the interior panel. These checks cover state and data. Visual quality and live gameplay were outside the test. |
+
 ### Kamovice and Motion directory split
 
 **Verified offline on local changes to `c08edd9`.** The [desktop application](../apps/Kamovice/README.md) builds from `apps/Kamovice`. The [Motion integration](../mods/Motion/README.md) still owns the four Luau files. No installed paths changed.
@@ -56,7 +80,7 @@ The platform covers the offline CLI, templates, shared modules, developer profil
 | Check | Result and limit |
 | --- | --- |
 | [Installer](../apps/Kamovice/setup/build.py) | All 3,673 extracted files matched the packaged inventory and hashes. The six packaging guards passed. The full catalog passed `--test`, `--library`, `--duo-test`, `--mix-test` and `--parts`. The first two also passed with empty optional catalogs and no Atlas DLL. |
-| [Viewer](../apps/Kamovice/Atlas.cs) | `--atlas-check` received a camera acknowledgement followed by the native interior panel opening and closing. The archive index contained 932 shaders, 2,821 particle effects and 351 distinct PNG previews. This checks data and panel state without judging visual quality. |
+| [Viewer](../apps/Kamovice/desktop/World/Atlas.cs) | `--atlas-check` received a camera acknowledgement followed by the native interior panel opening and closing. The archive index contained 932 shaders, 2,821 particle effects and 351 distinct PNG previews. This checks data and panel state without judging visual quality. |
 | [Editor](../apps/Kamovice/interiors/rooms_ui.rs) | Eleven world tests and sixteen viewer tests passed, including a real project, picking, undo/redo, shortcut routing, world manipulation, time and weather, and both collision round trips. Script-only, stock-name and private exports all contained the same tested VFS digest recorded below. No gameplay or walkability check was performed. |
 | [Scripts](../mods/Motion/tests/Motion.test.luau) | All 43 VISE 0.9.5 tests passed on the stage and extracted add-on. F6 controls the camera and F8 controls pose capture with Ctrl and Shift held. The host cannot supply a real mission flag. Three separate simulations with substitute mission and projection data covered selection, camera cycling and release. |
 | Standalone Atlas | Of 52 failing upstream checks on an intermediate build, 24 also failed on the previous editor. All 28 differences passed on the corrected build. A broader parallel run missed the initial synthetic pick before testing Delete. Ten single-threaded and ten parallel repetitions of the ten world control checks passed on both versions. The final two-thread suite passed 1,432 tests with 11 ignored. Its 24 failures matched the previous editor’s failure list from the comparison. The upstream suite remains red. |

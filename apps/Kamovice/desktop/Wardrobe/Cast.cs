@@ -5,11 +5,23 @@ using System.Diagnostics;
 using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
-using System.Windows.Markup;
 using System.Text.RegularExpressions;
 using System.Globalization;
-partial class Studio {
- string lastCast; readonly Dictionary<string,int> variants=new Dictionary<string,int>();
+sealed partial class WardrobeController {
+ readonly PageHost pages;
+ readonly LibrarySession library;
+ readonly Action<string> livePage;
+ string lastCast;
+ readonly Dictionary<string,int> variants=new Dictionary<string,int>();
+
+ public WardrobeController(PageHost pages,LibrarySession library,Action<string> livePage){
+  if(pages==null)throw new ArgumentNullException("pages");
+  if(library==null)throw new ArgumentNullException("library");
+  if(livePage==null)throw new ArgumentNullException("livePage");
+  this.pages=pages;this.library=library;this.livePage=livePage;
+ }
+ public string LastCast{get{return lastCast;}}
+ public void ResetSelection(){lastCast=null;}
 
 
  static bool ValidPed(string s){return s!=null&&Regex.IsMatch(s,@"\A[a-zA-Z0-9_]{1,120}\z")&&s.Contains("_");}
@@ -26,25 +38,50 @@ partial class Studio {
   public bool Matches(string filter){return filter.Split(' ').All(t=>(Title+" "+Id+" "+Target+" "+Group+" "+Summary).IndexOf(t,StringComparison.OrdinalIgnoreCase)>=0);}
  }
  static UserControl CastWindow(){
-  using(var s=typeof(Studio).Assembly.GetManifestResourceStream("Cast.xaml")){var panel=(UserControl)XamlReader.Load(s);RoundSurface((Grid)panel.FindName("Screen"));return panel;}
+  var panel=ViewResources.LoadView<UserControl>("Cast.xaml");
+  ViewResources.RoundSurface((Grid)panel.FindName("Screen"));
+  return panel;
  }
  static string ClipKey(Item i){
   if(i==null||i.Model||i.Id.StartsWith("vise:"))return null;
   var key=i.Path+"/"+i.Name.Split('•').Last().Trim();
   return Regex.IsMatch(key,@"\A[\w@.+-]+/[\w@.+-]+\z")?key:null;
  }
- static IEnumerable<string> OptionalCatalog(string file){
-  var path=Path.Combine(Root,"Library",file);
+ public static IEnumerable<string> OptionalCatalog(string file){
+  var path=Path.Combine(StudioPaths.Root,"Library",file);
   return File.Exists(path)?File.ReadLines(path):Enumerable.Empty<string>();
  }
  void TestCast(){
   var p=Person.Parse("cs_mandy\tped_0xd7c0cdff\tStory Characters\tMandy\t9\tLocal");
-  Check(p.Matches("mandy story")&&!p.Matches("vicki")&&p.Count==9,"Mandy outfit");
-  Check(!ValidPed("cs_x --exit")&&Person.Parse("#comment")==null&&ValidPed("cs_vicki"),"ped validation");
-  Check(ClipKey(new Item{Path="ambient@idle",Name="Scéna • base",Id="1:2:3"})=="ambient@idle/base","clip");
+  Checks.Require(p.Matches("mandy story")&&!p.Matches("vicki")&&p.Count==9,"Mandy outfit");
+  Checks.Require(!ValidPed("cs_x --exit")&&Person.Parse("#comment")==null&&ValidPed("cs_vicki"),"ped validation");
+  Checks.Require(ClipKey(new Item{Path="ambient@idle",Name="Scéna • base",Id="1:2:3"})=="ambient@idle/base","clip");
   var catalog=OptionalCatalog("cast.tsv").Select(Person.Parse);
-  Check(catalog.All(x=>x!=null&&(x.Source=="Index"||x.Source=="Local")),"portable catalog");
-  var test=CastWindow();Check(test.FindName("People") is ListBox&&test.FindName("Screen") is Grid,"cast template");new Preview(test,this).Close();
+  Checks.Require(catalog.All(x=>x!=null&&(x.Source=="Index"||x.Source=="Local")),"portable catalog");
+  var test=CastWindow();Checks.Require(test.FindName("People") is ListBox&&test.FindName("Screen") is Grid,"cast template");new Preview(test,this).Close();
+ }
+ public void Test(){
+  TestCast();
+  var test=CastWindow();
+  var preview=new Preview(test,this);
+  pages.Show(test,preview.Close,Section.Wardrobe);
+  Checks.Require(pages.Current==test&&Window.GetWindow(test)==pages.Window,"wardrobe page");
+  var picker=(Border)test.FindName("Picker");picker.Visibility=Visibility.Visible;
+  var search=(TextBox)test.FindName("ClipSearch");
+  var handle=new System.Windows.Interop.WindowInteropHelper(pages.Window).EnsureHandle();
+  var escape=new System.Windows.Input.KeyEventArgs(System.Windows.Input.Keyboard.PrimaryDevice,System.Windows.Interop.HwndSource.FromHwnd(handle),0,System.Windows.Input.Key.Escape);
+  escape.RoutedEvent=System.Windows.Input.Keyboard.PreviewKeyDownEvent;search.RaiseEvent(escape);
+  if(!escape.Handled){escape.RoutedEvent=System.Windows.Input.Keyboard.KeyDownEvent;search.RaiseEvent(escape);}
+  Checks.Require(pages.Current==test&&Window.GetWindow(test)==pages.Window&&picker.Visibility==Visibility.Collapsed,"Escape closes the clip picker and keeps the outfit");
+ }
+ public TextBox SearchBox(){
+  var current=pages.Current;
+  if(current==null)return null;
+  var field=current.FindName("Search") as TextBox;
+  if(field==null)return null;
+  var people=current.FindName("PeopleButton") as Button;
+  if(people!=null&&!field.IsVisible){people.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));current.UpdateLayout();}
+  return field;
  }
  int paneZ;
  void RaisePane(FrameworkElement pane){Panel.SetZIndex(pane,++paneZ);}
@@ -162,13 +199,12 @@ partial class Studio {
   order=(ComboBox)win.FindName(prefix+"Order");order.ItemsSource=new[]{"A → Z","Z → A"};order.SelectedIndex=0;
   return letter;
  }
- void Cast(string id,string look){
+ public void Open(string id,string look=null){
   try{
-   SetPlaying(false);
    var all=OptionalCatalog("cast.tsv").Select(Person.Parse).Where(x=>x!=null).ToList();
-   if(all.Count==0){OpalNotice(w,"Chybí místní katalog postav. Doplň soubor Library/cast.tsv a sestavy v Library/LooksHD.","Šatník");return;}
+   if(all.Count==0){ViewResources.OpalNotice(pages.Window,"Chybí místní katalog postav. Doplň soubor Library/cast.tsv a sestavy v Library/LooksHD.","Šatník");return;}
    var sets=OptionalCatalog("wardrobe.tsv").Select(s=>s.Split('\t')).Where(f=>f.Length==4).ToLookup(f=>f[2].Split('#')[0]);
-   string saved=Path.Combine(Root,"Local","favorites.txt");
+   string saved=Path.Combine(StudioPaths.Root,"Local","favorites.txt");
    var stars=new HashSet<string>(File.Exists(saved)?File.ReadAllLines(saved):new string[0],StringComparer.OrdinalIgnoreCase);
    var win=CastWindow();
    var group=(ComboBox)win.FindName("Group");var people=(ListBox)win.FindName("People");
@@ -245,7 +281,7 @@ partial class Studio {
     catch(Exception e){label("State").Text=e.Message;}
    };
    people.MouseDoubleClick+=(a,b)=>button("Whole").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-   button("Game").Click+=(a,b)=>LivePage(selected==null?null:selected.Id);
+   button("Game").Click+=(a,b)=>livePage(selected==null?null:selected.Id);
    var categories=(ComboBox)win.FindName("PresetGroup");
    var query=(TextBox)win.FindName("PresetQuery");
    var presets=(ListBox)win.FindName("Presets");
@@ -281,7 +317,7 @@ partial class Studio {
     if(outfit.Key==null&&selected!=null&&selected.Id==outfit.Actor)looks.SelectedIndex=outfit.Variant;
    };
    preview.WatchPresets(presets);categories.SelectedIndex=0;DressWidget(win,preview);
-   ShowPage(win,preview.Close);Highlight(2);pickCast(id,look);
-  }catch(Exception e){OpalNotice(w,e.Message,"Postavy");}
+   pages.Show(win,preview.Close,Section.Wardrobe);pickCast(id,look);
+  }catch(Exception e){ViewResources.OpalNotice(pages.Window,e.Message,"Postavy");}
  }
 }

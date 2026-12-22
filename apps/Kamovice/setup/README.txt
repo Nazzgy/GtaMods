@@ -1,4 +1,4 @@
-Kamovice (Motion Studio) for Windows x64 | Preview 3.1 installer
+Kamovice (Motion Studio) for Windows x64 | Preview 3.2 installer
 
 Start Studio\Kamovice.exe. Keep the Studio folder together.
 To update or reinstall, close Kamovice and run the installer from outside this folder. Select the existing installation and confirm the destination. Projects, settings, favorites and extra files are carried over. The installer replaces bundled files. You can recover custom edits from the complete Kamovice-backup-* folder beside this installation.

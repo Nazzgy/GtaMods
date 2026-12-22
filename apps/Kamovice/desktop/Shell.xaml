@@ -1,0 +1,28 @@
+<DockPanel xmlns:x='http://schemas.microsoft.com/winfx/2006/xaml' xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation' LastChildFill='True' Margin='0'>
+ <Grid Name='Header' DockPanel.Dock='Top' Margin='20,0,20,0' Height='92'>
+ <Border Name='Logo' Background='Transparent' Margin='16,14,0,0' Width='204' Height='78' VerticalAlignment='Top' HorizontalAlignment='Left'><Image Stretch='Uniform' RenderOptions.BitmapScalingMode='HighQuality'/></Border>
+ <Border Name='Navigation' CornerRadius='14' Background='#EE291D45' Margin='0,14,0,0' HorizontalAlignment='Center' VerticalAlignment='Top' Padding='5,3' BorderThickness='1' BorderBrush='Transparent'><StackPanel Orientation='Horizontal' Name='Sections'/></Border>
+ <Border Name='WindowActions' CornerRadius='14' Background='#EE291D45' Margin='0,14,16,0' HorizontalAlignment='Right' Padding='5,3' BorderThickness='1' BorderBrush='Transparent' VerticalAlignment='Top'><StackPanel Orientation='Horizontal'><StackPanel.Resources>
+ <Style TargetType='Button'>
+  <Setter Property='FocusVisualStyle' Value='{x:Null}'/>
+  <Setter Property='Cursor' Value='Hand'/>
+  <Setter Property='Foreground' Value='White'/>
+  <Setter Property='Template'><Setter.Value>
+   <ControlTemplate TargetType='Button'>
+    <Border Background='Transparent' Padding='{TemplateBinding Padding}' BorderThickness='1'>
+     <ContentPresenter Name='Glyph' TextElement.Foreground='{TemplateBinding Foreground}' HorizontalAlignment='Center' VerticalAlignment='Center'/>
+    </Border>
+    <ControlTemplate.Triggers>
+     <Trigger Property='IsMouseOver' Value='True'><Setter TargetName='Glyph' Property='TextElement.Foreground' Value='#ACFFF3'/></Trigger>
+     <Trigger Property='IsKeyboardFocused' Value='True'><Setter TargetName='Glyph' Property='TextElement.Foreground' Value='#FF98CF'/></Trigger>
+     <Trigger Property='IsPressed' Value='True'><Setter TargetName='Glyph' Property='Opacity' Value='.6'/></Trigger>
+    </ControlTemplate.Triggers>
+   </ControlTemplate>
+  </Setter.Value></Setter>
+ </Style>
+</StackPanel.Resources>
+<Button Name='Full' Padding='5' Margin='0' FontSize='16' FontFamily='Segoe MDL2 Assets' Background='Transparent' Content='&#xE740;' ToolTip='Celá obrazovka • F11'/>
+<Button Name='Minimize' Padding='7' Margin='0' FontSize='12' FontFamily='Segoe MDL2 Assets' Background='Transparent' Content='&#xE921;' ToolTip='Minimalizovat'/>
+<Button Name='Maximize' Padding='7' Margin='0' FontSize='12' FontFamily='Segoe MDL2 Assets' Background='Transparent' Content='&#xE922;' ToolTip='Maximalizovat'/>
+<Button Name='CloseStudio' Padding='7' Margin='0' FontSize='12' FontFamily='Segoe MDL2 Assets' Foreground='#FFBAD8' Background='Transparent' Content='&#xE8BB;' ToolTip='Zavřít Kamovice'/></StackPanel></Border>
+ </Grid></DockPanel>

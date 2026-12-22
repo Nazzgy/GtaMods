@@ -16,23 +16,23 @@ using System.Windows.Markup;
 using System.Windows.Shell;
 using System.Windows.Threading;
 
-partial class Studio {
- static string EffectsPath(){
-  var file=new FileInfo(Path.Combine(game,"shaders.rpf"));
+sealed partial class WorldWorkspace {
+ string EffectsPath(){
+  var file=new FileInfo(Path.Combine(paths.Game,"shaders.rpf"));
   if(!file.Exists)return null;
-  var source=new FileInfo(Path.Combine(game,"data.rpf"));
+  var source=new FileInfo(Path.Combine(paths.Game,"data.rpf"));
   if(!source.Exists)return null;
   var key=file.FullName.ToUpperInvariant()+"|"+file.Length+"|"+file.LastWriteTimeUtc.Ticks+"|"+source.Length+"|"+source.LastWriteTimeUtc.Ticks;
   foreach(var name in new[]{"textures.rpf","data/ttdb/vfx/ttdb_vfx.ttpf"}){
-   var map=new FileInfo(Path.Combine(game,name));
+   var map=new FileInfo(Path.Combine(paths.Game,name));
    if(map.Exists)key+="|"+map.Length+"|"+map.LastWriteTimeUtc.Ticks;
   }
   using(var sha=System.Security.Cryptography.SHA256.Create()){
    var stamp=BitConverter.ToString(sha.ComputeHash(System.Text.Encoding.UTF8.GetBytes(key))).Replace("-","");
-   return Path.Combine(Root,"Local","Atlas","gta6_shaders","effects-"+stamp+".json");
+   return Path.Combine(StudioPaths.Root,"Local","Atlas","gta6_shaders","effects-"+stamp+".json");
   }
  }
- static void SetEffectProfile(){
+ void SetEffectProfile(){
   var path=EffectsPath();
   Environment.SetEnvironmentVariable("KAMOVICE_EFFECTS_KEY",path==null?null:Path.GetFileNameWithoutExtension(path).Substring(8));
  }
@@ -61,7 +61,7 @@ partial class Studio {
   var value=name.ToLowerInvariant();
   return value.Contains("_batch")||value.Contains("slod")||value.Contains("_lod")||value.Contains("_col_")||value.Contains("_proxy");
  }
- static Record[] WorldModels(List<Item> list){
+ static Record[] WorldModels(IEnumerable<Item> list){
   return list.Where(x=>x.Model&&x.Id.StartsWith("levels.rpf:",StringComparison.Ordinal)).Select(x=>
     new Record{Name=x.Name,Key=x.Id,Note=x.Path,Family=ItemGroup(x),Model=x,Technical=TechnicalModel(x.Name)})
    .OrderBy(x=>x.Name,StringComparer.OrdinalIgnoreCase).ThenBy(x=>x.Key,StringComparer.Ordinal).ToArray();
@@ -132,12 +132,9 @@ partial class Studio {
  string indexedEffects;
  async Task<Record[]> ReadIndex(bool fx,CancellationToken cancel){
   if(!fx){
-   if(preparingLibrary!=null)await preparingLibrary;
+   await library.EnsureLoaded();
    cancel.ThrowIfCancellationRequested();
-   if(modelIndex==null){
-    var currentModels=models;
-    modelIndex=Task.Run(()=>WorldModels(currentModels.Count==0?Item.Load(Path.Combine(Root,"Library","models.tsv"),true):currentModels));
-   }
+   if(modelIndex==null||modelIndex.IsFaulted)modelIndex=Task.Run(()=>WorldModels(library.Models));
    return await modelIndex;
   }
   string file=EffectsPath();
@@ -158,10 +155,10 @@ partial class Studio {
   return await effectIndex;
  }
  readonly List<Window> browsers=new List<Window>();
- void OpenEffects(){
-  if(!AtlasAvailable()){OpalNotice(w,"Pro náhled efektů je potřeba odpovídající verze motion_atlas.dll.","Efekty");return;}
+ public void OpenEffects(){
+  if(!AtlasAvailable()){ViewResources.OpalNotice(pages.Window,"Pro náhled efektů je potřeba odpovídající verze motion_atlas.dll.","Efekty");return;}
   SetEffectProfile();
-  Environment.SetEnvironmentVariable("OPENRAGE_CONFIG_DIR",Path.Combine(Root,"Local","Atlas"));
+  Environment.SetEnvironmentVariable("OPENRAGE_CONFIG_DIR",Path.Combine(StudioPaths.Root,"Local","Atlas"));
   var path=EffectsPath();
   if(path!=null&&!File.Exists(path)&&(atlas==null||!atlas.Running))OpenWorkspace(true);
   OpenBrowser(true);
@@ -173,7 +170,7 @@ partial class Studio {
   browser.Show();
  }
  sealed class WorldBrowser:Window {
-  readonly Studio owner;
+  readonly WorldWorkspace owner;
   readonly bool effects;
   readonly CancellationTokenSource life=new CancellationTokenSource();
   CancellationTokenSource request;
@@ -197,16 +194,16 @@ partial class Studio {
   readonly DispatcherTimer debounce=new DispatcherTimer{Interval=TimeSpan.FromMilliseconds(165)};
   static Brush ColorOf(string hex){return (Brush)new BrushConverter().ConvertFromString(hex);}
   static Button Control(string caption,string hint,Action run){
-   var b=new Button{Content=caption,ToolTip=hint,Margin=new Thickness(3),Padding=new Thickness(10,6,10,6),Foreground=Brushes.White,Background=Slate};
+   var b=new Button{Content=caption,ToolTip=hint,Margin=new Thickness(3),Padding=new Thickness(10,6,10,6),Foreground=Brushes.White,Background=ViewResources.Slate};
    b.Click+=(s,e)=>run();return b;
   }
   static void Place(Grid panel,UIElement child,int row){Grid.SetRow(child,row);panel.Children.Add(child);}
-  public WorldBrowser(Studio parent,bool fx){
-   owner=parent;effects=fx;Owner=owner.w;ShowInTaskbar=false;
+  public WorldBrowser(WorldWorkspace parent,bool fx){
+   owner=parent;effects=fx;Owner=owner.pages.Window;ShowInTaskbar=false;
    Title=fx?"Efekty":"Předměty";Icon=Owner.Icon;WindowStyle=WindowStyle.None;
    ResizeMode=ResizeMode.CanResizeWithGrip;Width=408;Height=Math.Min(680,SystemParameters.WorkArea.Height*.88);MinHeight=420;MinWidth=332;
    Background=Brushes.Transparent;AllowsTransparency=true;
-   Resources.MergedDictionaries.Add((ResourceDictionary)XamlReader.Parse(OpalStyles));
+   Resources.MergedDictionaries.Add(ViewResources.LoadView<ResourceDictionary>("Styles.xaml"));
    var origin=Owner.PointToScreen(new Point());var src=PresentationSource.FromVisual(Owner);
    if(src!=null)origin=src.CompositionTarget.TransformFromDevice.Transform(origin);
    int pos=owner.browsers.Count;
@@ -344,7 +341,7 @@ partial class Studio {
    var current=new CancellationTokenSource();request=current;
    try{
     note.Text="Načítám 3D náhled…";await Task.Delay(135,current.Token);
-    var asset=await Task.Run(()=>Asset.FetchCommand(Root,"world "+r.Key,current.Token),current.Token);
+    var asset=await Task.Run(()=>Asset.FetchCommand(StudioPaths.Root,"world "+r.Key,current.Token),current.Token);
     current.Token.ThrowIfCancellationRequested();asset.Mount();var bounds=asset.Group.Bounds;
     if(bounds.IsEmpty)throw new InvalidDataException("Prázdný model.");
     center=new Point3D(bounds.X+bounds.SizeX/2,bounds.Y+bounds.SizeY/2,bounds.Z+bounds.SizeZ/2);

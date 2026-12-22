@@ -10,7 +10,7 @@ using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Media.Media3D;
 
-partial class Studio {
+sealed partial class WardrobeController {
  sealed partial class Preview {
   static IEnumerable<Piece> VisibleParts(Outfit outfit){
    return Slots.SelectMany(slot=>outfit.parts.Where(o=>o.slot==slot&&!string.IsNullOrEmpty(o.drawable)))
@@ -58,7 +58,7 @@ partial class Studio {
      if(!IsCurrent(row)||portraits.ContainsKey(row)){queue.Dequeue();continue;}
      BitmapSource picture=null;
      try{
-      if(portraitIndex==null)portraitIndex=index;
+      if(portraitIndex==null)portraitIndex=index??await controller.WardrobeIndex();
       var group=await Task.Run(()=>PortraitModel(row,token),token);
       token.ThrowIfCancellationRequested();
       if(!group.Bounds.IsEmpty&&IsCurrent(row))picture=Snapshot(group,152,196,.18,1.03);
@@ -87,13 +87,12 @@ partial class Studio {
    bitmap.Render(viewport);bitmap.Freeze();return bitmap;
   }
   Model3DGroup PortraitModel(ClosetSet row,CancellationToken token){
-   if(portraitIndex==null)portraitIndex=PartsIndex(Item.Load(Path.Combine(Root,"Library","models.tsv"),true));
    if(lastPortrait==null||lastPortrait.model!=row.Target)lastPortrait=ReadLook(row.Target,token);
    var look=lastPortrait;int variant=row.Variant;
    if(row.Key!=null){
     if(recipes==null){
      recipes=new Dictionary<string,string[]>(StringComparer.OrdinalIgnoreCase);
-     string file=Path.Combine(Root,"Library","outfits.tsv");
+     string file=Path.Combine(StudioPaths.Root,"Library","outfits.tsv");
      if(File.Exists(file))foreach(string line in File.ReadLines(file)){
       var fields=line.Split('\t');
       if(fields.Length>1&&!recipes.ContainsKey(fields[0]))recipes.Add(fields[0],fields[1].Split(new[]{','},StringSplitOptions.RemoveEmptyEntries));

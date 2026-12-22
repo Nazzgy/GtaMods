@@ -22,7 +22,7 @@ def main():
     git = ["git", "-C", str(atlas), "-c", "core.autocrlf=false"]
     head = subprocess.check_output([*git, "rev-parse", "HEAD"], text=True).strip()
     if head != "f7a4f55d7b23fc8cbb2afb95111d8f51b38d564c":
-        parser.error("Wrong Atlas revision, see the Motion README")
+        parser.error("Wrong Atlas revision, see the Kamovice README")
     if subprocess.check_output([*git, "status", "--porcelain"]):
         parser.error("Start from a clean checkout of Atlas with LF line endings")
     logo = (args.art / "Kamovice.png").resolve(strict=True)

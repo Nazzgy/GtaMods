@@ -6,11 +6,15 @@ using System.Web.Script.Serialization;
 using Microsoft.Win32;
 using System.Windows;
 
-partial class Studio {
- static string runner,game,blender;
- static string StudioBounds {get{return Path.Combine(runner,"scripts",".data","MotionStudioPair.json");}}
- static string PosePath {get{return Path.Combine(runner,"scripts",".data","MotionStudioPose.json");}}
- static string BlenderPath {get{
+sealed class StudioPaths {
+ public static readonly string Root=AppDomain.CurrentDomain.BaseDirectory;
+ public string Game {get{return game;}}
+ public string Runner {get{return runner;}}
+ public string Blender {get{return blender;}}
+ string runner,game,blender;
+ public string StudioBounds {get{return Path.Combine(runner,"scripts",".data","MotionStudioPair.json");}}
+ public string PosePath {get{return Path.Combine(runner,"scripts",".data","MotionStudioPose.json");}}
+ public string BlenderPath {get{
    if(!File.Exists(blender)){
     var d=new OpenFileDialog{Title="Vyber Blender",Filter="Blender|blender.exe"};
     if(d.ShowDialog()!=true)throw new OperationCanceledException("Blender nebyl vybrán.");
@@ -19,7 +23,7 @@ partial class Studio {
    return blender;
  }}
  static string SettingsFile {get{return Path.Combine(Root,"Local","paths.json");}}
- static void SavePaths(){
+ void SavePaths(){
    Directory.CreateDirectory(Path.GetDirectoryName(SettingsFile));
    File.WriteAllText(SettingsFile,new JavaScriptSerializer().Serialize(new {game=game,runner=runner,blender=blender}));
  }
@@ -58,7 +62,7 @@ partial class Studio {
   try{return Existing(fromExe?Path.GetDirectoryName(path):path,file);}
   catch(ArgumentException){return null;}catch(IOException){return null;}catch(NotSupportedException){return null;}
  }
- static bool Configure(bool test,bool reset){
+ public bool Configure(bool test,bool reset=false){
    if(!reset){
     var local=TrySettings(SettingsFile);
     game=OptionalFolder(Setting(local,"game"),"packs.rpf")??OptionalFolder(Environment.GetEnvironmentVariable("MOTION_GAME"),"packs.rpf");
@@ -96,18 +100,18 @@ partial class Studio {
    if(!test)SavePaths();
    return true;
  }
- bool LiveAvailable(){
+ public bool LiveAvailable(Window w){
    if(!String.IsNullOrEmpty(runner)&&File.Exists(Path.Combine(runner,"vodka.exe")))return true;
-   OpalNotice(w,"Pro živý přenos vyber v Nastavení přes Změnit cesty spouštěč vodka.exe.","Kamovice");
+   ViewResources.OpalNotice(w,"Pro živý přenos vyber v Nastavení přes Změnit cesty spouštěč vodka.exe.","Kamovice");
    return false;
  }
- void ChoosePaths(){
+ public void ChoosePaths(Window w){
    try{
     if(Configure(false,true)){
      var b=new OpenFileDialog{Title="Vyber Blender",Filter="Blender|blender.exe"};
      if(b.ShowDialog()==true){blender=b.FileName;SavePaths();}
-     OpalNotice(w,"Cesty uloženy. Pro načtení nových dat restartuj Kamovice.","Kamovice");
+     ViewResources.OpalNotice(w,"Cesty uloženy. Pro načtení nových dat restartuj Kamovice.","Kamovice");
     }
-   }catch(Exception e){OpalNotice(w,e.Message,"Kamovice");}
+   }catch(Exception e){ViewResources.OpalNotice(w,e.Message,"Kamovice");}
  }
 }
