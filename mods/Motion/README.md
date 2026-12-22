@@ -2,6 +2,10 @@
 
 Preview local animation clips, combine roles, build sequences and send reference rigs to Blender. The Windows desktop app reads the user's archives locally. The two optional VISE scripts provide live poses and a pair of scene references. Neither requires Handcuffs to be installed.
 
+## Standalone Lucie preset
+
+[Kamovice Lucie](desktop/LuciaPreset/README.md) applies or restores eleven Kerosene Body Shape values for Lucia. It runs separately from the desktop app and requires no VISE scripts.
+
 ## Windows preview and Atlas
 
 Download **MotionStudio-Setup-x64.exe** from [Motion Studio preview 1](https://github.com/Nazzgy/GtaMods/releases/tag/motion-studio-preview-1). Choose a writable parent folder without an existing Motion subfolder. The installer creates Motion/Studio and offers to launch it. No administrator access or source checkout is required. Keep the application open while the first local catalog is generated. This can take several minutes. Cast and wardrobe data remain optional.
