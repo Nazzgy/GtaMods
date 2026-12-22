@@ -41,7 +41,7 @@ partial class Studio {
    bool hi=x.Name.EndsWith("+hi",StringComparison.OrdinalIgnoreCase);
    var key=hi?x.Name.Substring(0,x.Name.Length-3):x.Name;
    if(hi||!map.ContainsKey(key))map[key]=x;
-   if(System.Text.RegularExpressions.Regex.IsMatch(key,@"^[0-9]{6}_[0-9a-fA-F]{16}$"))map["@"+key.Substring(7)]=x;
+   if(System.Text.RegularExpressions.Regex.IsMatch(key,@"^[0-9]{6}_[0-9a-fA-F]{16}$")){var guid="@"+key.Substring(7);if(hi||!map.ContainsKey(guid))map[guid]=x;}
   }
   return map;
  }
@@ -76,9 +76,15 @@ partial class Studio {
  static bool Resolve(Dictionary<string,Item> map,Piece piece,out Item item){
   return map.TryGetValue(piece.drawable,out item)||(!string.IsNullOrEmpty(piece.guid)&&map.TryGetValue("@"+piece.guid,out item));
  }
+ static bool ResolveProduct(Dictionary<string,Item> map,Piece piece,out Item item){
+  // Layered outfits include cut-down meshes, for example only the sleeves
+  // under a jacket. Use the complete variant for the isolated product.
+  var name=System.Text.RegularExpressions.Regex.Replace(piece.drawable,@"_(?:alt|cull)(?:_[0-9]+)?$","_full");
+  return (name!=piece.drawable&&map.TryGetValue(name,out item))||Resolve(map,piece,out item);
+ }
  static Color SkinTone(Model3DGroup head,Color fallback){
   foreach(var model in head.Children.OfType<GeometryModel3D>()){
-   var brush=((DiffuseMaterial)model.Material).Brush as ImageBrush;
+   var brush=BaseBrush(model) as ImageBrush;
    var image=brush==null?null:brush.ImageSource as System.Windows.Media.Imaging.BitmapSource;
    if(image==null||image.Format!=PixelFormats.Bgra32)continue;
    int stride=checked(image.PixelWidth*4);
@@ -95,10 +101,43 @@ partial class Studio {
   }
   return fallback;
  }
+ static readonly Lazy<Piece[]> WardData=new Lazy<Piece[]>(()=>{
+  string file=Path.Combine(Root,"Library","WardItems.jsonl");
+  if(!File.Exists(file))return new Piece[0];
+  var decoder=new JavaScriptSerializer();
+  return File.ReadLines(file).Where(line=>line.Length>0).Select(line=>decoder.Deserialize<Piece>(line)).Where(p=>p!=null&&p.drawable!=null&&p.slot!=null).ToArray();
+ });
+ static readonly Lazy<ILookup<string,Piece>> Textured=new Lazy<ILookup<string,Piece>>(()=>WardData.Value.ToLookup(p=>p.drawable));
+ static bool RealKey(string id){return id!=null&&id.Length==16&&id!="0000000000000000";}
+ static string DetailKey(Piece p,int i,string[] pair){
+  if(pair.Length==0)return "0";
+  if(RealKey(pair.ElementAtOrDefault(1)))return pair[1];
+  foreach(var other in Textured.Value[p.drawable].OrderByDescending(o=>o.item==p.item).ThenByDescending(o=>o.colour_tag==p.colour_tag)){
+   if(other.skins==null||other.skins.Length<=i||other.guid!=null&&p.guid!=null&&other.guid!=p.guid)continue;
+   var spec=other.skins[i];
+   if(spec!=null&&spec.Length>1&&spec[0]==pair[0]&&RealKey(spec[1]))return spec[1];
+  }
+  // Some body variants reference the same skin material in a different shader slot.
+  if(p.slot.StartsWith("body")&&pair.Length>0&&RealKey(pair[0])){
+   foreach(var other in Textured.Value[p.drawable]){
+    if(other.skins==null||other.guid!=null&&p.guid!=null&&other.guid!=p.guid)continue;
+    foreach(var spec in other.skins)if(spec!=null&&spec.Length>1&&spec[0]==pair[0]&&RealKey(spec[1]))return spec[1];
+   }
+  }
+  return "0";
+ }
  static string MapKey(Piece piece,Color tone){
-  if(piece.skins==null)return "";
+  string tag=piece.item!=null&&System.Text.RegularExpressions.Regex.IsMatch(piece.item,@"\A[0-9a-fA-F]{8}\z")?" @"+piece.item:" @-";
+  if(piece.skins==null)return tag;
   string tint="";
   switch(piece.colour_tag??""){
+   case "khaki":tint="8e8962";break;
+   case "purple":tint="9564b9";break;
+   case "brown":tint="895c49";break;
+   case "red":tint="aa3543";break;
+   case "yellow":tint="dfac3f";break;
+   case "green":tint="4b7757";break;
+   case "pink":tint="e188a1";break;
    case "navy":tint="293950";break;
    case "blue":tint="6383a4";break;
    case "black":tint="36353b";break;
@@ -113,10 +152,14 @@ partial class Studio {
     break;
   }
   Func<string,string> safe=x=>x!=null&&System.Text.RegularExpressions.Regex.IsMatch(x,@"\A[0-9a-fA-F]{16}\z")?x:"0";
-  return string.Concat(piece.skins.Take(32).Select(pair=>" "+(pair==null?"0:0":safe(pair.ElementAtOrDefault(0))+":"+safe(pair.ElementAtOrDefault(1)))+":"+tint));
+  return tag+string.Concat(piece.skins.Take(32).Select((pair,i)=>" "+(pair==null?"0:0":safe(pair.ElementAtOrDefault(0))+":"+safe(DetailKey(piece,i,pair)))+":"+tint));
+ }
+ static Brush BaseBrush(GeometryModel3D model){
+  var group=model.Material as MaterialGroup;
+  return ((DiffuseMaterial)(group==null?model.Material:group.Children[0])).Brush;
  }
  static bool HasMap(Model3DGroup model){
-  return model.Children.OfType<GeometryModel3D>().Any(m=>((DiffuseMaterial)m.Material).Brush is ImageBrush);
+  return model.Children.OfType<GeometryModel3D>().Any(m=>BaseBrush(m) is ImageBrush);
  }
 
 
@@ -133,29 +176,58 @@ partial class Studio {
    return Reference.Parse(Request(item,"rig "+item.Id,token));
   }
   Color tone=Color.FromRgb(202,160,135);
-  internal Model3DGroup Build(Item item,Piece piece,CancellationToken token){
+  internal Model3DGroup Build(Item item,Piece piece,CancellationToken token,bool mounted=true){
    if(piece.slot=="head")tone=Color.FromRgb(202,160,135);
-   var model=Shape(Fetch(item,piece,token),piece,tone,closedShoes);
-   if(piece.slot=="head")tone=SkinTone(model,tone);
+   var model=Shape(Fetch(item,piece,token,mounted),piece,tone,mounted&&closedShoes?footwear:Rect3D.Empty);
+   if(!mounted)return model;
+   if(piece.slot=="feet")footwear=model.Bounds;
+   if(piece.slot=="head"){tone=SkinTone(model,tone);skull=model.Bounds;}
+   if(piece.slot=="hair"&&coveredHair&&!skull.IsEmpty)return TuckHair(model);
    return model;
   }
+  internal string bodyRig;
   bool closedShoes;
-  internal void BeginOutfit(Outfit outfit){
-   tone=Color.FromRgb(202,160,135);
-   closedShoes=outfit.parts.Any(p=>p.slot=="feet"&&p.drawable!=null&&(p.drawable.StartsWith("boots")||p.drawable.StartsWith("shoessneakers")||p.drawable.StartsWith("shoesloafers")));
+  Rect3D footwear=Rect3D.Empty,skull=Rect3D.Empty;
+  bool coveredHair;
+  Model3DGroup TuckHair(Model3DGroup hair){
+   var result=new Model3DGroup();
+   double mid=skull.X+skull.SizeX/2,back=skull.Y+skull.SizeY/2;
+   double crown=skull.Z+skull.SizeZ;
+   foreach(GeometryModel3D strand in hair.Children){
+    var geo=(MeshGeometry3D)strand.Geometry;
+    var pts=new Point3DCollection(geo.Positions.Count);
+    foreach(var v in geo.Positions){
+     double t=Math.Max(0,Math.Min(1,(v.Z-crown+.21)/.095));
+     double f=1-.43*t*t*(3-2*t);
+     pts.Add(new Point3D(mid+(v.X-mid)*f,back+(v.Y-back)*f,Math.Min(v.Z,crown-.016)));
+    }
+    var mesh=new MeshGeometry3D{Positions=pts,Normals=geo.Normals,TextureCoordinates=geo.TextureCoordinates,TriangleIndices=geo.TriangleIndices};
+    result.Children.Add(new GeometryModel3D(mesh,strand.Material){BackMaterial=strand.BackMaterial});
+   }
+   result.Freeze();return result;
   }
-  Part[] Fetch(Item item,Piece piece,CancellationToken token){
-   string key=item.Id+MapKey(piece,tone);
+  internal void ReuseFootwear(Model3DGroup model){footwear=model.Bounds;}
+  internal void BeginOutfit(Outfit outfit,bool edit=false){
+   if(!edit){
+   tone=Color.FromRgb(202,160,135);
+   footwear=skull=Rect3D.Empty;}
+   coveredHair=outfit.parts.Any(p=>p.slot=="hat"&&p.drawable!=null&&(p.drawable.StartsWith("helmet")||p.drawable.StartsWith("hat")&&!p.drawable.StartsWith("hatvisor")));
+   closedShoes=outfit.parts.Any(p=>p.slot=="feet"&&p.drawable!=null&&(p.drawable.StartsWith("boots")||p.drawable.StartsWith("shoes")&&!p.drawable.StartsWith("shoesflipflops")&&!p.drawable.StartsWith("shoessandals")&&!p.drawable.StartsWith("shoescourts")&&!p.drawable.StartsWith("shoesslippers")));
+  }
+  Part[] Fetch(Item item,Piece piece,CancellationToken token,bool mounted){
+   string material=piece.slot=="head"?"face":piece.slot.StartsWith("body")?"skin":piece.drawable.StartsWith("shortsjeans")?"denim":piece.slot=="top"||piece.slot=="bottom"||piece.slot=="outer"||piece.slot=="dress"?"cloth":"plain";
+   string key=item.Id+" "+material+MapKey(piece,tone);
+   if(mounted&&piece.slot=="watch"&&bodyRig!=null)key="watch "+bodyRig+" "+key;
    if((piece.strands||piece.slot=="hair"||piece.slot=="brows"||piece.slot=="lashes")&&new[]{"brows","hair","lashes","beard"}.Contains(piece.slot)){
     string name=piece.guid??piece.drawable;
     if(System.Text.RegularExpressions.Regex.IsMatch(name,@"\A[A-Za-z0-9_]{1,180}\z"))key="hair "+name+" "+piece.slot;
    }
    Part[] known;if(cache.TryGetValue(key,out known))return known;
    var bytes=Request(item,key,token);
-   if(bytes.Length==0&&key.StartsWith("hair "))bytes=Request(item,item.Id+MapKey(piece,tone),token);
+   if(bytes.Length==0&&key.StartsWith("hair "))bytes=Request(item,item.Id+" plain"+MapKey(piece,tone),token);
    if(bytes.Length==0)return new Part[0];
    var asset=Asset.Parse(new MemoryStream(bytes),token);
-   if(memory+bytes.Length>64000000){cache.Clear();memory=0;}
+   if(memory+bytes.Length>160000000){cache.Clear();memory=0;}
    memory+=bytes.Length;
    return cache[key]=asset.Parts.ToArray();
   }
@@ -171,26 +243,31 @@ partial class Studio {
      proc.StandardInput.WriteLine(command);proc.StandardInput.Flush();
      int n=reader.ReadInt32();
      if(n==0)return new byte[0];
-     if(n<0||n>36000000)throw new InvalidDataException("Velikost dílu překročila limit.");
+     if(n<0||n>96000000)throw new InvalidDataException("Velikost dílu překročila limit.");
      var bytes=reader.ReadBytes(n);if(bytes.Length!=n)throw new EndOfStreamException();
      return bytes;
     }
    }catch{Dispose();throw;}
   }
  }
- static readonly string[] Slots={"head","hair","top","bottom","outer","feet","body upper","body lower","eyes","brows","beard","neck","dress","hat","bag","glasses","lashes","piercing","neckweartie","specssquare","teeth"};
- static readonly string[] Titles={"Hlava","Vlasy","Vršek","Spodek","Bunda","Obuv","Ruce","Nohy","Oči","Obočí","Vousy","Náhrdelník","Šaty","Klobouk","Taška","Brýle","Řasy","Piercing","Kravata","Brýle","Zuby"};
+ static readonly string[] Slots={"head","hair","top","bottom","outer","feet","body upper","body lower","eyes","brows","beard","neck","dress","hat","bag","glasses","lashes","piercing","neckweartie","specssquare","teeth","watch","bracelet"};
  static IEnumerable<Piece> Pieces(Outfit set){
   return Slots.SelectMany(slot=>set.parts.Where(p=>p.slot==slot&&!string.IsNullOrEmpty(p.drawable))).Take(16);
  }
- static MeshGeometry3D SmoothBody(MeshGeometry3D source,bool hideToes){
+ static MeshGeometry3D SmoothBody(MeshGeometry3D source,Rect3D shoe){
   var points=source.Positions;var indices=source.TriangleIndices;
+  double sole=shoe.IsEmpty?0:shoe.Z;
+  double collar=shoe.IsEmpty?0:sole+Math.Min(.108,shoe.SizeZ*.69);
+  double toe=shoe.IsEmpty?0:shoe.Y+shoe.SizeY*.54;
   var sums=new Dictionary<Point3D,Vector3D>();
   var visible=new Int32Collection(indices.Count);
   for(int j=0;j<indices.Count;j+=3){
    var a=points[indices[j]];var b=points[indices[j+1]];var c=points[indices[j+2]];
-   // Approximate the closed shoe mask in the adult rest pose.
-   if(hideToes&&a.Z<-.92&&b.Z<-.92&&c.Z<-.92)continue;
+   // Preserve the ankle where low shoes end. Hide toes below the shoe's own collar.
+   if(!shoe.IsEmpty){
+    double cut=(a.Y+b.Y+c.Y)/3<toe?collar:sole+Math.Min(.079,shoe.SizeZ*.49);
+    if(a.Z<cut&&b.Z<cut&&c.Z<cut)continue;
+   }
    var normal=Vector3D.CrossProduct(b-a,c-a);
    for(int k=j;k<j+3;k++){
     int i=indices[k];visible.Add(i);
@@ -204,7 +281,7 @@ partial class Studio {
   }
   return new MeshGeometry3D{Positions=points,Normals=normals,TriangleIndices=visible,TextureCoordinates=source.TextureCoordinates};
  }
- static Model3DGroup Shape(Part[] parts,Piece piece,Color tone,bool closedShoes){
+ static Model3DGroup Shape(Part[] parts,Piece piece,Color tone,Rect3D shoe){
   var model=new Model3DGroup();Color color=Color.FromRgb(138,170,193);
   if(piece.slot=="hair")color=piece.drawable.Contains("hairlob_fr1_008")?Color.FromRgb(120,76,45):Color.FromRgb(53,34,27);
   else if(piece.slot=="brows"||piece.slot=="beard"||piece.slot=="lashes")color=Color.FromRgb(52,36,32);
@@ -215,8 +292,26 @@ partial class Studio {
   var material=new DiffuseMaterial(new SolidColorBrush(color));
   foreach(var part in parts)if(part.Base.Count>6){
    var mat=((DiffuseMaterial)part.Shape.Material).Brush is ImageBrush?part.Shape.Material:material;
+   bool metal=piece.slot=="watch"||piece.slot=="bracelet"||piece.slot=="neck"||piece.slot=="piercing"||piece.slot.StartsWith("rings");
+   // The separate, very thin watch crystal sits over the printed dial.
+   var bounds=part.Shape.Bounds;
+   if(piece.slot=="watch"&&parts.Length>1&&part!=parts[0]&&
+      bounds.SizeX<.05&&bounds.SizeY<.05&&bounds.SizeZ<.05&&
+      part.Base.Count<parts[0].Base.Count/3){
+    mat=new DiffuseMaterial(new SolidColorBrush(Color.FromArgb(14,202,225,249)));
+   }else if(part.Highlights!=null){
+    var finish=new MaterialGroup();
+    finish.Children.Add(mat);
+    foreach(var highlight in part.Highlights)finish.Children.Add(highlight);
+    mat=finish;
+   }else if(metal){
+    var finish=new MaterialGroup();
+    finish.Children.Add(mat);
+    finish.Children.Add(new SpecularMaterial(new SolidColorBrush(Color.FromRgb(115,111,105)),37));
+    mat=finish;
+   }
    var geometry=(MeshGeometry3D)part.Shape.Geometry;
-   if(piece.slot.StartsWith("body"))geometry=SmoothBody(geometry,closedShoes&&piece.slot=="body lower");
+   if(piece.slot.StartsWith("body")||piece.slot=="top"||piece.slot=="bottom"||piece.slot=="dress"||piece.slot=="outer")geometry=SmoothBody(geometry,piece.slot=="body lower"?shoe:Rect3D.Empty);
    model.Children.Add(new GeometryModel3D(geometry,mat){BackMaterial=mat});
   }
   model.Freeze();return model;
@@ -224,25 +319,38 @@ partial class Studio {
  static Viewport3D View(Model3DGroup model){
   var view=new Viewport3D{ClipToBounds=true};
   var lights=new Model3DGroup();
-  lights.Children.Add(new AmbientLight(Color.FromRgb(111,113,128)));
-  lights.Children.Add(new DirectionalLight(Color.FromRgb(213,202,193),new Vector3D(.55,1,-.65)));
-  lights.Children.Add(new DirectionalLight(Color.FromRgb(126,161,190),new Vector3D(-.6,-1,-.5)));
+  lights.Children.Add(new AmbientLight(Color.FromRgb(82,80,95)));
+  lights.Children.Add(new DirectionalLight(Color.FromRgb(207,195,186),new Vector3D(.78,1,-.83)));
+  lights.Children.Add(new DirectionalLight(Color.FromRgb(150,174,214),new Vector3D(-.6,-1,-.5)));
+  lights.Children.Add(new DirectionalLight(Color.FromRgb(74,76,94),new Vector3D(-1,.8,-.25)));
   view.Children.Add(new ModelVisual3D{Content=lights});
   view.Children.Add(new ModelVisual3D{Content=model});
   return view;
  }
+ static double ProductAngle(Piece piece){
+  switch(piece.slot){
+   case "feet":return 1.08;
+   case "hat":return .36;
+   case "bracelet":return .55;
+   case "watch":case "glasses":case "neck":return 0;
+   default:return piece.slot.StartsWith("rings")?-.65:.06;
+  }
+ }
  static void Frame(Viewport3D view,Model3DGroup model,double yaw,double zoom){
   var box=model.Bounds;if(box.IsEmpty)return;
   var center=new Point3D(box.X+box.SizeX/2,box.Y+box.SizeY/2,box.Z+box.SizeZ/2);
-  var dir=new Vector3D(Math.Sin(yaw),-Math.Cos(yaw),.08);
+  double slope=yaw==0?0:Math.Abs(yaw)>.3?.24:.06;
+  var dir=new Vector3D(Math.Sin(yaw),-Math.Cos(yaw),slope);
   var ratio=view.ActualHeight>1?view.ActualWidth/view.ActualHeight:1;
-  double span=Math.Max(.02,Math.Max(Math.Sqrt(box.SizeX*box.SizeX+box.SizeY*box.SizeY),box.SizeZ*ratio));
+  var horizontal=Math.Abs(Math.Cos(yaw))*box.SizeX+Math.Abs(Math.Sin(yaw))*box.SizeY;
+  var depth=Math.Abs(Math.Sin(yaw))*box.SizeX+Math.Abs(Math.Cos(yaw))*box.SizeY;
+  double span=Math.Max(.005,Math.Max(horizontal,(box.SizeZ+slope*depth)*ratio/Math.Sqrt(1+slope*slope)));
   view.Camera=new OrthographicCamera(center+dir*6,-dir,new Vector3D(0,0,1),span*1.14/zoom);
  }
- sealed class Preview {
+ sealed partial class Preview {
   readonly UserControl win;
   readonly Grid screen;
-  readonly StackPanel cards;
+  readonly System.Windows.Controls.Primitives.UniformGrid cards;
   readonly TextBlock status,heading;
   readonly ComboBox choice;
   readonly Studio studio;
@@ -255,34 +363,141 @@ partial class Studio {
   Model3DGroup focus,bones;
   readonly Button skeleton;
   readonly Viewport3D view;
-  double yaw=.22,zoom=1,mouse;
-  bool updating;
+  double yaw=.22,zoom=1,pitch=.08;
+  Point mouse;
+  Vector3D offset;
+  bool pan;
+  Rect3D poseBounds=Rect3D.Empty;
+  bool updating; internal bool Updating {get{return updating;}}
   internal Preview(UserControl window,Studio owner){
-   win=window;studio=owner;screen=(Grid)win.FindName("Screen");cards=(StackPanel)win.FindName("Cards");
+   win=window;studio=owner;screen=(Grid)win.FindName("Screen");cards=(System.Windows.Controls.Primitives.UniformGrid)win.FindName("Cards");
    status=(TextBlock)win.FindName("State");heading=(TextBlock)win.FindName("Active");choice=(ComboBox)win.FindName("Looks");
    skeleton=(Button)win.FindName("Bones");
    skeleton.Click+=(s,e)=>{if(bones!=null)Show(focus==bones?scene:bones);};
-   focus=scene;view=View(scene);screen.Children.Add(view);
+   focus=scene;view=View(scene);ClubBackground();screen.Children.Add(view);InitWard();
    screen.SizeChanged+=(s,e)=>FitView();
-   screen.MouseLeftButtonDown+=(s,e)=>{mouse=e.GetPosition(screen).X;screen.CaptureMouse();};
-   screen.MouseLeftButtonUp+=(s,e)=>screen.ReleaseMouseCapture();
-   screen.MouseMove+=(s,e)=>{if(screen.IsMouseCaptured){double x=e.GetPosition(screen).X;yaw-=(x-mouse)*.012;mouse=x;FitView();}};
-   screen.MouseWheel+=(s,e)=>{zoom=Math.Min(6,Math.Max(.5,zoom*Math.Pow(1.13,e.Delta/120.0)));FitView();};
+   screen.MouseDown+=(s,e)=>{
+    if(e.ChangedButton!=System.Windows.Input.MouseButton.Left&&e.ChangedButton!=System.Windows.Input.MouseButton.Right)return;
+    mouse=e.GetPosition(screen);pan=e.ChangedButton==System.Windows.Input.MouseButton.Right;
+    screen.CaptureMouse();e.Handled=true;
+   };
+   screen.MouseUp+=(s,e)=>{if(screen.IsMouseCaptured)screen.ReleaseMouseCapture();};
+   screen.MouseMove+=(s,e)=>{
+    if(!screen.IsMouseCaptured)return;
+    var current=e.GetPosition(screen);var d=current-mouse;mouse=current;
+    DragView(d,pan);
+   };
+   screen.MouseWheel+=(s,e)=>{ZoomView(e.GetPosition(screen),e.Delta);e.Handled=true;};
    ((Button)win.FindName("Whole")).Click+=(s,e)=>Show(scene);
   }
-  void FitView(){Frame(view,focus,yaw,zoom);}
-  void Show(Model3DGroup g){
-   skeleton.Content=g==bones?"Postava":"Kostra";focus=g;((ModelVisual3D)view.Children[1]).Content=g;zoom=1;yaw=.22;FitView();
+  double StageX{get{double w=Math.Max(1,screen.ActualWidth),h=screen.ActualHeight;
+   double center=Math.Max(.42,Math.Min(.557,1-1.05*h/w));
+   return !panes.Any(p=>p.Visible)?center:Math.Min(center,Math.Max(.27,1-(405+.33*h)/w));}}
+  readonly ImageBrush extension=new ImageBrush{ViewportUnits=BrushMappingMode.Absolute,Stretch=Stretch.Fill};
+  readonly Border clubPanel=new Border{IsHitTestVisible=false};
+  readonly ImageBrush club=new ImageBrush{ViewportUnits=BrushMappingMode.Absolute,Stretch=Stretch.Fill};
+  readonly System.Windows.Shapes.Ellipse shadow=new System.Windows.Shapes.Ellipse{
+   IsHitTestVisible=false,HorizontalAlignment=HorizontalAlignment.Left,VerticalAlignment=VerticalAlignment.Top,
+   Fill=new RadialGradientBrush(Color.FromArgb(195,22,9,13),Color.FromArgb(0,22,9,13))
+  };
+  void ClubBackground(){
+   using(var stream=typeof(Studio).Assembly.GetManifestResourceStream("Club.jpg")){
+    club.ImageSource=System.Windows.Media.Imaging.BitmapFrame.Create(stream,System.Windows.Media.Imaging.BitmapCreateOptions.None,System.Windows.Media.Imaging.BitmapCacheOption.OnLoad);
+   }
+   using(var stream=typeof(Studio).Assembly.GetManifestResourceStream("ClubWide.png")){
+    extension.ImageSource=System.Windows.Media.Imaging.BitmapFrame.Create(stream,System.Windows.Media.Imaging.BitmapCreateOptions.None,System.Windows.Media.Imaging.BitmapCacheOption.OnLoad);
+   }
+   screen.Background=extension;
+   clubPanel.Background=club;screen.Children.Add(clubPanel);
+   screen.Children.Add(new Border{Background=new SolidColorBrush(Color.FromArgb(38,13,7,18)),IsHitTestVisible=false});
+   screen.Children.Add(shadow);
+   screen.SizeChanged+=(s,e)=>LayoutClub();
+   LayoutClub();
   }
+  void LayoutClub(){
+   double w=screen.ActualWidth,h=screen.ActualHeight;
+   if(w<=0||h<=0)return;
+   double ratio=club.ImageSource.Width/club.ImageSource.Height;
+   double pw=Math.Min(w,ratio*h);
+   double x=w-pw;
+   extension.Viewport=new Rect(0,0,w,h);
+   extension.Viewbox=new Rect(0,0,Math.Max(.001,Math.Min(1,.31*w/Math.Max(1,x))),1);
+   club.Viewport=new Rect(x,0,pw,h);
+   var edge=new LinearGradientBrush{StartPoint=new Point(0,0),EndPoint=new Point(1,0)};
+   edge.GradientStops.Add(new GradientStop(Colors.Transparent,x/w));
+   edge.GradientStops.Add(new GradientStop(Colors.Black,(x+pw*.025)/w));
+   clubPanel.OpacityMask=x>1?edge:null;
+  }
+  double PivotY{get{return playingPose==null?.54:.56;}}
+  void DragView(Vector d,bool translate){
+   if(translate)offset-=ScreenDelta(d.X,d.Y);
+   else{yaw-=d.X*.009;pitch=Math.Max(-1.54,Math.Min(1.54,pitch+d.Y*.008));}
+   FitView();
+  }
+  void ZoomView(Point p,int delta){
+   double before=zoom;zoom=Math.Min(14,Math.Max(.5,zoom*Math.Pow(1.15,delta/120.0)));
+   offset+=ScreenDelta(p.X-screen.ActualWidth*StageX,p.Y-screen.ActualHeight*PivotY)*(1-before/zoom);
+   FitView();
+  }
+  Vector3D ScreenDelta(double dx,double dy){
+   var camera=view.Camera as OrthographicCamera;
+   if(camera==null||view.ActualWidth<1)return new Vector3D();
+   var right=new Vector3D(Math.Cos(yaw),Math.Sin(yaw),0);
+   return (dx*right-dy*camera.UpDirection)*(camera.Width/view.ActualWidth);
+  }
+  void FitView(){
+   if(playingPose!=null&&poseBounds.IsEmpty)poseBounds=playingPose.Bounds;
+   var box=playingPose==null?focus.Bounds:poseBounds;
+   if(box.IsEmpty||view.ActualWidth<1||view.ActualHeight<1)return;
+   var center=new Point3D(box.X+box.SizeX/2,box.Y+box.SizeY/2,box.Z+box.SizeZ/2)+offset;
+   var right=new Vector3D(Math.Cos(yaw),Math.Sin(yaw),0);
+   var dir=new Vector3D(Math.Sin(yaw)*Math.Cos(pitch),-Math.Cos(yaw)*Math.Cos(pitch),Math.Sin(pitch));
+   var up=Vector3D.CrossProduct(dir,right);
+   var span=Math.Max(.02,Math.Max(Math.Sqrt(box.SizeX*box.SizeX+box.SizeY*box.SizeY),box.SizeZ*view.ActualWidth/view.ActualHeight));
+   double cameraWidth=span*1.14/(zoom*(playingPose==null?.76:.70));
+   double w=view.ActualWidth,h=view.ActualHeight;
+   view.Camera=new OrthographicCamera(center+dir*6+right*(cameraWidth*(.5-StageX))+up*((PivotY-.5)*cameraWidth*h/w),-dir,up,cameraWidth);
+   double scale=w/cameraWidth;
+   shadow.Width=h*.31*zoom;shadow.Height=h*.052*zoom;
+   shadow.Visibility=focus==scene&&zoom<2&&Math.Abs(pitch)<.42?Visibility.Visible:Visibility.Collapsed;
+   shadow.Margin=new Thickness(w*StageX-Vector3D.DotProduct(offset,right)*scale-shadow.Width/2,
+    h*PivotY+(box.SizeZ*.5*Math.Cos(pitch)+Vector3D.DotProduct(offset,up))*scale-shadow.Height/2,0,0);
+   if(anchors!=null&&ready)PlaceZones();
+  }
+  void Show(Model3DGroup g,Piece product=null){
+   StopMotion();skeleton.Content=g==bones?"Postava":"Kostra";focus=g;((ModelVisual3D)view.Children[1]).Content=g;zoom=1;
+   yaw=product==null?.22:ProductAngle(product);
+   pitch=product==null?.08:yaw==0?0:yaw>.3?.24:.06;offset=new Vector3D();poseBounds=Rect3D.Empty;FitView();
+  }
+  static string Category(Piece p){return Layer(p);}
+  readonly System.Runtime.CompilerServices.ConditionalWeakTable<Model3DGroup,ImageSource> cardImages=new System.Runtime.CompilerServices.ConditionalWeakTable<Model3DGroup,ImageSource>();
+  // A watch worn on the rig has a different orientation from its catalogue model.
+  readonly System.Runtime.CompilerServices.ConditionalWeakTable<Model3DGroup,Model3DGroup> looseProducts=new System.Runtime.CompilerServices.ConditionalWeakTable<Model3DGroup,Model3DGroup>();
   void Card(Model3DGroup model,Piece part){
-   var small=View(model);small.Width=108;small.Height=96;
-   small.SizeChanged+=(s,e)=>Frame(small,model,.26,1);
-   var stack=new StackPanel();stack.Children.Add(small);
-   stack.Children.Add(new TextBlock{Text=Titles[Array.IndexOf(Slots,part.slot)],HorizontalAlignment=HorizontalAlignment.Center});
-   var b=new Button{Content=stack,ToolTip=part.drawable,Margin=new Thickness(0,0,0,7)};
-   b.Click+=(s,e)=>Show(model);cards.Children.Add(b);
+    Model3DGroup loose;
+    if(model!=null&&looseProducts.TryGetValue(model,out loose))model=loose;
+
+    string group=Category(part);
+    if(group==null)return;
+    var contents=new StackPanel();
+    var pad=new Grid{Height=70};
+    if(model!=null){
+     var thumb=new Image{Source=cardImages.GetValue(model,m=>Snapshot(m,208,164,ProductAngle(part),1.04)),Stretch=Stretch.Uniform};
+     RenderOptions.SetBitmapScalingMode(thumb,BitmapScalingMode.HighQuality);
+     pad.Children.Add(thumb);
+    }else pad.Children.Add(new TextBlock{Text="Bez náhledu",FontSize=11,HorizontalAlignment=HorizontalAlignment.Center,VerticalAlignment=VerticalAlignment.Center});
+    contents.Children.Add(pad);
+    contents.Children.Add(new TextBlock{Text=group,TextAlignment=TextAlignment.Center,FontSize=12,Foreground=Brushes.White,TextTrimming=TextTrimming.CharacterEllipsis,Margin=new Thickness(0,4,0,1)});
+    var tile=new Button{Content=contents,Background=Paint(66,47,85),Padding=new Thickness(4),Margin=new Thickness(3),IsEnabled=model!=null,Tag=part};
+    System.Windows.Automation.AutomationProperties.SetName(tile,group+" • "+GarmentName(part));
+    tile.SizeChanged+=(s,e)=>{contents.Width=Math.Max(1,tile.ActualWidth-12);pad.Height=Math.Max(54,contents.Width*.79);};
+    tile.MouseEnter+=(s,e)=>ShowSwatch(part,model);
+    tile.MouseLeave+=(s,e)=>HideSwatch();
+    tile.Click+=(s,e)=>Show(focus==model?scene:model,focus==model?null:part);cards.Children.Add(tile);
+
   }
   internal async void Close(){
+   closed=true;if(portraitRequest!=null)portraitRequest.Cancel();else portraitReader.Dispose();CloseZone();HideSwatch();StopMotion();
    if(request!=null)request.Cancel();
    await gate.WaitAsync();try{worker.Dispose();}finally{gate.Release();}
   }
@@ -295,15 +510,29 @@ partial class Studio {
    }
    return best;
   }
-  internal async void Refresh(Person p,int variant,string wardrobeId=null){
+  Dictionary<string,Piece> applied=new Dictionary<string,Piece>();
+  void UndoFailedEdit(){
+   changes.Clear();
+   foreach(var pair in applied)changes.Add(pair.Key,pair.Value);
+  }
+  Dictionary<Piece,Model3DGroup> worn=new Dictionary<Piece,Model3DGroup>();
+  internal async void Refresh(Person p,int variant,string wardrobeId=null,bool edit=false){
    if(updating)return;
    if(request!=null)request.Cancel();
+   bool reuse=ready&&p!=null&&person==p&&variant>=0&&rig!=null;
+   var resume=reuse?runningClip:null;
+   if(!edit){changes.Clear();ink=-1;}
+   if(!reuse){
+   applied.Clear();worn.Clear();
+   foreach(var panel in panes)panel.Suspend();
+   jointPoints=null;person=p;anchors.Visibility=Visibility.Collapsed;ResetWard();
    request=null;bones=null;skeleton.IsEnabled=false;skeleton.ToolTip=null;cards.Children.Clear();scene.Children.Clear();Show(scene);heading.Text=status.Text="";
    if(p==null||variant<0)return;
+   }
    var cts=request=new CancellationTokenSource();var token=cts.Token;
-   heading.Text=p.Title+"   /   "+(variant+1)+"   "+(variant==0?p.Summary:"");status.Text="Připravuji náhled…";
+   if(!reuse){heading.Text=p.Title+"   /   "+(variant+1)+"   "+(variant==0?p.Summary:"");status.Text="Připravuji náhled…";}
    try{
-    await Task.Delay(350,token);
+    if(!reuse)await Task.Delay(350,token);
     await gate.WaitAsync(token);
     try{
      token.ThrowIfCancellationRequested();
@@ -326,42 +555,98 @@ partial class Studio {
        if(hits>0)match="   ·   "+(hits==ids.Length?"Všechny díly":"Podobná sada")+" "+hits+"/"+ids.Length;
       }
      }
+     if(!edit){
      updating=true;
      try{
       choice.ItemsSource=look.outfits.Select((o,i)=>(i+1)+"   ·   "+o.label).ToArray();
       choice.SelectedIndex=variant<look.outfits.Length?variant:0;
      }finally{updating=false;}
+     studio.variants[p.Id]=choice.SelectedIndex;}
      var outfit=look.outfits[choice.SelectedIndex];
-     heading.Text=p.Title+match+"   /   "+outfit.label;
+     currentLook=look;
+     outfit=Layered(outfit);
+     var nextHeading=changes.Count>0?"Vlastní kombinace   ·   "+changes.Count+(changes.Count==1?" změna":changes.Count<5?" změny":" změn"):outfit.label+match;if(!reuse)Inventory(look);
      if(index==null){
       var list=studio.models;
       index=await Task.Run(()=>PartsIndex(list.Count>0?list:Item.Load(Path.Combine(Root,"Library","models.tsv"),true)),token);
      }
-     token.ThrowIfCancellationRequested();worker.BeginOutfit(outfit);
-     int missed=0,mapped=0,hi=0;
+     token.ThrowIfCancellationRequested();worker.BeginOutfit(outfit,reuse);worker.bodyRig=reuse?rig:null;
+     int missed=0,mapped=0,hi=0,substitutes=0,pixels=0;
      Item body;
-     if(index.TryGetValue(ReferenceName(look,outfit),out body)){
+     if(!reuse&&index.TryGetValue(ReferenceName(look,outfit),out body)){
       try{
        var sk=await Task.Run(()=>worker.Bones(body,token),token);
        token.ThrowIfCancellationRequested();
-       bones=RigModel(sk.Points,sk.Edges,.009);
+       LinkBody(sk);worker.bodyRig=rig=body.Id;bones=RigModel(sk.Points,sk.Edges,.009);
        skeleton.ToolTip=body.Name+"   ·   "+sk.Names.Length+" kostí   ·   hlavní vazby SKEL";
        skeleton.IsEnabled=true;
       }catch(InvalidDataException){skeleton.ToolTip="Kostra není dostupná.";}
      }
-     foreach(var piece in Pieces(outfit)){
+     var next=new Dictionary<Piece,Model3DGroup>();
+     var parts=VisibleParts(outfit).ToArray();
+     Func<Piece,Piece> priorPart=piece=>worn.Keys.FirstOrDefault(prior=>prior==piece||
+      prior.slot==piece.slot&&prior.drawable==piece.drawable&&prior.guid==piece.guid&&prior.item==piece.item&&prior.colour_tag==piece.colour_tag&&
+      (piece.skins??new string[0][]).SelectMany(a=>a??new string[0]).SequenceEqual((prior.skins??new string[0][]).SelectMany(a=>a??new string[0])));
+     Func<string,bool> changed=slot=>reuse&&(parts.Count(o=>o.slot==slot)!=worn.Keys.Count(o=>o.slot==slot)||
+      parts.Any(o=>o.slot==slot&&priorPart(o)==null));
+     bool shoeChanged=changed("feet"),hatChanged=changed("hat"),skinChanged=changed("head");
+     foreach(var piece in parts){
       token.ThrowIfCancellationRequested();
       Item item;if(!Resolve(index,piece,out item)){missed++;continue;}
-      status.Text="Načítám díly   ·   "+piece.slot;
-      var model=await Task.Run(()=>worker.Build(item,piece,token),token);
+      var existing=priorPart(piece);
+      var model=existing==null?null:worn[existing];
+      if(model==null||skinChanged&&(piece.slot=="head"||piece.slot.StartsWith("body"))||shoeChanged&&piece.slot=="body lower"||hatChanged&&piece.slot=="hair"){
+       if(!reuse)status.Text="Načítám díly   ·   "+piece.slot;
+       model=await Task.Run(()=>worker.Build(item,piece,token),token);
+       Item product;
+       if(!model.Bounds.IsEmpty&&ResolveProduct(index,piece,out product)&&(piece.slot=="watch"||product.Id!=item.Id)){
+        var loose=await Task.Run(()=>worker.Build(product,piece,token,false),token);
+        if(!loose.Bounds.IsEmpty)looseProducts.Add(model,loose);
+       }
+      }else if(piece.slot=="feet")worker.ReuseFootwear(model);
       token.ThrowIfCancellationRequested();
       if(model.Bounds.IsEmpty){missed++;continue;}
-      if(HasMap(model))mapped++;if(item.Name.EndsWith("+hi"))hi++;
-      scene.Children.Add(model);Card(model,piece);FitView();
+      if(HasMap(model)){
+       bool tinted=false;
+       foreach(var geo in model.Children.OfType<GeometryModel3D>()){
+        var brush=BaseBrush(geo) as ImageBrush;
+        if(brush!=null&&(bool)brush.GetValue(Asset.PreviewTint)){tinted=true;continue;}
+        var bitmap=brush==null?null:brush.ImageSource as System.Windows.Media.Imaging.BitmapSource;
+        if(bitmap!=null)pixels=Math.Max(pixels,Math.Max(bitmap.PixelWidth,bitmap.PixelHeight));
+       }
+       if(tinted)substitutes++;else mapped++;
+      }else if(!piece.strands)substitutes++;
+      if(item.Name.EndsWith("+hi"))hi++;
+      next[piece]=model;
      }
-     status.Text=scene.Children.Count==0?"Bez geometrie. Zvol jinou variantu.":"Díly "+scene.Children.Count+"   ·   HD "+hi+"   ·   s texturou "+mapped+(missed>0?"   ·   chybí "+missed:"");
+     token.ThrowIfCancellationRequested();
+     if(edit&&changes.Values.Any(part=>part!=null&&!next.ContainsKey(part))){
+      UndoFailedEdit();status.Text="Díl nelze zobrazit. Původní sestava zůstala na postavě.";return;
+     }
+     if(reuse){
+      if(animation!=null||pending!=null)StopMotion();
+      if(focus!=scene){focus=scene;((ModelVisual3D)view.Children[1]).Content=scene;}
+      armStart=-1;inkMesh=null;meshKeys.Clear();moving.Clear();bodyMeshes.Clear();heads.Clear();
+     }
+     heading.Text=nextHeading;cards.Children.Clear();
+     for(int i=scene.Children.Count-1;i>=0;i--)
+      if(!next.Values.Contains(scene.Children[i]))scene.Children.RemoveAt(i);
+     foreach(var piece in parts){
+      Model3DGroup model;Item item;
+      if(next.TryGetValue(piece,out model)&&Resolve(index,piece,out item)){
+       if(!scene.Children.Contains(model))scene.Children.Add(model);
+       Track(piece,item,model);
+      }
+      Card(model,piece);
+     }
+     applied=new Dictionary<string,Piece>(changes);worn=next;AddInk(scene,null);FitView();
+     if(!reuse)foreach(var panel in panes)panel.Resume();
+     ready=rig!=null&&meshKeys.Count>0;
+     UpdatePlay();
+     if(cards.Children.Count==0)cards.Children.Add(new TextBlock{Text="Tato varianta nemá samostatné díly oblečení.",TextWrapping=TextWrapping.Wrap});status.Text=scene.Children.Count==0?"Bez geometrie. Zvol jinou variantu.":"Díly "+scene.Children.Count+"   ·   HD "+hi+"   ·   s texturou "+mapped+(substitutes>0?"   ·   náhradní materiál "+substitutes:"")+(pixels>0?"   ·   max. "+pixels+" px":"")+(missed>0?"   ·   chybí "+missed:"");
+     if(!scene.Bounds.IsEmpty){PlaceZones();if(resume!=null)PlayItem(resume);}
     }finally{gate.Release();}
-   }catch(Exception e){if(request==cts)status.Text=token.IsCancellationRequested?"Vypršel čas náhledu. Vyber jinou variantu.":"Náhled nedostupný. "+e.Message;}
+   }catch(Exception e){if(request==cts&&edit)UndoFailedEdit();if(request==cts)status.Text=token.IsCancellationRequested?"Vypršel čas náhledu. Vyber jinou variantu.":"Náhled nedostupný. "+e.Message;}
    finally{if(request==cts)request=null;cts.Dispose();}
   }
  }
@@ -402,8 +687,8 @@ partial class Studio {
      if(piece.slot=="head"&&(id=="cs_vicki"||id=="cs_mandy")){
       var head=(GeometryModel3D)part.Children[0];var geometry=(MeshGeometry3D)head.Geometry;
       Check(item.Name.EndsWith("+hi")&&HasMap(part)&&geometry.Positions.Count==8983&&geometry.TriangleIndices.Count==39960&&geometry.Normals.Count==8983&&geometry.TextureCoordinates.Count==8983,id+" HD");
-      var image=(ImageBrush)((DiffuseMaterial)head.Material).Brush;
-      Check(image.ImageSource.Width==1024,id+" face map");
+      var image=(ImageBrush)BaseBrush(head);
+      Check(image.ImageSource.Width>=1024&&image.ImageSource.Width<=2048,id+" face map");
      }
      if(piece.slot=="hair"&&(id=="cs_vicki"||id=="cs_mandy"||id=="cs_ali")){
       Check(!part.Bounds.IsEmpty&&part.Bounds.Z+part.Bounds.SizeZ>.68&&part.Bounds.Z+part.Bounds.SizeZ<.85,id+" hair");
@@ -423,7 +708,7 @@ partial class Studio {
   var frame=new System.Windows.Threading.DispatcherFrame();
   var clock=new System.Windows.Threading.DispatcherTimer{Interval=TimeSpan.FromMilliseconds(100)};
   var elapsed=Stopwatch.StartNew();
-  var cards=(StackPanel)shell.FindName("Cards");
+  var cards=(System.Windows.Controls.Primitives.UniformGrid)shell.FindName("Cards");
   clock.Tick+=(s,e)=>{if(cards.Children.Count>=3||elapsed.Elapsed.TotalSeconds>65)frame.Continue=false;};
   System.Windows.Threading.Dispatcher.CurrentDispatcher.BeginInvoke(new Action(()=>{
    panel.Refresh(people.Single(x=>x.Id=="cs_mandy"),0);
@@ -448,7 +733,7 @@ partial class Studio {
    reports.Add(actorId+" clip frames "+clip.Frames+" hair points "+clip.Parts.Last().Base.Count);
   }
   Cast("cs_vicki",null);Check(page!=null&&Window.GetWindow(page)==w,"cast inline");
-  Wardrobe("cs_vicki#");Check(page.FindName("Looks") is ListBox&&Window.GetWindow(page)==w,"wardrobe inline");
+  Wardrobe("cs_vicki#");Check(page.FindName("SetList") is ListBox&&Window.GetWindow(page)==w,"wardrobe inline");
   OpenView();Check(page.FindName("Zoom") is Button&&Window.GetWindow(page)==w,"live inline");Home();
   File.WriteAllLines(Path.Combine(Root,"parts.log"),reports.Concat(new[]{"PASS"}));
  }

@@ -12,6 +12,7 @@ parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("output", type=Path)
 parser.add_argument("openrage", type=Path)
 parser.add_argument("writer", type=Path)
+parser.add_argument("--art", type=Path, required=True, help="Local Kamovice branding and wardrobe backgrounds")
 inputs = parser.add_mutually_exclusive_group(required=True)
 inputs.add_argument("--game", type=Path)
 inputs.add_argument("--library", type=Path)
@@ -42,11 +43,16 @@ bins = rust / "target/release"
 for name in ("motionreader.exe", "motionparts.exe", "index.exe", "clips.exe"):
     shutil.copyfile(bins / name, engine / name)
 fw = Path(os.environ["WINDIR"]) / "Microsoft.NET/Framework64/v4.0.30319"
-exe = studio / "MotionStudio.exe"
+exe = studio / "Kamovice.exe"
+art = args.art.resolve()
+resources = ["Kamovice.png", "Kamovice.ico", "Club.jpg", "ClubWide.png"]
+shutil.copyfile(art / "Kamovice.ico", studio / "Kamovice.ico")
 refs = ["WPF/PresentationFramework", "WPF/PresentationCore", "WPF/WindowsBase", "System.Xaml", "System.Web.Extensions"]
 run([fw / "csc.exe", "/nologo", "/target:winexe", "/platform:x64", "/optimize+", "/codepage:65001",
      "/out:" + str(exe), "/resource:Cast.xaml,Cast.xaml", *["/r:" + str(fw / (r + ".dll")) for r in refs],
-     *sorted(src.glob("*.cs"))], cwd=src)
+     "/win32icon:" + str(art / "Kamovice.ico"),
+     *["/resource:" + str(art / name) + "," + name for name in resources],
+     *sorted(path for path in src.glob("*.cs") if path.name != "Catalog.cs")], cwd=src)
 if args.library:
     shutil.copytree(args.library, lib)
 else:

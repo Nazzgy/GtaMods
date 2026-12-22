@@ -44,42 +44,70 @@ partial class Studio {
    var d=new OpenFileDialog{Title=title,Filter=file+"|"+file,FileName=file};
    return d.ShowDialog()==true?Path.GetDirectoryName(d.FileName):null;
  }
+ static Dictionary<string,object> TrySettings(string path){
+  try{
+   if(File.Exists(path))return new JavaScriptSerializer().Deserialize<Dictionary<string,object>>(File.ReadAllText(path));
+  }catch(IOException){}catch(UnauthorizedAccessException){}catch(ArgumentException){}catch(InvalidOperationException){}catch(FormatException){}
+  return null;
+ }
+ static string Setting(Dictionary<string,object> fields,string key){
+  object value;return fields!=null&&fields.TryGetValue(key,out value)?value as string:null;
+ }
+ static string OptionalFolder(string path,string file,bool fromExe=false){
+  if(String.IsNullOrWhiteSpace(path))return null;
+  try{return Existing(fromExe?Path.GetDirectoryName(path):path,file);}
+  catch(ArgumentException){return null;}catch(IOException){return null;}catch(NotSupportedException){return null;}
+ }
  static bool Configure(bool test,bool reset){
-   var ser=new JavaScriptSerializer();
-   string cfg=Path.Combine(Environment.GetEnvironmentVariable("GTAMODS_VODKA_SETTINGS")??Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),"app.skuza.vodka"),"launcher-config.json");
-   if(!reset&&File.Exists(SettingsFile)){
-    var local=ser.Deserialize<Dictionary<string,string>>(File.ReadAllText(SettingsFile));
-    game=Existing(local["game"],"packs.rpf");runner=Existing(local["runner"],"vodka.exe");blender=local["blender"];
-   }
-   if(!reset&&File.Exists(cfg)&&(runner==null||game==null)){
-    var data=ser.Deserialize<Dictionary<string,object>>(File.ReadAllText(cfg));
-    object raw; if(data.TryGetValue("paths",out raw)){
-     var paths=raw as Dictionary<string,object>;
-     object value;
-     if(paths!=null&&paths.TryGetValue("larpExe",out value))runner=runner??Existing(Path.GetDirectoryName((string)value),"vodka.exe");
-     if(paths!=null&&paths.TryGetValue("gameDir",out value))game=game??Existing((string)value,"packs.rpf");
+   if(!reset){
+    var local=TrySettings(SettingsFile);
+    game=OptionalFolder(Setting(local,"game"),"packs.rpf")??OptionalFolder(Environment.GetEnvironmentVariable("MOTION_GAME"),"packs.rpf");
+    runner=OptionalFolder(Setting(local,"runner"),"vodka.exe");
+    blender=Setting(local,"blender");
+    if(runner==null||game==null){
+     var cfg=TrySettings(Path.Combine(Environment.GetEnvironmentVariable("GTAMODS_VODKA_SETTINGS")??Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),"app.skuza.vodka"),"launcher-config.json"));
+     object raw;
+     if(cfg!=null&&cfg.TryGetValue("paths",out raw)){
+      var paths=raw as Dictionary<string,object>;
+      runner=runner??OptionalFolder(Setting(paths,"larpExe"),"vodka.exe",true);
+      game=game??OptionalFolder(Setting(paths,"gameDir"),"packs.rpf");
+     }
     }
    }
    if(!File.Exists(blender))blender=FindBlender();
    string r=runner,g=game;
-   if(reset||runner==null){if(test)return false;r=Pick("Vyber spouštěč VODKA","vodka.exe");if(r==null)return false;}
+
    if(reset||game==null){if(test)return false;g=Pick("Vyber packs.rpf ve složce hry","packs.rpf");if(g==null)return false;}
    foreach(var f in new[]{"packs.rpf","anim.rpf","levels.rpf","data.rpf"})
     if(!File.Exists(Path.Combine(g,f)))throw new FileNotFoundException("Ve složce hry chybí "+f);
-   runner=r;game=g;
+   if(reset&&!test)r=Pick("Volitelně vyber vodka.exe pro propojení se hrou. Zrušit ponechá současné nastavení.","vodka.exe")??r;
+   runner=r??"";
+   game=Path.GetFullPath(g);
+   if(game.Length>Path.GetPathRoot(game).Length)game=game.TrimEnd(Path.DirectorySeparatorChar,Path.AltDirectorySeparatorChar);
 
+   foreach(var folder in new[]{"gta6_names","gta6_script_names"}){
+    string variable="OPENRAGE_"+folder.ToUpperInvariant();
+    string path=Path.Combine(Root,"Engine","OpenRage",folder);
+    if(Directory.Exists(path)&&string.IsNullOrEmpty(Environment.GetEnvironmentVariable(variable)))
+     Environment.SetEnvironmentVariable(variable,path);
+   }
    Environment.SetEnvironmentVariable("MOTION_GAME",game);
    Environment.SetEnvironmentVariable("MOTION_RUNNER",runner);
    if(!test)SavePaths();
    return true;
+ }
+ bool LiveAvailable(){
+   if(!String.IsNullOrEmpty(runner)&&File.Exists(Path.Combine(runner,"vodka.exe")))return true;
+   OpalNotice(w,"Pro živý přenos vyber v Nastavení přes Změnit cesty spouštěč vodka.exe.","Kamovice");
+   return false;
  }
  void ChoosePaths(){
    try{
     if(Configure(false,true)){
      var b=new OpenFileDialog{Title="Vyber Blender",Filter="Blender|blender.exe"};
      if(b.ShowDialog()==true){blender=b.FileName;SavePaths();}
-     MessageBox.Show(w,"Cesty uloženy. Pro načtení nových dat restartuj Studio.","Motion Studio");
+     OpalNotice(w,"Cesty uloženy. Pro načtení nových dat restartuj Kamovice.","Kamovice");
     }
-   }catch(Exception e){MessageBox.Show(w,e.Message,"Motion Studio");}
+   }catch(Exception e){OpalNotice(w,e.Message,"Kamovice");}
  }
 }

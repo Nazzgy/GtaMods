@@ -9,7 +9,7 @@ using System.Windows.Markup;
 using System.Text.RegularExpressions;
 using System.Globalization;
 partial class Studio {
- string lastCast;
+ string lastCast; readonly Dictionary<string,int> variants=new Dictionary<string,int>();
 
 
  static bool ValidPed(string s){return s!=null&&Regex.IsMatch(s,@"\A[a-zA-Z0-9_]{1,120}\z")&&s.Contains("_");}
@@ -26,7 +26,7 @@ partial class Studio {
   public bool Matches(string filter){return filter.Split(' ').All(t=>(Title+" "+Id+" "+Target+" "+Group+" "+Summary).IndexOf(t,StringComparison.OrdinalIgnoreCase)>=0);}
  }
  static UserControl CastWindow(){
-  using(var s=typeof(Studio).Assembly.GetManifestResourceStream("Cast.xaml"))return (UserControl)XamlReader.Load(s);
+  using(var s=typeof(Studio).Assembly.GetManifestResourceStream("Cast.xaml")){var panel=(UserControl)XamlReader.Load(s);RoundSurface((Grid)panel.FindName("Screen"));return panel;}
  }
  static string ClipKey(Item i){
   if(i==null||i.Model||i.Id.StartsWith("vise:"))return null;
@@ -39,8 +39,124 @@ partial class Studio {
   Check(!ValidPed("cs_x --exit")&&Person.Parse("#comment")==null&&ValidPed("cs_vicki"),"ped validation");
   Check(ClipKey(new Item{Path="ambient@idle",Name="Scéna • base",Id="1:2:3"})=="ambient@idle/base","clip");
   var catalog=File.ReadLines(Path.Combine(Root,"Library","cast.tsv")).Select(Person.Parse).ToList();
-  Check(catalog.All(x=>x!=null&&(x.Source=="Index"||x.Source=="Local")),"portable catalog");
+  Check(catalog.Count==2960&&catalog.All(x=>x!=null)&&catalog.Count(x=>x.Source=="Local")==2631,"portable catalog");
   var test=CastWindow();Check(test.FindName("People") is ListBox&&test.FindName("Screen") is Grid,"cast template");new Preview(test,this).Close();
+ }
+ int paneZ;
+ void RaisePane(FrameworkElement pane){Panel.SetZIndex(pane,++paneZ);}
+ void DressWidget(UserControl win,Preview preview){
+  var layer=(Canvas)win.FindName("FloatLayer");
+  var widget=(Grid)win.FindName("Widget");
+  var grip=(System.Windows.Controls.Primitives.Thumb)win.FindName("Grip");
+  double x=27,y=77;
+  Action position=()=>{
+   Canvas.SetLeft(widget,Math.Max(8,Math.Min(x,layer.ActualWidth-widget.ActualWidth-8)));
+   Canvas.SetTop(widget,Math.Max(8,Math.Min(y,layer.ActualHeight-widget.ActualHeight-8)));
+  };
+  widget.SetValue(Panel.ZIndexProperty,int.MaxValue-1);
+  layer.SizeChanged+=(s,e)=>position();widget.SizeChanged+=(s,e)=>position();
+  grip.DragDelta+=(s,e)=>{x=Canvas.GetLeft(widget)+e.HorizontalChange;y=Canvas.GetTop(widget)+e.VerticalChange;position();};
+  grip.MouseDoubleClick+=(s,e)=>{x=27;y=77;position();};
+  DressPanel(win,preview,"Worn","ClothesButton",364,502);
+  DressPanel(win,preview,"Preset","PresetButton",362,580);
+  DressPanel(win,preview,"Cast","PeopleButton",336,488);
+ }
+ void DressPanel(UserControl win,Preview preview,string name,string button,double initialW,double initialH){
+  var layer=(Canvas)win.FindName("FloatLayer");
+  var panel=(Grid)win.FindName(name+"Box");var widget=(Grid)win.FindName("Widget");
+  var toggle=(Button)win.FindName(button);
+  double width=initialW,height=initialH,x=0,y=0;
+  bool placed=false;
+  Action position=()=>{
+   if(!panel.IsVisible||layer.ActualWidth<1)return;
+   panel.Width=Math.Min(width,Math.Max(1,layer.ActualWidth-16));
+   panel.Height=Math.Min(height,Math.Max(1,layer.ActualHeight-16));
+   Canvas.SetLeft(panel,Math.Max(8,Math.Min(x,layer.ActualWidth-panel.Width-8)));
+   Canvas.SetTop(panel,Math.Max(8,Math.Min(y,layer.ActualHeight-panel.Height-8)));
+   preview.PositionSwatch();preview.PlaceZones();
+  };
+  Action place=()=>{
+   x=Canvas.GetLeft(widget);y=Canvas.GetTop(widget)+56;
+   var other=layer.Children.OfType<Grid>().Where(p=>p!=panel&&p!=widget&&p.IsVisible).ToArray();
+   if(other.Length>0)x=layer.ActualWidth-width-24;
+   if(other.Any(p=>Math.Abs(Canvas.GetLeft(p)-x)<width-10)){x=Canvas.GetLeft(widget)+other.Length*36;y+=other.Length*34;}
+   placed=true;position();
+  };
+  layer.SizeChanged+=(s,e)=>position();
+  panel.PreviewMouseDown+=(s,e)=>RaisePane(panel);
+  Action<bool> show=visible=>{
+   preview.HideSwatch();
+   panel.Visibility=visible?Visibility.Visible:Visibility.Collapsed;
+   toggle.Background=visible?new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(104,63,107)):System.Windows.Media.Brushes.Transparent;
+   if(!visible){preview.PlaceZones();return;}
+   RaisePane(panel);
+   if(!placed)place();else position();
+   if(name=="Cast"){
+    var list=(ListBox)win.FindName("People");
+    if(list.SelectedItem!=null)list.ScrollIntoView(list.SelectedItem);
+   }
+  };
+  toggle.Click+=(s,e)=>show(!panel.IsVisible);
+  ((Button)win.FindName(name+"Close")).Click+=(s,e)=>show(false);
+  foreach(string key in new[]{"Grip","RightSize","BottomSize","CornerSize"}){
+   var thumb=(System.Windows.Controls.Primitives.Thumb)win.FindName(name+key);
+   thumb.DragDelta+=(s,e)=>{
+    x=Canvas.GetLeft(panel);y=Canvas.GetTop(panel);
+    if(key=="Grip"){x+=e.HorizontalChange;y+=e.VerticalChange;}
+    else{
+     if(key!="BottomSize")width=Math.Max(295,Math.Min(layer.ActualWidth-x-8,panel.Width+e.HorizontalChange));
+     if(key!="RightSize")height=Math.Max(355,Math.Min(layer.ActualHeight-y-8,panel.Height+e.VerticalChange));
+    }
+    position();
+   };
+   thumb.MouseDoubleClick+=(s,e)=>{width=initialW;height=initialH;place();};
+  }
+ }
+ class ClosetSet : System.ComponentModel.INotifyPropertyChanged {
+  public Preview Owner;
+  public event System.ComponentModel.PropertyChangedEventHandler PropertyChanged;
+  public System.Windows.Media.Imaging.BitmapSource Picture{get{return Owner.Portrait(this);}}
+  public string Hint{get;set;}
+  internal void Completed(bool found){
+   Hint=found?"":"Bez náhledu";
+   var changed=PropertyChanged;
+   if(changed!=null){
+    changed(this,new System.ComponentModel.PropertyChangedEventArgs("Picture"));
+    changed(this,new System.ComponentModel.PropertyChangedEventArgs("Hint"));
+   }
+  }
+  public string Actor,Key,Group,Target;
+  public int Variant;
+  public string Title{get;set;}
+  public string Info{get;set;}
+  public string Details{get;set;}
+ }
+ static string DressGroup(string group){
+  switch(group){
+   case "Military & Coast Guard":case "Security & Guards":case "SWAT & Tactical":case "Police & Law":case "Fire & Medical":return "Uniformy";
+   case "Food & Drink":case "Service & Workers":case "Trades & Labor":case "Shops & Retail":case "Tattoo & Salons":case "Drivers & Transport":return "Práce";
+   case "Player & Protagonists":case "Story Characters":case "Story Missions":case "Celebrities & Cameos":return "Příběhové postavy";
+   case "Gangs":case "Criminals & Prisoners":return "Gangy a vězni";
+   case "Sports & Fitness":case "Beach & Water":return "Sport a pláž";
+   default:return "NPC";
+  }
+ }
+ static string SearchKey(string text){
+  return new string(text.Normalize(System.Text.NormalizationForm.FormD).Where(ch=>CharUnicodeInfo.GetUnicodeCategory(ch)!=UnicodeCategory.NonSpacingMark).ToArray()).ToUpperInvariant();
+ }
+ static string Alphabetical(string title){
+  return Regex.Replace(title,@"[0-9]+",m=>m.Value.PadLeft(9,'0'));
+ }
+ static bool AtLetter(string name,ComboBox letter){
+  if(letter.SelectedIndex<=0)return true;
+  string s=SearchKey(name.TrimStart());
+  return letter.SelectedIndex==1?s.Length==0||s[0]<'A'||s[0]>'Z':s.StartsWith((string)letter.SelectedItem,StringComparison.Ordinal);
+ }
+ static ComboBox Alphabet(UserControl win,string prefix,out ComboBox order){
+  var letter=(ComboBox)win.FindName(prefix+"Letter");
+  letter.ItemsSource=new[]{"Všechna písmena","0–9 / jiné"}.Concat("ABCDEFGHIJKLMNOPQRSTUVWXYZ".Select(c=>c.ToString())).ToArray();letter.SelectedIndex=0;
+  order=(ComboBox)win.FindName(prefix+"Order");order.ItemsSource=new[]{"A → Z","Z → A"};order.SelectedIndex=0;
+  return letter;
  }
  void Cast(string id,string look){
   try{
@@ -49,25 +165,46 @@ partial class Studio {
    var sets=File.ReadLines(Path.Combine(Root,"Library","wardrobe.tsv")).Select(s=>s.Split('\t')).Where(f=>f.Length==4).ToLookup(f=>f[2].Split('#')[0]);
    string saved=Path.Combine(Root,"Local","favorites.txt");
    var stars=new HashSet<string>(File.Exists(saved)?File.ReadAllLines(saved):new string[0],StringComparer.OrdinalIgnoreCase);
-   var win=CastWindow();((Image)win.FindName("Brand")).Source=w.Icon;
+   var win=CastWindow();
    var group=(ComboBox)win.FindName("Group");var people=(ListBox)win.FindName("People");
    var search=(TextBox)win.FindName("Search");var looks=(ComboBox)win.FindName("Looks");
    Func<string,Button> button=k=>(Button)win.FindName(k);
    Func<string,TextBlock> label=k=>(TextBlock)win.FindName(k);
-   var panel=(Border)win.FindName("Sidebar");
+
    var preview=new Preview(win,this);
    group.ItemsSource=new[]{"Všechny postavy","★ Oblíbené","S náhledem","Šatník","Pouze záznam"}.Concat(all.Select(x=>x.Group).Distinct().OrderBy(x=>x)).ToList();
    Person selected=null;
-   looks.SelectionChanged+=(sender,args)=>preview.Refresh(selected,looks.SelectedIndex);
+   var setList=(ListBox)win.FindName("SetList");
+   string[][] entries=new string[0][];
+   setList.SelectionChanged+=(sender,args)=>{
+    var f=setList.SelectedIndex<0?null:entries[setList.SelectedIndex];
+    label("Detail").Text=f==null?"":f[3].Replace(" | ","  ·  ");
+    label("Detail").ToolTip=label("Detail").Text;
+    button("CopyLook").IsEnabled=f!=null;
+    if(f!=null&&looks.IsEnabled)preview.Refresh(selected,0,f[0]);
+   };
+   button("CopyLook").Click+=(a,b)=>{
+    if(setList.SelectedIndex>=0)try{Clipboard.SetText(entries[setList.SelectedIndex][0]);}
+    catch(System.Runtime.InteropServices.ExternalException){label("State").Text="Schránka není dostupná.";}
+   };
+   looks.SelectionChanged+=(sender,args)=>{if(preview.Updating)return;setList.SelectedIndex=-1;if(selected!=null&&looks.SelectedIndex>=0)variants[selected.Id]=looks.SelectedIndex;preview.Refresh(selected,looks.SelectedIndex);};
+   ComboBox castOrder,presetOrder;
+   var castLetter=Alphabet(win,"Cast",out castOrder);
+   var presetLetter=Alphabet(win,"Preset",out presetOrder);
    Action filter=()=>{
     int g=group.SelectedIndex;
-    var list=all.Where(x=>(g<=0||g==1&&stars.Contains(x.Id)||g==2&&x.Source=="Local"||g==3&&sets.Contains(x.Id)||g==4&&x.Source!="Local"||g>4&&x.Group==(string)group.SelectedItem)&&x.Matches(search.Text)).ToList();
+    var list=all.Where(x=>(g<=0||g==1&&stars.Contains(x.Id)||g==2&&x.Source=="Local"||g==3&&sets.Contains(x.Id)||g==4&&x.Source!="Local"||g>4&&x.Group==(string)group.SelectedItem)&&AtLetter(x.Title,castLetter)&&x.Matches(search.Text)).OrderBy(x=>Alphabetical(x.Title),StringComparer.CurrentCultureIgnoreCase).ThenBy(x=>x.Id).ToList();
+    if(castOrder.SelectedIndex==1)list.Reverse();
     people.ItemsSource=list;label("Total").Text=list.Count+" / "+all.Count;
     if(list.Count>0)people.SelectedIndex=0;
    };
+   castOrder.SelectionChanged+=(s,e)=>filter();castLetter.SelectionChanged+=(s,e)=>filter();
    search.TextChanged+=(a,b)=>filter();group.SelectionChanged+=(a,b)=>filter();
    people.SelectionChanged+=(a,b)=>{
     selected=people.SelectedItem as Person;bool ok=selected!=null;if(ok)lastCast=selected.Id;
+    entries=ok?sets[selected.Id].OrderBy(f=>f[1]).ToArray():new string[0][];
+    setList.ItemsSource=entries.Select(f=>f[1]).ToList();
+    ((Expander)win.FindName("Sets")).Visibility=entries.Length>0?Visibility.Visible:Visibility.Collapsed;
     button("Star").IsEnabled=ok;
     label("Selected").Text=ok?selected.Title:"Žádná shoda";
     label("Parts").Text="";looks.ItemsSource=null;if(!ok){preview.Refresh(null,-1);return;}
@@ -75,26 +212,26 @@ partial class Studio {
     looks.IsEnabled=selected.Source=="Local";
     if(!looks.IsEnabled){preview.Refresh(null,-1);label("Parts").Text="Pouze záznam v katalogu";return;}
     looks.ItemsSource=Enumerable.Range(1,selected.Count).Select(n=>"Varianta   "+n+" z "+selected.Count+(n==1?"   ·   výchozí":"")).ToList();
-    looks.SelectedIndex=0;
-    var entries=sets[selected.Id].ToArray();
+    int savedIndex;looks.SelectedIndex=variants.TryGetValue(selected.Id,out savedIndex)&&savedIndex<selected.Count?savedIndex:0;
+
     var detail=label("Parts");
     detail.Text=(selected.Source=="Local"?selected.Group:"Pouze záznam v katalogu")+(entries.Length>0?"   ·   Šatník "+entries.Length:"");
     detail.ToolTip=string.Join("\n",entries.Select(f=>f[1]+"   "+f[0]+"   "+f[3]));
    };
    Action<string,string> pickCast=(name,outfit)=>{
-    search.Clear();group.SelectedIndex=0;var p=all.FirstOrDefault(x=>x.Id==name);
+    castLetter.SelectedIndex=0;search.Clear();group.SelectedIndex=0;var p=all.FirstOrDefault(x=>x.Id==name);
     if(p==null){search.Text=name;return;}
     people.SelectedItem=p;people.ScrollIntoView(p);
     var entry=sets[name].FirstOrDefault(f=>f[0]==outfit);
     if(entry!=null&&p.Source=="Local"){
      label("Parts").Text=entry[1]+" • "+entry[3];label("Parts").ToolTip=entry[3];
-     preview.Refresh(p,0,outfit);
+     setList.SelectedIndex=Array.IndexOf(entries,entry);
     }
    };
-   button("ClearSearch").Click+=(a,b)=>{search.Clear();group.SelectedIndex=0;search.Focus();};
+   button("ClearSearch").Click+=(a,b)=>{castLetter.SelectedIndex=0;search.Clear();group.SelectedIndex=0;search.Focus();};
    button("Mandy").Click+=(a,b)=>pickCast("cs_mandy",null);
    button("Viki").Click+=(a,b)=>pickCast("cs_vicki",null);
-   button("Fav").Click+=(a,b)=>{search.Clear();group.SelectedIndex=group.SelectedIndex==1?0:1;};
+   button("Fav").Click+=(a,b)=>{castLetter.SelectedIndex=0;search.Clear();group.SelectedIndex=group.SelectedIndex==1?0:1;};
    button("Star").Click+=(a,b)=>{
     if(selected==null)return;
     var copy=new HashSet<string>(stars);
@@ -103,11 +240,43 @@ partial class Studio {
     catch(Exception e){label("State").Text=e.Message;}
    };
    people.MouseDoubleClick+=(a,b)=>button("Whole").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-   button("Ward").Click+=(a,b)=>Wardrobe(selected==null?null:selected.Id+"#",selected==null?null:selected.Id);
    button("Game").Click+=(a,b)=>LivePage(selected==null?null:selected.Id);
-   button("Expand").Click+=(a,b)=>{bool hide=panel.Visibility==Visibility.Visible;panel.Visibility=hide?Visibility.Collapsed:Visibility.Visible;button("Expand").Content=hide?"Zobrazit panel":"Skrýt panel";};
-   button("BackStudio").Click+=(a,b)=>Home();
-   ShowPage(win,()=>preview.Close());pickCast(id,look);
-  }catch(Exception e){MessageBox.Show(w,e.Message,"Postavy");}
+   var categories=(ComboBox)win.FindName("PresetGroup");
+   var query=(TextBox)win.FindName("PresetQuery");
+   var presets=(ListBox)win.FindName("Presets");
+   var catalog=new List<ClosetSet>();
+   foreach(var actor in all.Where(p=>p.Source=="Local"&&!p.Group.StartsWith("Animals/")&&p.Group!="Mannequins"&&p.Group!="Arcade Games")){
+    var kind=DressGroup(actor.Group);
+    var info=kind+"  ·  "+actor.Group;
+    foreach(var f in sets[actor.Id])
+     catalog.Add(new ClosetSet{Owner=preview,Hint="…",Actor=actor.Id,Target=actor.Target,Key=f[0],Title=f[1],Group=kind,Info=info,Details=f[3]});
+    if(!sets.Contains(actor.Id)){
+     for(int i=0;i<actor.Count;i++)
+      catalog.Add(new ClosetSet{Owner=preview,Hint="…",Actor=actor.Id,Target=actor.Target,Variant=i,Title=actor.Title+(actor.Count>1?"  ·  "+(i+1):""),Group=kind,Info=info,Details=actor.Summary});
+    }
+   }
+   catalog=catalog.OrderBy(f=>Alphabetical(f.Title),StringComparer.CurrentCultureIgnoreCase).ThenBy(f=>f.Actor).ToList();
+   categories.ItemsSource=new[]{"Všechny outfity","NPC","Práce","Příběhové postavy","Uniformy","Gangy a vězni","Sport a pláž"};
+   Action listSets=()=>{
+    var words=query.Text.Split(new[]{' '},StringSplitOptions.RemoveEmptyEntries);
+    var rows=catalog.Where(f=>(categories.SelectedIndex==0||f.Group==(string)categories.SelectedItem)&&AtLetter(f.Title,presetLetter)&&words.All(word=>(f.Title+" "+f.Info+" "+f.Actor+" "+f.Key+" "+f.Details).IndexOf(word,StringComparison.OrdinalIgnoreCase)>=0)).ToList();
+    if(presetOrder.SelectedIndex==1)rows.Reverse();
+    presets.ItemsSource=rows;label("PresetTotal").Text=rows.Count==0?"Bez výsledků":rows.Count.ToString("N0");
+    if(rows.Count>0)presets.ScrollIntoView(rows[0]);
+   };
+   presetOrder.SelectionChanged+=(s,e)=>listSets();presetLetter.SelectionChanged+=(s,e)=>listSets();
+   categories.SelectionChanged+=(s,e)=>listSets();
+   query.TextChanged+=(s,e)=>listSets();
+   button("ClearPreset").Click+=(s,e)=>{presetLetter.SelectedIndex=0;query.Clear();};
+   presets.SelectionChanged+=(s,e)=>{
+    var outfit=presets.SelectedItem as ClosetSet;
+    if(outfit==null)return;
+    if(outfit.Key==null)variants[outfit.Actor]=outfit.Variant;
+    pickCast(outfit.Actor,outfit.Key);
+    if(outfit.Key==null&&selected!=null&&selected.Id==outfit.Actor)looks.SelectedIndex=outfit.Variant;
+   };
+   preview.WatchPresets(presets);categories.SelectedIndex=0;DressWidget(win,preview);
+   ShowPage(win,preview.Close);Highlight(2);pickCast(id,look);
+  }catch(Exception e){OpalNotice(w,e.Message,"Postavy");}
  }
 }

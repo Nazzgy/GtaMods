@@ -1,39 +1,127 @@
-<UserControl xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" Background="#0F1620" Foreground="#E8EFF8" FontFamily="Segoe UI" FontSize="13">
+<UserControl xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" Background="Transparent" Foreground="#E8EFF8" FontFamily="Segoe UI" FontSize="13">
 <UserControl.Resources>
-<Style TargetType="Button"><Setter Property="Background" Value="#28384B"/><Setter Property="Foreground" Value="#F0F6FF"/><Setter Property="Padding" Value="12,8"/><Setter Property="Margin" Value="0,0,6,0"/><Setter Property="Cursor" Value="Hand"/><Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button"><Border x:Name="Box" CornerRadius="6" Padding="{TemplateBinding Padding}" Background="{TemplateBinding Background}"><ContentPresenter HorizontalAlignment="Center"/></Border><ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Box" Property="Opacity" Value=".78"/></Trigger><Trigger Property="IsEnabled" Value="False"><Setter TargetName="Box" Property="Opacity" Value=".4"/></Trigger></ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter></Style>
-<Style TargetType="ComboBox"><Setter Property="Padding" Value="7,5"/><Setter Property="Margin" Value="0,6,0,9"/></Style>
+
+
 <Style TargetType="CheckBox"><Setter Property="Foreground" Value="#CFDBEB"/><Setter Property="Margin" Value="0,4,10,8"/></Style>
-<Style TargetType="ListBoxItem"><Setter Property="Padding" Value="9,6"/><Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ListBoxItem"><Border x:Name="Row" Background="Transparent" CornerRadius="5" Padding="{TemplateBinding Padding}"><ContentPresenter/></Border><ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Row" Property="Background" Value="#223144"/></Trigger><Trigger Property="IsSelected" Value="True"><Setter TargetName="Row" Property="Background" Value="#15564F"/></Trigger></ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter></Style>
-</UserControl.Resources>
-<DockPanel>
-<Border DockPanel.Dock="Top" Background="#141F2D" Padding="16,12"><DockPanel>
-<Button DockPanel.Dock="Right" Name="BackStudio" Margin="0">Zpět do studia</Button>
-<Image Name="Brand" Width="34" Height="34"/><TextBlock Margin="9,0,24,0" VerticalAlignment="Center" FontWeight="SemiBold" FontSize="19">Motion Studio</TextBlock>
-<StackPanel Orientation="Horizontal"><Button Name="Bones" IsEnabled="False">Kostra</Button><Button Name="Ward">Šatník</Button><Button Name="Game">Ze hry</Button><Button Name="Expand">Skrýt panel</Button></StackPanel>
-</DockPanel></Border>
-<Border Name="Sidebar" DockPanel.Dock="Left" Width="296" Background="#172230" Padding="14">
+
+<Style x:Key="GlassKey" TargetType="Button"><Setter Property="Cursor" Value="Hand"/><Setter Property="Foreground" Value="#F2F4F7"/><Setter Property="Background" Value="#D842454D"/><Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
+<Border Name="Glass" CornerRadius="10" Background="{TemplateBinding Background}" BorderBrush="#929FAAB6" BorderThickness="1.25" Padding="{TemplateBinding Padding}"><Grid><Border CornerRadius="9" Margin="-1" IsHitTestVisible="False"><Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#1CFFFFFF"/><GradientStop Color="#17000000" Offset="1"/></LinearGradientBrush></Border.Background></Border><ContentPresenter VerticalAlignment="Center" HorizontalAlignment="Center"/></Grid></Border>
+<ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Glass" Property="Background" Value="#E663737E"/></Trigger><Trigger Property="IsPressed" Value="True"><Setter TargetName="Glass" Property="Opacity" Value=".72"/></Trigger></ControlTemplate.Triggers>
+</ControlTemplate></Setter.Value></Setter></Style>
+<Style x:Key="GlassBox" TargetType="Border"><Setter Property="CornerRadius" Value="15"/><Setter Property="BorderBrush" Value="#828B9AA7"/><Setter Property="BorderThickness" Value="1.5"/><Setter Property="Background" Value="#C81A1E22"/><Setter Property="Padding" Value="12"/><Setter Property="Margin" Value="0,0,0,12"/></Style>
+<DataTemplate x:Key="WardZone"><Grid Name="ZoneBox" Visibility="Collapsed"><Border Name="Options" Background="#F2202329" BorderBrush="#656E7885" BorderThickness="1.4" Padding="16" CornerRadius="19"  Visibility="Collapsed">
 <DockPanel>
 <StackPanel DockPanel.Dock="Top">
-<DockPanel Margin="0,0,0,10"><TextBlock DockPanel.Dock="Right" Name="Total" VerticalAlignment="Center" Foreground="#A1B3C9"/><TextBlock FontSize="19" FontWeight="SemiBold">Postavy</TextBlock></DockPanel>
+<DockPanel><Button Name="CloseZone" DockPanel.Dock="Right" ToolTip="Zavřít výběr" Margin="0" Padding="9,4">×</Button><Grid><TextBlock Name="ZoneName" FontFamily="Segoe UI" FontSize="19" VerticalAlignment="Center"/><Thumb Name="ZoneGrip" Cursor="SizeAll" ToolTip="Přesunout okno • dvojklik obnoví polohu"><Thumb.Template><ControlTemplate TargetType="Thumb"><Grid Background="Transparent"><TextBlock HorizontalAlignment="Right" VerticalAlignment="Center" Foreground="#A1B3C9" Margin="0,0,14,0">⠿</TextBlock></Grid></ControlTemplate></Thumb.Template></Thumb></Grid></DockPanel>
+<DockPanel Name="ItemFilter" Visibility="Collapsed" Margin="0,8,0,0"><Button DockPanel.Dock="Right" Name="ClearItems" ToolTip="Smazat filtr" Margin="5,0,0,0">×</Button><CheckBox DockPanel.Dock="Right" VerticalAlignment="Center" Name="FitOnly" IsChecked="True" Margin="8,0,0,0" ToolTip="Jen díly pro typ těla vybrané postavy">Jen pro mě</CheckBox><TextBox Name="ItemSearch" ToolTip="Hledat název, typ, barvu nebo ID" Background="#302440" Foreground="White" CaretBrush="White" BorderThickness="0" Padding="8,6"/></DockPanel>
+<WrapPanel Name="Subzones" Margin="0,14,-6,5"/>
+<TextBlock Name="ZoneHint" TextWrapping="Wrap" Foreground="#BCC8D3" Margin="1,3,0,9"/>
+</StackPanel>
+<DockPanel Name="Pager" Visibility="Collapsed" DockPanel.Dock="Bottom" Margin="0,10,0,0"><Button Name="UndoLayer" ToolTip="Vrátit původní díl sestavy">Obnovit</Button><Button Name="NextTiles" DockPanel.Dock="Right" Margin="0" ToolTip="Další strana">›</Button><Button Name="PrevTiles" DockPanel.Dock="Right" ToolTip="Předchozí strana">‹</Button><TextBlock Name="PageNumber" VerticalAlignment="Center" TextAlignment="Center"/></DockPanel>
+<ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"><UniformGrid Columns="3" Name="Products"/></ScrollViewer>
+</DockPanel></Border><Thumb Name="ZoneRightSize" HorizontalAlignment="Right" Width="8" Margin="0,14,0,20" Cursor="SizeWE"><Thumb.Template><ControlTemplate TargetType="Thumb"><Border Background="Transparent"/></ControlTemplate></Thumb.Template></Thumb>
+<Thumb Name="ZoneBottomSize" VerticalAlignment="Bottom" Height="9" Margin="14,0,20,0" Cursor="SizeNS"><Thumb.Template><ControlTemplate TargetType="Thumb"><Border Background="Transparent"/></ControlTemplate></Thumb.Template></Thumb>
+<Thumb Name="ZoneCornerSize" VerticalAlignment="Bottom" HorizontalAlignment="Right" Width="23" Height="23" Cursor="SizeNWSE" ToolTip="Tažením změnit velikost • dvojklik obnoví velikost"><Thumb.Template><ControlTemplate TargetType="Thumb"><Grid Background="Transparent"><Path Stroke="#D5B6E3" StrokeThickness="1.6" Data="M4,15 L15,4 M10,15 L15,10"/></Grid></ControlTemplate></Thumb.Template></Thumb></Grid></DataTemplate></UserControl.Resources>
+<Grid>
+<Grid Name="Screen" ClipToBounds="True"><Grid.Background><RadialGradientBrush RadiusX=".68" RadiusY=".75"><GradientStop Color="#FF544265" Offset="0"/><GradientStop Color="#FC141024" Offset="1"/></RadialGradientBrush></Grid.Background></Grid>
+<Canvas Name="Anchors" ClipToBounds="True"/>
+
+<DockPanel Margin="14" VerticalAlignment="Top">
+<Button Name="Gear" DockPanel.Dock="Right" ToolTip="Vybrat animaci pro tuto postavu" VerticalAlignment="Top"><StackPanel Orientation="Horizontal"><TextBlock FontFamily="Segoe MDL2 Assets" FontSize="16" Margin="0,2,7,0">&#xE713;</TextBlock><TextBlock>Animace</TextBlock></StackPanel></Button>
+<StackPanel><TextBlock Name="Selected" FontFamily="Georgia" FontSize="23" TextTrimming="CharacterEllipsis"/><TextBlock Name="Active" Foreground="#AEF3EF" TextTrimming="CharacterEllipsis" Margin="0,4,0,0"/></StackPanel>
+</DockPanel>
+<StackPanel VerticalAlignment="Bottom" Margin="12">
+<TextBlock Name="State" TextTrimming="CharacterEllipsis" TextAlignment="Center" Foreground="#DED2ED" FontSize="12" Margin="0,0,0,6"/>
+<WrapPanel HorizontalAlignment="Center"><Button Name="Whole" ToolTip="Obnovit pohled • levé tlačítko otáčí a naklání, pravé posouvá, kolečko přibližuje">Celá postava</Button><Button Name="Bones" IsEnabled="False">Kostra</Button><Button Name="Game">Ze hry</Button></WrapPanel>
+</StackPanel>
+<Border Name="Picker" HorizontalAlignment="Right" VerticalAlignment="Top" Width="300" MaxHeight="313" Margin="10,56,14,10" Background="#FF302147" CornerRadius="15" Padding="14" Visibility="Collapsed">
+<DockPanel><TextBlock DockPanel.Dock="Top" FontFamily="Georgia" FontSize="18" Margin="0,0,0,8">Animace postavy</TextBlock>
+<TextBlock DockPanel.Dock="Top" Foreground="#CBB6E1">Hledat název nebo ID</TextBlock>
+<TextBox Name="ClipSearch" DockPanel.Dock="Top" Margin="0,4,0,7"/>
+<Button Name="PlayClip" DockPanel.Dock="Bottom" Margin="0,6,0,0" IsEnabled="False">Přehrát na postavě</Button>
+<ListBox Name="ClipList" DisplayMemberPath="Display" ScrollViewer.HorizontalScrollBarVisibility="Disabled"/></DockPanel></Border>
+<Border Name="Transport" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="10,0,10,87" Background="#F0231737" CornerRadius="12" Padding="8" Visibility="Collapsed">
+<DockPanel><Button Name="StopClip" DockPanel.Dock="Right">Zastavit</Button><Button Name="PauseClip" DockPanel.Dock="Right">Pauza</Button><TextBlock Name="Now" VerticalAlignment="Center" Margin="4,0,10,0" MaxWidth="190" TextTrimming="CharacterEllipsis"/></DockPanel></Border>
+<Canvas Name="FloatLayer" ClipToBounds="True">
+<Border Name="Swatch" Panel.ZIndex="2147483647" IsHitTestVisible="False" Visibility="Collapsed" Background="#FF211831" CornerRadius="18" Padding="14" Width="246">
+<StackPanel><TextBlock Name="SwatchTag" Foreground="#A5EEE9" FontWeight="SemiBold"/>
+<Grid Height="186" Margin="0,10"><Border Background="#FF392B50" CornerRadius="13"/><TextBlock Name="SwatchStatus" VerticalAlignment="Center" HorizontalAlignment="Center"/><Grid Name="SwatchView" Margin="9"/></Grid>
+<TextBlock Name="SwatchName" FontSize="16" FontWeight="SemiBold" TextWrapping="Wrap" MaxHeight="46" TextTrimming="CharacterEllipsis"/>
+</StackPanel></Border>
+<Grid Name="Widget">
+<Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+<Border Background="#FC251835" CornerRadius="14" Padding="5" HorizontalAlignment="Left">
+<StackPanel Orientation="Horizontal">
+<Thumb Name="Grip" Width="26" Cursor="SizeAll" ToolTip="Tažením přesunout • dvojklik vrátí polohu"><Thumb.Template><ControlTemplate TargetType="Thumb"><Grid Background="Transparent"><Path HorizontalAlignment="Center" VerticalAlignment="Center" Fill="#BBA6D2" Data="M0,0h3v3h-3z M6,0h3v3h-3z M0,6h3v3h-3z M6,6h3v3h-3z M0,12h3v3h-3z M6,12h3v3h-3z"/></Grid></ControlTemplate></Thumb.Template></Thumb>
+<Button Name="PeopleButton" ToolTip="Postavy  ·  Ctrl+K" AutomationProperties.Name="Postavy  ·  Ctrl+K" Width="42" Height="39" Padding="8" Margin="2,0" Background="Transparent"><Path Stroke="#C2F9F3" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeThickness="1.6" Data="M16,7 A4,4 0 1 1 8,7 A4,4 0 1 1 16,7 M4,21 C4,11 20,11 20,21 Z" Stretch="Uniform" Width="21" Height="22"/></Button>
+<Button Name="ClothesButton" ToolTip="Na postavě • zobrazit nebo schovat panel" AutomationProperties.Name="Na postavě" Width="42" Height="39" Padding="8" Margin="2,0" Background="Transparent"><Path Stroke="#C2F9F3" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeThickness="1.6" Data="M15,4 A3,3 0 1 1 9,4 A3,3 0 1 1 15,4 M8,9 L3,12 2,22 22,22 21,12 16,9 12,20 Z M11,10 H13 L12,14 Z M7,15 V22 M17,15 V22" Stretch="Uniform" Width="21" Height="22"/></Button>
+<Button Name="PresetButton" ToolTip="Celé outfity" AutomationProperties.Name="Celé outfity" Background="Transparent" Padding="8,4" Margin="2,0" Height="39"><StackPanel Orientation="Horizontal"><Path Data="M12,9 V7 C18,4 12,-1 9,4 M12,9 L1,17 Q0,19 3,19 H21 Q24,19 23,17 Z" Stroke="#C2F9F3" StrokeThickness="1.7" StrokeLineJoin="Round" Stretch="Uniform" Width="22" Height="21"/><TextBlock VerticalAlignment="Center" Margin="7,0,0,0">Outfity</TextBlock></StackPanel></Button></StackPanel></Border>
+</Grid>
+<Grid Name="CastBox" Visibility="Collapsed"><Border Name="Sidebar"  Padding="14" Background="#FB281C40" CornerRadius="16">
+<DockPanel>
+<StackPanel DockPanel.Dock="Top">
+<DockPanel Margin="0,0,0,10"><TextBlock DockPanel.Dock="Right" Name="Total" VerticalAlignment="Center" Foreground="#A1B3C9"/><Button DockPanel.Dock="Right" Name="CastClose" ToolTip="Zavřít" Margin="6,0,0,0" Padding="8,3">×</Button><Grid><TextBlock FontFamily="Georgia" FontSize="20">Postavy</TextBlock><Thumb Name="CastGrip" Cursor="SizeAll" ToolTip="Přesunout panel • dvojklik vrátí polohu"><Thumb.Template><ControlTemplate TargetType="Thumb"><Grid Background="Transparent"><TextBlock HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,6,0" Foreground="#C5B0DA">⠿</TextBlock></Grid></ControlTemplate></Thumb.Template></Thumb></Grid></DockPanel>
 <UniformGrid Columns="3" Margin="0,0,-6,9"><Button Name="Mandy">Mandy</Button><Button Name="Viki">Viki</Button><Button Name="Fav">★ Moje</Button></UniformGrid>
-<TextBlock Foreground="#A1B3C9" Margin="0,0,0,4">Jméno, oblečení, skupina nebo ID</TextBlock><DockPanel><Button DockPanel.Dock="Right" Name="ClearSearch" Margin="4,0,0,0" ToolTip="Zrušit filtry">×</Button><TextBox Name="Search" Padding="9,7" Background="#0C1521" Foreground="White" CaretBrush="White" BorderBrush="#42546B" ToolTip="Hledej jméno, skupinu nebo model"/></DockPanel>
-<ComboBox Name="Group" MaxDropDownHeight="370"/>
+<TextBlock Foreground="#A1B3C9" Margin="0,0,0,4">Jméno, oblečení, skupina nebo ID</TextBlock><DockPanel><Button DockPanel.Dock="Right" Name="ClearSearch" Margin="4,0,0,0" ToolTip="Zrušit filtry">×</Button><TextBox Name="Search" Padding="9,7" Background="#26193F" Foreground="White" CaretBrush="White" BorderBrush="#42546B" ToolTip="Hledej jméno, skupinu nebo model"/></DockPanel>
+<ComboBox Margin="0,6,0,9" Name="Group" MaxDropDownHeight="370"/><DockPanel Margin="0,0,0,7"><ComboBox Name="CastOrder" DockPanel.Dock="Right" Width="88" Margin="6,0,0,0"/><ComboBox Name="CastLetter" MaxDropDownHeight="280"/></DockPanel>
 </StackPanel>
 <StackPanel DockPanel.Dock="Bottom" Margin="0,10,0,0">
 <Button Name="Star" DockPanel.Dock="Right" Margin="0,0,0,7">☆ Přidat do oblíbených</Button>
-<TextBlock Name="Selected" FontSize="16" Foreground="#75E1C9" TextTrimming="CharacterEllipsis"/>
-<ComboBox Name="Looks" MaxDropDownHeight="300"/>
 <TextBlock Name="Parts" TextWrapping="Wrap" MaxHeight="48" TextTrimming="CharacterEllipsis" Foreground="#AEC2DA"/>
 
 </StackPanel>
-<ListBox Name="People" Background="#0F1926" Foreground="White" BorderThickness="0" ScrollViewer.HorizontalScrollBarVisibility="Disabled" VirtualizingPanel.VirtualizationMode="Recycling">
+<ListBox Name="People" Background="Transparent" Foreground="White" BorderThickness="0" ScrollViewer.HorizontalScrollBarVisibility="Disabled" VirtualizingPanel.VirtualizationMode="Recycling">
 <ListBox.ItemTemplate><DataTemplate><StackPanel><TextBlock ToolTip="{Binding Summary}" Text="{Binding Label}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/><TextBlock Text="{Binding Info}" FontSize="11" Foreground="#9FB6CA" TextTrimming="CharacterEllipsis"/></StackPanel></DataTemplate></ListBox.ItemTemplate>
 </ListBox></DockPanel></Border>
-<Border DockPanel.Dock="Bottom" Padding="14,8"><DockPanel><TextBlock Name="State" DockPanel.Dock="Right" Foreground="#9EB4CC"/><TextBlock Name="Active" Foreground="#75E1C9" TextTrimming="CharacterEllipsis"/></DockPanel></Border>
-<Border DockPanel.Dock="Right" Width="172" Background="#141F2D" Padding="10">
-<DockPanel><TextBlock DockPanel.Dock="Top" Margin="4,2,0,12" FontSize="16" FontWeight="SemiBold">Díly sestavy</TextBlock>
-<Button DockPanel.Dock="Bottom" Name="Whole" Margin="0,10,0,0">Celá sestava</Button>
-<ScrollViewer HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto"><StackPanel Name="Cards"/></ScrollViewer></DockPanel></Border>
-<TextBlock DockPanel.Dock="Bottom" HorizontalAlignment="Center" Margin="5,10" Foreground="#B4C4D8">Tažení otáčí  ·  Kolečko přibližuje  ·  Kliknutím na díl zobrazíš detail</TextBlock>
-<Grid Name="Screen" ClipToBounds="True"><Grid.Background><RadialGradientBrush RadiusX=".8" RadiusY=".8"><GradientStop Color="#33465D" Offset="0"/><GradientStop Color="#101926" Offset="1"/></RadialGradientBrush></Grid.Background></Grid>
-</DockPanel></UserControl>
+<Thumb Name="CastRightSize" HorizontalAlignment="Right" Width="8" Margin="0,14,0,20" Cursor="SizeWE"><Thumb.Template><ControlTemplate TargetType="Thumb"><Border Background="Transparent"/></ControlTemplate></Thumb.Template></Thumb>
+<Thumb Name="CastBottomSize" VerticalAlignment="Bottom" Height="9" Margin="14,0,20,0" Cursor="SizeNS"><Thumb.Template><ControlTemplate TargetType="Thumb"><Border Background="Transparent"/></ControlTemplate></Thumb.Template></Thumb>
+<Thumb Name="CastCornerSize" VerticalAlignment="Bottom" HorizontalAlignment="Right" Width="23" Height="23" Cursor="SizeNWSE" ToolTip="Tažením změnit velikost • dvojklik obnoví velikost"><Thumb.Template><ControlTemplate TargetType="Thumb"><Grid Background="Transparent"><Path Stroke="#D5B6E3" StrokeThickness="1.6" Data="M4,15 L15,4 M10,15 L15,10"/></Grid></ControlTemplate></Thumb.Template></Thumb></Grid>
+<Grid Name="PresetBox" Visibility="Collapsed"><Border Name="PresetPanel" Background="#FA241B35" CornerRadius="16" Padding="14" >
+<DockPanel>
+<StackPanel DockPanel.Dock="Top">
+<DockPanel Margin="0,0,0,10"><TextBlock DockPanel.Dock="Right" Name="PresetTotal" Foreground="#BDDFE8" VerticalAlignment="Center"/><Button DockPanel.Dock="Right" Name="PresetClose" ToolTip="Zavřít" Margin="6,0,0,0" Padding="8,3">×</Button><Grid><TextBlock FontFamily="Georgia" FontSize="20">Celé outfity</TextBlock><Thumb Name="PresetGrip" Cursor="SizeAll" ToolTip="Přesunout panel • dvojklik vrátí polohu"><Thumb.Template><ControlTemplate TargetType="Thumb"><Grid Background="Transparent"><TextBlock HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,6,0" Foreground="#C5B0DA">⠿</TextBlock></Grid></ControlTemplate></Thumb.Template></Thumb></Grid></DockPanel>
+<ComboBox Name="PresetGroup" Margin="0,0,0,8"/><DockPanel Margin="0,0,0,7"><ComboBox Name="PresetOrder" DockPanel.Dock="Right" Width="88" Margin="6,0,0,0"/><ComboBox Name="PresetLetter" MaxDropDownHeight="280"/></DockPanel>
+<TextBlock Foreground="#B6AECB" FontSize="12" Margin="0,0,0,4">Hledat podle postavy, profese nebo dílu</TextBlock>
+<DockPanel Margin="0,0,0,8"><Button Name="ClearPreset" ToolTip="Vymazat hledání" DockPanel.Dock="Right" Margin="5,0,0,0">×</Button><TextBox Name="PresetQuery" Background="#302440" Foreground="White" CaretBrush="White" Padding="8,6" BorderThickness="0"/></DockPanel>
+</StackPanel>
+<TextBlock DockPanel.Dock="Bottom" Margin="0,8,0,0" TextWrapping="Wrap" Foreground="#CDD0E4" FontSize="12">Výběrem načteš celou sestavu i s její postavou.</TextBlock>
+<ListBox Name="Presets" Background="Transparent" BorderThickness="0" Foreground="White" ScrollViewer.HorizontalScrollBarVisibility="Disabled" VirtualizingPanel.VirtualizationMode="Recycling" VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.CacheLength="0" ScrollViewer.CanContentScroll="True" VirtualizingPanel.ScrollUnit="Pixel">
+<ListBox.ItemTemplate><DataTemplate>
+<DockPanel Margin="0,2" ToolTip="{Binding Details}">
+<Border Width="76" Height="98" CornerRadius="11" Margin="0,0,11,0"><Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint=".3,1"><GradientStop Color="#675479" Offset="0"/><GradientStop Color="#322644" Offset="1"/></LinearGradientBrush></Border.Background><Grid>
+<TextBlock Foreground="#DED6EA" FontSize="11" VerticalAlignment="Center" HorizontalAlignment="Center" Text="{Binding Hint}"/>
+<Image Name="OutfitImage" Source="{Binding Picture, Mode=OneWay}" Stretch="Uniform" RenderOptions.BitmapScalingMode="HighQuality"/>
+</Grid></Border>
+<StackPanel VerticalAlignment="Center"><TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextWrapping="Wrap" MaxHeight="54" TextTrimming="CharacterEllipsis"/><TextBlock Text="{Binding Info}" Margin="0,4,0,0" FontSize="12" Foreground="#A1DBE0" TextWrapping="Wrap" MaxHeight="34" TextTrimming="CharacterEllipsis"/></StackPanel>
+</DockPanel></DataTemplate></ListBox.ItemTemplate>
+</ListBox></DockPanel></Border><Thumb Name="PresetRightSize" HorizontalAlignment="Right" Width="8" Margin="0,14,0,20" Cursor="SizeWE"><Thumb.Template><ControlTemplate TargetType="Thumb"><Border Background="Transparent"/></ControlTemplate></Thumb.Template></Thumb>
+<Thumb Name="PresetBottomSize" VerticalAlignment="Bottom" Height="9" Margin="14,0,20,0" Cursor="SizeNS"><Thumb.Template><ControlTemplate TargetType="Thumb"><Border Background="Transparent"/></ControlTemplate></Thumb.Template></Thumb>
+<Thumb Name="PresetCornerSize" VerticalAlignment="Bottom" HorizontalAlignment="Right" Width="23" Height="23" Cursor="SizeNWSE" ToolTip="Tažením změnit velikost • dvojklik obnoví velikost"><Thumb.Template><ControlTemplate TargetType="Thumb"><Grid Background="Transparent"><Path Stroke="#D5B6E3" StrokeThickness="1.6" Data="M4,15 L15,4 M10,15 L15,10"/></Grid></ControlTemplate></Thumb.Template></Thumb></Grid>
+<Grid Name="WornBox" Visibility="Collapsed">
+<Border Name="Clothes"  Background="#FB281C40" CornerRadius="16" Padding="14">
+<DockPanel>
+<StackPanel DockPanel.Dock="Top">
+<DockPanel Margin="0,0,0,10">
+<Button DockPanel.Dock="Right" Name="WornClose" Padding="9,3" Margin="4,0,0,0" ToolTip="Zavřít panel oblečení">×</Button>
+<Grid><TextBlock FontFamily="Georgia" FontSize="21" VerticalAlignment="Center">Na postavě</TextBlock>
+<Thumb Name="WornGrip" Cursor="SizeAll" ToolTip="Přesunout panel • dvojklik vrátí polohu"><Thumb.Template><ControlTemplate TargetType="Thumb"><Grid Background="Transparent"><TextBlock HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,8,0" Foreground="#C5B0DA">⠿</TextBlock></Grid></ControlTemplate></Thumb.Template></Thumb></Grid>
+</DockPanel>
+<ComboBox Name="Looks" MaxDropDownHeight="300" ToolTip="Sestava vybrané postavy"/>
+
+<ComboBox Name="Category" Margin="0,7,0,6" ToolTip="Procházet díly ze všech variant postavy"/>
+</StackPanel>
+<Expander Name="Sets" Header="Uložené sestavy" Foreground="White" DockPanel.Dock="Bottom" Margin="0,8,0,2">
+<StackPanel><ListBox Name="SetList" MaxHeight="82"/><TextBlock Name="Detail" MaxHeight="38" TextWrapping="Wrap" TextTrimming="CharacterEllipsis" Foreground="#D8CDE9"/><Button Name="CopyLook" IsEnabled="False">Kopírovat ID</Button></StackPanel>
+</Expander>
+<Grid>
+<ScrollViewer Name="PiecesView" Margin="-3,1,-3,0" CanContentScroll="False" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"><UniformGrid Columns="3" Name="Cards"/></ScrollViewer>
+<DockPanel Name="Browse" Visibility="Collapsed">
+<TextBlock DockPanel.Dock="Top" TextWrapping="Wrap" Margin="2,6,0,10" Foreground="#D8CDE9">Kliknutím změníš jen vybranou vrstvu.</TextBlock>
+<ListBox Name="Inventory" ScrollViewer.HorizontalScrollBarVisibility="Disabled"><ListBox.ItemTemplate><DataTemplate>
+<StackPanel Margin="2,4"><TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextWrapping="Wrap"/><TextBlock Text="{Binding Source}" FontSize="12" Foreground="#CBB6E1" TextTrimming="CharacterEllipsis"/></StackPanel>
+</DataTemplate></ListBox.ItemTemplate></ListBox></DockPanel></Grid>
+</DockPanel></Border>
+<Thumb Name="WornRightSize" HorizontalAlignment="Right" Width="8" Margin="0,14,0,20" Cursor="SizeWE"><Thumb.Template><ControlTemplate TargetType="Thumb"><Border Background="Transparent"/></ControlTemplate></Thumb.Template></Thumb>
+<Thumb Name="WornBottomSize" VerticalAlignment="Bottom" Height="9" Margin="14,0,20,0" Cursor="SizeNS"><Thumb.Template><ControlTemplate TargetType="Thumb"><Border Background="Transparent"/></ControlTemplate></Thumb.Template></Thumb>
+<Thumb Name="WornCornerSize" VerticalAlignment="Bottom" HorizontalAlignment="Right" Width="23" Height="23" Cursor="SizeNWSE" ToolTip="Tažením změnit velikost • dvojklik obnoví velikost"><Thumb.Template><ControlTemplate TargetType="Thumb"><Grid Background="Transparent"><Path Stroke="#D5B6E3" StrokeThickness="1.6" Data="M4,15 L15,4 M10,15 L15,10"/></Grid></ControlTemplate></Thumb.Template></Thumb></Grid></Canvas>
+</Grid></UserControl>

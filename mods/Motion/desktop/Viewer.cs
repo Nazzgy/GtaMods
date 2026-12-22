@@ -70,9 +70,11 @@ partial class Item {
  public static bool Safe(string id){return id.Length>0&&id.Length<180&&id.All(c=>char.IsLetterOrDigit(c)||":._@-".Contains(c));}
 }
 class Part {
+ public SpecularMaterial[] Highlights;
  public Point3DCollection Base;public MeshGeometry3D Mesh;public GeometryModel3D Shape;public int Start;
 }
 class Asset {
+ internal static readonly DependencyProperty PreviewTint=DependencyProperty.RegisterAttached("PreviewTint",typeof(bool),typeof(Asset),new PropertyMetadata(false));
  public Asset Partner;public string Lead;
  public Model3DGroup Group=new Model3DGroup();
  public List<Part> Parts=new List<Part>();
@@ -88,7 +90,8 @@ class Asset {
  public static Asset Parse(Stream source,CancellationToken cancel){
   var a=new Asset();
   using(var r=new BinaryReader(new BufferedStream(source,262144))){
-   uint magic=r.ReadUInt32();if(magic!=0x314d4348&&magic!=0x324d4348&&magic!=0x334d4348&&magic!=0x344d4348&&magic!=0x354d4348)throw new InvalidDataException("Nepodporovaná verze náhledu HCM.");
+   uint magic=r.ReadUInt32();if(magic!=0x314d4348&&magic!=0x324d4348&&magic!=0x334d4348&&magic!=0x344d4348&&magic!=0x354d4348&&magic!=0x364d4348&&magic!=0x374d4348)throw new InvalidDataException("Nepodporovaná verze náhledu HCM.");
+   bool layered=magic==0x374d4348;
    bool mix=magic==0x354d4348;
    int count=Bound(r.ReadInt32(),8192),indices=0;
    for(int m=0;m<count;m++){
@@ -99,7 +102,7 @@ class Asset {
     var pos=new Point3DCollection(n);var ix=new Int32Collection(ni);
     for(int i=0;i<n;i++)pos.Add(new Point3D(Num(r),Num(r),Num(r)));
     Vector3DCollection normals=null;
-    if(magic==0x334d4348&&r.ReadByte()!=0){
+    if((layered||magic==0x334d4348)&&r.ReadByte()!=0){
      normals=new Vector3DCollection(n);
      for(int k=0;k<n;k++)normals.Add(new Vector3D(Num(r),Num(r),Num(r)));
     }
@@ -107,7 +110,8 @@ class Asset {
     var geo=new MeshGeometry3D{Positions=pos,TriangleIndices=ix};
     if(normals!=null)geo.Normals=normals;
     Brush brush=new SolidColorBrush(Color.FromRgb((byte)(rgb>>16),(byte)(rgb>>8),(byte)rgb));
-    if(mix||magic==0x324d4348||magic==0x334d4348||magic==0x344d4348){
+    SpecularMaterial[] highlights=null;
+    if(layered||mix||magic==0x324d4348||magic==0x334d4348||magic==0x344d4348||magic==0x364d4348){
      int tw=Bound(r.ReadInt32(),2048);
      if(tw>0){
       int th=Bound(r.ReadInt32(),2048);
@@ -116,14 +120,32 @@ class Asset {
       var picture=System.Windows.Media.Imaging.BitmapSource.Create(tw,th,96,96,PixelFormats.Bgra32,null,raw,tw*4);
       picture.Freeze();
       brush=new ImageBrush(picture){ViewportUnits=BrushMappingMode.Absolute,Viewport=new Rect(0,0,1,1),TileMode=TileMode.Tile};
+      if((layered||magic==0x334d4348)&&rgb==0x91aabb)brush.SetValue(PreviewTint,true);
       var uv=new PointCollection(n);
       for(int k=0;k<n;k++)uv.Add(new Point(Num(r),Num(r)));
       geo.TextureCoordinates=uv;
+      if(layered){
+       int lobes=Bound(r.ReadByte(),2);
+       if(lobes>0)highlights=new SpecularMaterial[lobes];
+       for(int l=0;l<lobes;l++){
+        byte[] mask=r.ReadBytes(tw*th);
+        if(mask.Length!=tw*th)throw new InvalidDataException("Neúplná mapa odlesků.");
+        for(int p=0;p<mask.Length;p++){
+         int j=p*4;
+         raw[j]=raw[j+1]=raw[j+2]=raw[j+3]=mask[p];
+        }
+        var gloss=System.Windows.Media.Imaging.BitmapSource.Create(tw,th,96,96,PixelFormats.Pbgra32,null,raw,tw*4);
+        gloss.Freeze();
+        var layer=new ImageBrush(gloss){ViewportUnits=BrushMappingMode.Absolute,Viewport=new Rect(0,0,1,1),TileMode=TileMode.Tile};
+        highlights[l]=new SpecularMaterial(layer,l==0?16:85);
+        highlights[l].Freeze();
+       }
+      }
      }
     }
     var mat=new DiffuseMaterial(brush);
     var shape=new GeometryModel3D(geo,mat){BackMaterial=mat}; shape.Freeze();
-    a.Parts.Add(new Part{Start=a.Size*3,Base=pos,Shape=shape});a.Size+=n;indices+=ni;
+    a.Parts.Add(new Part{Start=a.Size*3,Base=pos,Shape=shape,Highlights=highlights});a.Size+=n;indices+=ni;
    }
    if(a.Size==0||indices==0)throw new InvalidDataException("Model neobsahuje geometrii.");
    if(mix){
@@ -150,11 +172,11 @@ class Asset {
      if(i%a.Stride!=0&&i!=a.Frames-1)continue;
      var reduced=new float[33];for(int j=0;j<33;j++)reduced[j]=full[j]-full[j%3];a.Joints.Add(reduced);
     }
-    if(magic==0x324d4348||magic==0x344d4348){
+    if(magic==0x324d4348||magic==0x344d4348||magic==0x364d4348){
      var joints=new float[33];for(int j=0;j<33;j++)joints[j]=Num(r);
      if(i%a.Stride==0||i==a.Frames-1)a.Joints.Add(joints);
     }
-    if(mix||magic==0x344d4348){
+    if(mix||magic==0x344d4348||magic==0x364d4348){
      var m=new float[16];for(int j=0;j<16;j++)m[j]=Num(r);
      if(i%a.Stride==0||i==a.Frames-1)a.HeadFrames.Add(new Matrix3D(m[0],m[1],m[2],0,m[4],m[5],m[6],0,m[8],m[9],m[10],0,m[12],m[13],m[14],1));
     }
@@ -203,8 +225,8 @@ class Asset {
   return FetchCommand(root,(item.Model?"model ":"clip ")+item.Id+(item.Model?"":" "+actor+(solve?" ik":"")),token);
  }
  public static Asset FetchCommand(string root,string command,CancellationToken token){
-  string file=Path.Combine(root,"Engine","motionreader.exe");
-  if(!File.Exists(file))throw new FileNotFoundException("Chybí motionreader.exe vedle přehrávače.");
+  string file=Path.Combine(root,"Engine",command.StartsWith("world levels.rpf:",StringComparison.Ordinal)?"motionparts.exe":"motionreader.exe");
+  if(!File.Exists(file))throw new FileNotFoundException("Chybí čtečka modelu vedle přehrávače.");
   var info=new ProcessStartInfo(file,command){
    WorkingDirectory=root,UseShellExecute=false,CreateNoWindow=true,RedirectStandardOutput=true,RedirectStandardError=true,StandardErrorEncoding=Encoding.UTF8};
   using(var p=new Process{StartInfo=info})
@@ -230,7 +252,7 @@ class Asset {
 }
 partial class Studio {
  static string Root=AppDomain.CurrentDomain.BaseDirectory;
- static Brush Ink=new SolidColorBrush(Color.FromRgb(16,42,40)),Tide=new SolidColorBrush(Color.FromRgb(105,224,193)),Slate=new SolidColorBrush(Color.FromRgb(35,48,65));
+ static Brush Ink=new SolidColorBrush(Color.FromRgb(39,20,58)),Tide=new SolidColorBrush(Color.FromRgb(105,224,193)),Slate=new SolidColorBrush(Color.FromRgb(81,57,104));
  Window w;
  T C<T>(string id) where T:class{return w.FindName(id) as T;}
  Button B(string id){return C<Button>(id);}
@@ -267,7 +289,7 @@ partial class Studio {
   world.Children.Add(new ModelVisual3D{Content=g});GridLines();Camera();
   foreach(string button in new[]{"Clips","Models","Scenes"})bind(button,()=>Mode(button));
   foreach(string name in new[]{"Mandy","Vicki"})bind(name,()=>{var id=name.ToLowerInvariant();if(mode=="Models"&&!live)Cast("cs_"+id,null);else Actor(id);});
-  bind("Live",GoLive);bind("Blender",OpenBlender);bind("Reset",Fit);bind("Clear",()=>query.Clear());
+  bind("Live",GoLive);bind("Blender",OpenMonitor);w.Closed+=(s,e)=>{if(monitor!=null)monitor.Close();};bind("Reset",Fit);bind("Clear",()=>query.Clear());
   bind("GridBtn",()=>{if(floor.Children.Count==0)GridLines();else floor.Children.Clear();mark("GridBtn",floor.Children.Count!=0);});
   bind("Play",Toggle);bind("Back",()=>Step(-1));bind("Next",()=>Step(1));bind("Repeat",()=>{loop=!loop;mark("Repeat",loop);});
   bind("Copy",()=>{if(current!=null)try{Clipboard.SetText(current.Id);}catch(System.Runtime.InteropServices.COMException){L("Status").Text="Schránka není dostupná.";}});
@@ -282,7 +304,7 @@ partial class Studio {
   query.TextChanged+=(a,b)=>{C<TextBlock>("Placeholder").Visibility=query.Text.Length==0?Visibility.Visible:Visibility.Collapsed;delay.Stop();delay.Start();};
   delay.Tick+=(a,b)=>{delay.Stop();Filter();};
   S("Seek").ValueChanged+=(a,b)=>{if(!ignore&&main!=null)Seek(S("Seek").Value);};
-  var stage=C<Grid>("Stage");
+  var stage=C<Grid>("Stage");RoundSurface(stage);
   stage.MouseDown+=(a,b)=>{mouse=b.GetPosition(stage);moving=true;pan=b.RightButton==MouseButtonState.Pressed;stage.CaptureMouse();};
   stage.LostMouseCapture+=(a,b)=>moving=false;
   stage.MouseUp+=(a,b)=>stage.ReleaseMouseCapture();
@@ -383,7 +405,7 @@ partial class Studio {
   nextRead=watch.Elapsed.TotalSeconds+(live?.22:2.0);
   connected=false;
   try{
-   if((DateTime.UtcNow-File.GetLastWriteTimeUtc(PosePath)).TotalSeconds<3){
+   if(!String.IsNullOrEmpty(runner)&&(DateTime.UtcNow-File.GetLastWriteTimeUtc(PosePath)).TotalSeconds<3){
     var raw=File.ReadAllText(PosePath);
     var fields=raw.Split('"')[3].Split('|');
     if(fields.Length==13){
@@ -424,6 +446,7 @@ partial class Studio {
   var mat=new DiffuseMaterial(Brushes.Turquoise);var group=new Model3DGroup();group.Children.Add(new GeometryModel3D(mesh,mat){BackMaterial=mat});return group;
  }
  void GoLive(){
+  if(!LiveAvailable())return;
   StopMix();C<Border>("Playlist").Visibility=Visibility.Collapsed;
   if(active!=null)active.Cancel();RemoveProp();SetPlaying(false);main=null;current=null;
   live=true;mark("Live",true);lastPose="";nextRead=0;
@@ -441,13 +464,13 @@ partial class Studio {
  public async void Start(){
   Connect();
   try{
-   L("Status").Text="Připravuji knihovnu… První načtení může trvat několik minut.";
-   await Task.Run(()=>{PrepareLibrary();clips=Item.Load(Path.Combine(Root,"Library","cliplist.tsv"),false);models=Item.Load(Path.Combine(Root,"Library","models.tsv"),true);});
+   L("Status").Text="Načítám místní knihovnu…";
+   await Task.Run(()=>{clips=Item.Load(Path.Combine(Root,"Library","cliplist.tsv"),false);models=Item.Load(Path.Combine(Root,"Library","models.tsv"),true);});
    if(!live){Mode("Models");Actor(actor);}
   }catch(Exception e){L("Status").Text=e.Message;}
  }
  List<Item> Library{get{return mode=="Models"?models:clips;}}
- void Mode(string m){StopMix();C<Border>("Playlist").Visibility=m=="Models"?Visibility.Collapsed:Visibility.Visible;live=false;mark("Live",false);
+ void Mode(string m){if(opalRoot!=null)opalRoot.InvalidateVisual();StopMix();C<Border>("Playlist").Visibility=m=="Models"?Visibility.Collapsed:Visibility.Visible;live=false;mark("Live",false);
   if(active!=null)active.Cancel();RemoveProp();current=null;mode=m;QueueButtons();
   SetPlaying(false);main=null;content.Children.Clear();
   foreach(var i in new[]{"Models","Clips","Scenes"})mark(i,m==i);
@@ -569,7 +592,7 @@ partial class Studio {
  }
  void Test(){
   TestCast();CheckCrop();TestWindowLink();Check(w.Icon!=null&&C<Image>("Brand").Source!=null,"icon");
-  var testWard=(UserControl)XamlReader.Parse(WardLayout);
+  var testWard=CastWindow();
   var testDwm=(UserControl)XamlReader.Parse(ViewLayout);
   ShowPage(testWard,null);Check(page==testWard&&Window.GetWindow(testWard)==w,"wardrobe page");
   ShowPage(testDwm,null);Check(Window.GetWindow(testDwm)==w,"live page");Home();Check(page==null&&home.Visibility==Visibility.Visible,"home");
@@ -610,8 +633,6 @@ partial class Studio {
     return 0;
    }
    if(!Configure(test,false))return 2;
-   InitAtlas();
-   if(test)PrepareLibrary();
    var ui=new Studio();
    if(args.Contains("--duo-test")){ui.TestDuo();return 0;}
    if(args.Contains("--mix-test")){ui.TestMix();return 0;}
@@ -621,7 +642,7 @@ partial class Studio {
     var c=Item.Load(Path.Combine(Root,"Library","cliplist.tsv"),false);
     Check(m.Count==265791&&c.Count==294838&&c[0].Match("SOFA")&&m[0].Match("mandy"),"catalog");
     var ws=File.ReadAllLines(Path.Combine(Root,"Library","wardrobe.tsv"));
-    Check(ws.All(x=>x.Split('\t').Length==4),"wardrobe");
+    Check(ws.Count(x=>x.Contains("cs_mandy"))==3&&ws.Count(x=>x.Contains("cs_vicki"))==2,"wardrobe");
     File.WriteAllText("library.log","PASS "+m.Count+" "+c.Count+" "+ws.Length+" "+GC.GetTotalMemory(true));GC.KeepAlive(m);GC.KeepAlive(c);return 0;
    }
    if(args.Contains("--verify")){
@@ -641,59 +662,61 @@ partial class Studio {
     File.AppendAllText(Path.Combine(Root,"verify.txt"),"PASS");return 0;
    }
    if(test){ui.Test();File.WriteAllText(Path.Combine(Root,"test.txt"),"PASS inline panels, Cast UI, filters, outfit and clip mapping, local catalog, icon, DWM bounds, Wardrobe XAML, HCM1 animation, frame seek, corruption checks, UI scenes, actors, category and search");return 0;}
-   ui.w.Loaded+=(a,b)=>ui.Start();
+   if(args.Contains("--atlas-check")){ui.w.ShowActivated=false;ui.w.ShowInTaskbar=false;ui.w.WindowStartupLocation=WindowStartupLocation.Manual;ui.w.WindowState=WindowState.Normal;ui.w.Left=-26000;ui.w.Top=-26000;}
+   ui.w.Loaded+=(a,b)=>{ui.Start();if(args.Contains("--atlas")||args.Contains("--atlas-check")){if(!args.Contains("--atlas-check"))ui.w.WindowState=WindowState.Maximized;ui.OpenAtlas();}else ui.OpenLanding();};
    return app.Run(ui.w);
   }catch(Exception e){
    if(test)File.WriteAllText(Path.Combine(Root,"test.txt"),e.ToString());
-   else MessageBox.Show(e.Message,"Motion Studio");
+   else MessageBox.Show(e.Message,"Kamovice");
    return 1;
   }
  }
- const string Layout=@"<Window xmlns=""http://schemas.microsoft.com/winfx/2006/xaml/presentation"" xmlns:x=""http://schemas.microsoft.com/winfx/2006/xaml"" Title=""Motion Studio   /   Portable"" WindowStartupLocation=""CenterScreen"" Background=""#10151D"" Foreground=""#E8EFF8"" FontFamily=""Segoe UI"" FontSize=""13"" Width=""1250"" Height=""795"" MinWidth=""980"" MinHeight=""620"">
+ const string Layout=@"<Window xmlns=""http://schemas.microsoft.com/winfx/2006/xaml/presentation"" xmlns:x=""http://schemas.microsoft.com/winfx/2006/xaml"" Title=""Kamovice   /   Portable"" WindowStartupLocation=""CenterScreen"" Background=""#10151D"" Foreground=""#E8EFF8"" FontFamily=""Segoe UI"" FontSize=""13"" Width=""1420"" Height=""900"" MinWidth=""1100"" MinHeight=""620"">
 <Window.Resources>
-<Style TargetType=""Button""><Setter Property=""Background"" Value=""#233041""/><Setter Property=""Foreground"" Value=""#DFE9F7""/><Setter Property=""Cursor"" Value=""Hand""/><Setter Property=""Padding"" Value=""13,8""/><Setter Property=""Margin"" Value=""0,0,5,0""/><Setter Property=""Template""><Setter.Value><ControlTemplate TargetType=""Button""><Border x:Name=""Box"" Background=""{TemplateBinding Background}"" CornerRadius=""6"" Padding=""{TemplateBinding Padding}""><ContentPresenter HorizontalAlignment=""Center"" VerticalAlignment=""Center""/></Border><ControlTemplate.Triggers><Trigger Property=""IsMouseOver"" Value=""True""><Setter TargetName=""Box"" Property=""Opacity"" Value="".77""/></Trigger><Trigger Property=""IsEnabled"" Value=""False""><Setter TargetName=""Box"" Property=""Opacity"" Value="".4""/></Trigger></ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter></Style>
-<Style TargetType=""TextBox""><Setter Property=""Padding"" Value=""10,8""/><Setter Property=""Background"" Value=""#0F1722""/><Setter Property=""Foreground"" Value=""#E7EEF8""/><Setter Property=""CaretBrush"" Value=""#64DECB""/><Setter Property=""BorderBrush"" Value=""#344356""/></Style>
-<Style TargetType=""ListBoxItem""><Setter Property=""HorizontalContentAlignment"" Value=""Stretch""/><Setter Property=""Template""><Setter.Value><ControlTemplate TargetType=""ListBoxItem""><Border x:Name=""Row"" Background=""Transparent"" CornerRadius=""5"" Padding=""10,8"" Margin=""0,1""><ContentPresenter/></Border><ControlTemplate.Triggers><Trigger Property=""IsMouseOver"" Value=""True""><Setter TargetName=""Row"" Property=""Background"" Value=""#223144""/></Trigger><Trigger Property=""IsSelected"" Value=""True""><Setter TargetName=""Row"" Property=""Background"" Value=""#174943""/></Trigger></ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter></Style>
-<Style TargetType=""ComboBox""><Setter Property=""Padding"" Value=""8,5""/><Setter Property=""MinWidth"" Value=""70""/></Style>
-<Style TargetType=""TextBlock"" x:Key=""Hint""><Setter Property=""Foreground"" Value=""#9BABBF""/><Setter Property=""FontSize"" Value=""12""/><Setter Property=""VerticalAlignment"" Value=""Center""/></Style>
+
+
+
+
+<Style TargetType=""TextBlock"" x:Key=""Hint""><Setter Property=""Foreground"" Value=""#D7CBE6""/><Setter Property=""FontSize"" Value=""12""/><Setter Property=""VerticalAlignment"" Value=""Center""/></Style>
 </Window.Resources>
 <DockPanel>
-<Border DockPanel.Dock=""Top"" Background=""#111A26"" Padding=""20,15"" BorderThickness=""0,0,0,1"" BorderBrush=""#293649""><DockPanel>
+<Border DockPanel.Dock=""Top"" Background=""#D6291D45"" CornerRadius=""24"" Margin=""0,0,0,8"" Padding=""14,7"" BorderThickness=""0,0,0,1"" BorderBrush=""#293649""><DockPanel>
 <StackPanel Orientation=""Horizontal"" DockPanel.Dock=""Right""><TextBlock Text=""POSTAVA  "" Style=""{StaticResource Hint}""/><Button Name=""Mandy"">Mandy</Button><Button Name=""Vicki"">Viki</Button></StackPanel>
-<Image Name=""Brand"" Height=""34"" Width=""34"" Margin=""0,0,9,0""/><TextBlock VerticalAlignment=""Center"" FontSize=""19"" FontWeight=""SemiBold"" Width=""148"">Motion Studio</TextBlock>
-<StackPanel Orientation=""Horizontal""><Button Name=""Clips"">Animace</Button><Button Name=""Models"">Modely</Button><Button Name=""Scenes"">Scénky</Button><Button Name=""Atlas"" ToolTip=""Motion Atlas"">Svět</Button><Button Name=""ViewGame"" ToolTip=""Výřezy z hlavní kamery hry"">Ze hry</Button><Button Name=""Live"" ToolTip=""Živé body hráče z VISE"">VISE</Button><Button Name=""Blender"" ToolTip=""Otevře referenční kostru v novém Blenderu"">Živě ↗</Button></StackPanel></DockPanel></Border>
-<Border Background=""#161F2B"" DockPanel.Dock=""Left"" Width=""305"" Padding=""12"">
+<Image Visibility=""Collapsed"" Name=""Brand"" Height=""34"" Width=""34"" Margin=""0,0,9,0""/><TextBlock VerticalAlignment=""Center"" FontSize=""19"" FontWeight=""SemiBold"" Width=""125"" FontFamily=""Georgia"">Studio</TextBlock>
+<StackPanel Orientation=""Horizontal""><Button Name=""Clips"">Animace</Button><Button Name=""Models"">Modely</Button><Button Name=""Scenes"">Scénky</Button><Button Visibility=""Collapsed"" Name=""Atlas"" ToolTip=""Motion Atlas · Svět, modely a projekty"">Svět</Button><Button Visibility=""Collapsed"" Name=""ViewGame"" ToolTip=""Výřezy z hlavní kamery hry"">Ze hry</Button><Button Name=""Live"" ToolTip=""Živé body hráče z VISE"">VISE</Button><Button Name=""Blender"" ToolTip=""Živý obraz hry v samostatném okně · možnost připnutí"">Live ↗</Button></StackPanel></DockPanel></Border>
+<Border Background=""#DB291D45"" CornerRadius=""22"" Margin=""0,0,9,0"" DockPanel.Dock=""Left"" Width=""305"" Padding=""12"">
 <DockPanel><StackPanel DockPanel.Dock=""Top"">
 <DockPanel Margin=""5,3,4,12""><TextBlock Name=""Count"" DockPanel.Dock=""Right"" Style=""{StaticResource Hint}""/><TextBlock FontSize=""16"" FontWeight=""SemiBold"">Knihovna</TextBlock></DockPanel>
 <Grid><TextBox Name=""Query"" Padding=""10,9,30,9""/><TextBlock Name=""Placeholder"" Text=""Vyhledat název nebo ID…"" Margin=""11,0"" IsHitTestVisible=""False"" Style=""{StaticResource Hint}""/><Button Name=""Clear"" HorizontalAlignment=""Right"" Background=""Transparent"" Padding=""6,3"">×</Button></Grid>
 <ComboBox Name=""Category"" Margin=""0,8,0,6"" MaxDropDownHeight=""480""/>
-<DockPanel Margin=""0,0,0,7""><Button DockPanel.Dock=""Right"" Name=""Arrest"" Margin=""0"" Padding=""9,5"" Background=""#23505B"" ToolTip=""Všechny typy zatčení • jako první ve stoje"">Zatčení</Button><CheckBox Name=""Duo"" VerticalAlignment=""Center"" Foreground=""#88E4D1"" IsChecked=""True"" ToolTip=""Přehraje dvojice i trojice. Tlačítka Mandy a Viki volí první roli."">Spojit role</CheckBox></DockPanel>
+<DockPanel Margin=""0,0,0,7""><Button DockPanel.Dock=""Right"" Name=""Arrest"" Margin=""0"" Padding=""9,5"" Background=""#694478"" ToolTip=""Všechny typy zatčení • jako první ve stoje"">Zatčení</Button><CheckBox Name=""Duo"" VerticalAlignment=""Center"" Foreground=""#C4FFF9"" IsChecked=""True"" ToolTip=""Přehraje dvojice i trojice. Tlačítka Mandy a Viki volí první roli."">Spojit role</CheckBox></DockPanel>
 </StackPanel>
-<StackPanel DockPanel.Dock=""Bottom"" Margin=""0,8,0,0""><Button Name=""Characters"" Margin=""0,0,0,6"" Background=""#69E0C1"" Foreground=""#102A28"" FontWeight=""SemiBold"">Postavy a náhledy</Button><UniformGrid Columns=""2""><Button Name=""Wardrobe"" Padding=""4,8"">Šatník</Button><Button Name=""Paths"" Padding=""4,8"" Margin=""0"" ToolTip=""Vybrat VODKA, herní data a Blender"">Nastavení</Button></UniformGrid></StackPanel>
-<Border Name=""Playlist"" DockPanel.Dock=""Bottom"" Visibility=""Collapsed"" Background=""#0E1724"" CornerRadius=""8"" Padding=""9"" Margin=""0,6,0,0""><StackPanel>
-<DockPanel><Button Name=""AddClip"" DockPanel.Dock=""Right"" Margin=""0"" Padding=""8,5"" Background=""#23505B"">+ Přidat klip</Button><TextBlock Name=""QueueCount"" FontWeight=""SemiBold"" VerticalAlignment=""Center"" Foreground=""#7FE7CA""/></DockPanel>
+<StackPanel DockPanel.Dock=""Bottom"" Margin=""0,8,0,0""><Button Visibility=""Collapsed"" Name=""Characters"" Margin=""0,0,0,6"" Background=""{DynamicResource Pearl}"" Foreground=""#27143A"" FontWeight=""SemiBold"">Postavy a náhledy</Button><UniformGrid Columns=""2""><Button Visibility=""Collapsed"" Name=""Wardrobe"" Padding=""4,8"">Šatník</Button><Button Visibility=""Collapsed"" Name=""Paths"" Padding=""4,8"" Margin=""0"" ToolTip=""Vybrat VODKA, herní data a Blender"">Nastavení</Button></UniformGrid></StackPanel>
+<Border Name=""Playlist"" DockPanel.Dock=""Bottom"" Visibility=""Collapsed"" Background=""#A923153E"" CornerRadius=""18"" Padding=""9"" Margin=""0,6,0,0""><StackPanel>
+<DockPanel><Button Name=""AddClip"" DockPanel.Dock=""Right"" Margin=""0"" Padding=""8,5"" Background=""#694478"">+ Přidat klip</Button><TextBlock Name=""QueueCount"" FontWeight=""SemiBold"" VerticalAlignment=""Center"" Foreground=""#C4FFF9""/></DockPanel>
 <ComboBox Name=""Order"" Margin=""0,6"" ToolTip=""Vyber klip pro změnu pořadí nebo odebrání""/>
 <DockPanel><Button Name=""Earlier"" Padding=""10,4"" ToolTip=""Posunout dřív"">↑</Button><Button Name=""Later"" Padding=""10,4"" ToolTip=""Posunout později"">↓</Button><Button Name=""DropClip"" Padding=""7,4"">Odebrat</Button><CheckBox Name=""IK"" Foreground=""White"" IsChecked=""True"" VerticalAlignment=""Center"" HorizontalAlignment=""Right"" ToolTip=""Stabilizace rukou a chodidel, řešení loktů a kolen při přechodu"">IK</CheckBox></DockPanel>
 <DockPanel Margin=""0,6""><TextBlock VerticalAlignment=""Center"" Margin=""0,0,12,0"">Přechod</TextBlock><ComboBox Name=""Blend"" SelectedIndex=""2""><ComboBoxItem>Střih</ComboBoxItem><ComboBoxItem>0,125 s</ComboBoxItem><ComboBoxItem>0,25 s</ComboBoxItem><ComboBoxItem>0,5 s</ComboBoxItem><ComboBoxItem>1 s</ComboBoxItem><ComboBoxItem>2 s</ComboBoxItem><ComboBoxItem ToolTip=""Podle pohybu končetin. Spojené role mají společný krátký přechod."">Automaticky</ComboBoxItem></ComboBox></DockPanel>
-<UniformGrid Columns=""2""><Button Name=""BuildMix"" Padding=""4,7"">▶ Náhled</Button><Button Name=""ToBlender"" Margin=""0"" Padding=""4,7"" Background=""#69E0C1"" Foreground=""#102A28"" ToolTip=""Otevře sestavu na referenční kostře v nové relaci"">Do Blenderu ↗</Button></UniformGrid>
+<UniformGrid Columns=""2""><Button Name=""BuildMix"" Padding=""4,7"">▶ Náhled</Button><Button Name=""ToBlender"" Margin=""0"" Padding=""4,7"" Background=""{DynamicResource Pearl}"" Foreground=""#27143A"" ToolTip=""Otevře sestavu na referenční kostře v nové relaci"">Do Blenderu ↗</Button></UniformGrid>
 </StackPanel></Border>
 <TextBlock Name=""Foot"" TextWrapping=""Wrap"" Margin=""5,9,0,0"" DockPanel.Dock=""Bottom"" Style=""{StaticResource Hint}""/>
 <ListBox Name=""Rows"" BorderThickness=""0"" Background=""Transparent"" Foreground=""#ECF2F9"" ScrollViewer.HorizontalScrollBarVisibility=""Disabled"" VirtualizingPanel.IsVirtualizing=""True"" VirtualizingPanel.VirtualizationMode=""Recycling"">
 <ListBox.ItemTemplate><DataTemplate><StackPanel><TextBlock Text=""{Binding Display}"" FontWeight=""SemiBold"" TextTrimming=""CharacterEllipsis"" ToolTip=""{Binding Display}""/><TextBlock Text=""{Binding Info}"" TextTrimming=""CharacterEllipsis"" Margin=""0,3,0,0"" Style=""{StaticResource Hint}""/></StackPanel></DataTemplate></ListBox.ItemTemplate></ListBox>
 </DockPanel></Border>
 <DockPanel>
-<Border DockPanel.Dock=""Bottom"" Padding=""18,12"" Background=""#131D29""><StackPanel>
+<Border DockPanel.Dock=""Bottom"" Padding=""18,12"" Background=""#E3291D45"" CornerRadius=""24"" Margin=""0,8,0,0""><StackPanel>
 <DockPanel><TextBlock Name=""Timer"" DockPanel.Dock=""Right"" Width=""150"" TextAlignment=""Right"" Style=""{StaticResource Hint}""/><Slider Name=""Seek"" Maximum=""1"" IsMoveToPointEnabled=""True"" VerticalAlignment=""Center""/></DockPanel>
 <DockPanel Margin=""0,9,0,0""><StackPanel DockPanel.Dock=""Right"" Orientation=""Horizontal""><Button Name=""GridBtn"">Mřížka</Button><Button Name=""Reset"">Celý záběr</Button></StackPanel>
-<StackPanel Orientation=""Horizontal""><Button Name=""Play"" Width=""102"" Background=""#69E0C1"" Foreground=""#102A28"" FontWeight=""SemiBold"">Přehrát</Button><Button Name=""Back"">−1</Button><Button Name=""Next"">+1</Button><Button Name=""Repeat"">Smyčka</Button><ComboBox Name=""Rate"" SelectedIndex=""2""><ComboBoxItem>0,25×</ComboBoxItem><ComboBoxItem>0,5×</ComboBoxItem><ComboBoxItem>1×</ComboBoxItem><ComboBoxItem>1,5×</ComboBoxItem><ComboBoxItem>2×</ComboBoxItem></ComboBox></StackPanel></DockPanel></StackPanel></Border>
-<Border DockPanel.Dock=""Top"" Padding=""20,14"" Background=""#141E2B""><DockPanel><Button Name=""Copy"" DockPanel.Dock=""Right"" VerticalAlignment=""Center"">Kopírovat ID</Button><StackPanel><TextBlock Name=""Title"" FontSize=""18"" FontWeight=""SemiBold"" TextTrimming=""CharacterEllipsis"" Text=""Vyber pohyb nebo model""/><TextBlock Name=""Sub"" TextTrimming=""CharacterEllipsis"" Margin=""0,4,0,0"" Style=""{StaticResource Hint}""/></StackPanel></DockPanel></Border>
-<Border Name=""Props"" DockPanel.Dock=""Top"" Background=""#192635"" Padding=""14,8"" Visibility=""Collapsed""><StackPanel><DockPanel><Button Name=""Remove"" DockPanel.Dock=""Right"">Odebrat</Button><Button Name=""Place"" DockPanel.Dock=""Right"">Přidat</Button><TextBlock Style=""{StaticResource Hint}"" Text=""Rekvizita   ""/><ComboBox Name=""Match"" Margin=""0,0,8,0"" IsEditable=""True"" IsTextSearchEnabled=""False"" MaxDropDownHeight=""300"" DisplayMemberPath=""Display""/></DockPanel>
+<StackPanel Orientation=""Horizontal""><Button Name=""Play"" Width=""102"" Background=""{DynamicResource Pearl}"" Foreground=""#27143A"" FontWeight=""SemiBold"">Přehrát</Button><Button Name=""Back"">−1</Button><Button Name=""Next"">+1</Button><Button Name=""Repeat"">Smyčka</Button><ComboBox Name=""Rate"" SelectedIndex=""2""><ComboBoxItem>0,25×</ComboBoxItem><ComboBoxItem>0,5×</ComboBoxItem><ComboBoxItem>1×</ComboBoxItem><ComboBoxItem>1,5×</ComboBoxItem><ComboBoxItem>2×</ComboBoxItem></ComboBox></StackPanel></DockPanel></StackPanel></Border>
+<Border DockPanel.Dock=""Top"" Padding=""20,14"" Background=""#DB291D45"" CornerRadius=""20"" Margin=""0,0,0,8""><DockPanel><Button Name=""Copy"" DockPanel.Dock=""Right"" VerticalAlignment=""Center"">Kopírovat ID</Button><StackPanel><TextBlock Name=""Title"" FontSize=""18"" FontWeight=""SemiBold"" TextTrimming=""CharacterEllipsis"" Text=""Vyber pohyb nebo model""/><TextBlock Name=""Sub"" TextTrimming=""CharacterEllipsis"" Margin=""0,4,0,0"" Style=""{StaticResource Hint}""/></StackPanel></DockPanel></Border>
+<Border CornerRadius=""20"" Margin=""0,0,0,8"" Name=""Props"" DockPanel.Dock=""Top"" Background=""#DB291D45"" Padding=""14,8"" Visibility=""Collapsed""><StackPanel><DockPanel><Button Name=""Remove"" DockPanel.Dock=""Right"">Odebrat</Button><Button Name=""Place"" DockPanel.Dock=""Right"">Přidat</Button><TextBlock Style=""{StaticResource Hint}"" Text=""Rekvizita   ""/><ComboBox Name=""Match"" Margin=""0,0,8,0"" IsEditable=""True"" IsTextSearchEnabled=""False"" MaxDropDownHeight=""300"" DisplayMemberPath=""Display""/></DockPanel>
 <UniformGrid Columns=""4"" Margin=""0,6,0,0""><DockPanel><TextBlock Text=""X  "" Style=""{StaticResource Hint}""/><Slider Name=""X"" Minimum=""-5"" Maximum=""5""/></DockPanel><DockPanel><TextBlock Text=""Y  "" Style=""{StaticResource Hint}""/><Slider Name=""Y"" Minimum=""-5"" Maximum=""5""/></DockPanel><DockPanel><TextBlock Text=""Z  "" Style=""{StaticResource Hint}""/><Slider Name=""Z"" Minimum=""-3"" Maximum=""3""/></DockPanel><DockPanel><TextBlock Text=""Úhel "" Style=""{StaticResource Hint}""/><Slider Name=""A"" Minimum=""-180"" Maximum=""180""/></DockPanel></UniformGrid>
 </StackPanel></Border>
-<Grid Name=""Stage"" ClipToBounds=""True""><Grid.Background><RadialGradientBrush RadiusX="".8"" RadiusY="".8""><GradientStop Color=""#2A394B"" Offset=""0""/><GradientStop Color=""#0E141E"" Offset=""1""/></RadialGradientBrush></Grid.Background>
+<Grid Name=""Stage"" ClipToBounds=""True""><Grid.Background><RadialGradientBrush Center=""0.5,0.46"" GradientOrigin=""0.5,0.46"" RadiusX=""0.72"" RadiusY=""0.8""><GradientStop Color=""#F1211935"" Offset=""0""/><GradientStop Color=""#EC0D091B"" Offset=""1""/></RadialGradientBrush></Grid.Background>
+
 <Viewport3D Name=""World"" IsHitTestVisible=""False"" ClipToBounds=""False""/>
-<StackPanel Margin=""18,14"" HorizontalAlignment=""Left"" VerticalAlignment=""Top"" IsHitTestVisible=""False""><TextBlock Name=""Status"" Foreground=""#80E9CF"" TextWrapping=""Wrap""/><TextBlock Name=""PropInfo"" Margin=""0,4"" Style=""{StaticResource Hint}"" TextWrapping=""Wrap""/></StackPanel>
-<Border Background=""#B9131C2A"" Padding=""12,7"" CornerRadius=""5"" VerticalAlignment=""Bottom"" HorizontalAlignment=""Center"" Margin=""0,12"" IsHitTestVisible=""False""><TextBlock Style=""{StaticResource Hint}"">Tažení • otáčení     Pravé tlačítko • posun     Kolečko • přiblížení</TextBlock></Border>
+<StackPanel Margin=""18,14"" HorizontalAlignment=""Left"" VerticalAlignment=""Top"" IsHitTestVisible=""False""><TextBlock Name=""Status"" Background=""#BC25183D"" Foreground=""#C4FFF9"" TextWrapping=""Wrap""/><TextBlock Name=""PropInfo"" Margin=""0,4"" Style=""{StaticResource Hint}"" TextWrapping=""Wrap""/></StackPanel>
+<Border Background=""#D8201634"" Padding=""12,7"" CornerRadius=""17"" VerticalAlignment=""Bottom"" HorizontalAlignment=""Center"" Margin=""0,12"" IsHitTestVisible=""False""><TextBlock Style=""{StaticResource Hint}"">Tažení • otáčení     Pravé tlačítko • posun     Kolečko • přiblížení</TextBlock></Border>
 </Grid>
 </DockPanel>
 </DockPanel></Window>";

@@ -2,20 +2,54 @@
 +++ b/Cargo.toml
 @@ -249,6 +249,11 @@
  publish.workspace = true
-
+ 
  build = "build.rs"
 +
 +[lib]
 +name = "motion_atlas"
 +crate-type = ["cdylib"]
 +path = "src/motion_lib.rs"
-
+ 
  [[bin]]
  name = "openrage"
+--- a/build.rs
++++ b/build.rs
+@@ -7,7 +7,7 @@
+ use image::imageops::FilterType;
+ use image::{ImageBuffer, Rgba};
+ 
+-const LOGO_SOURCE: &str = "assets/brand/openrage-symbol.png";
++const LOGO_SOURCE: &str = "assets/brand/kamovice.png";
+ const MASTER_SIZE: u32 = 256;
+ const ICO_SIZES: [u32; 7] = [16, 24, 32, 48, 64, 128, 256];
+ 
+--- a/crates/io/or-io/src/meta/snapshot.rs
++++ b/crates/io/or-io/src/meta/snapshot.rs
+@@ -86,7 +86,8 @@
+ /// without a version being raised by hand.
+ pub fn builder_stamp() -> Option<&'static str> {
+     static STAMP: LazyLock<Option<String>> = LazyLock::new(|| {
+-        let manifest_dir = Path::new(env!("CARGO_MANIFEST_DIR"));
++        // Installed builds have no checkout to fingerprint.
++        let manifest_dir = Path::new(option_env!("KAMOVICE_SCHEMA_SOURCE")?);
+         manifest_dir
+             .join(GENERATOR_SOURCE_DIR)
+             .is_dir()
+--- a/crates/title/or-title/src/schema.rs
++++ b/crates/title/or-title/src/schema.rs
+@@ -48,7 +48,7 @@
+ /// ⚠ A compile-time path rather than the executable's location: the
+ /// self-hosted runner builds into a target directory outside the checkout.
+ pub fn source_tree() -> Option<&'static Path> {
+-    let dir = Path::new(env!("CARGO_MANIFEST_DIR"));
++    let dir = Path::new(option_env!("KAMOVICE_TITLE_SOURCE")?);
+     dir.join("Cargo.toml").is_file().then_some(dir)
+ }
+ 
 --- a/crates/tools/or-cli/src/gta6_group_map.rs
 +++ b/crates/tools/or-cli/src/gta6_group_map.rs
 @@ -67,8 +67,8 @@
-
+ 
  fn map_in(v: &mut Value) -> Option<&mut Vec<(Value, Value)>> {
      match v {
 -        Value::Map(pairs) if matches!(pairs.first(), Some((Value::Hash(_), _))) => Some(pairs),
@@ -46,7 +80,7 @@
 @@ -396,6 +405,16 @@
              return;
          };
-
+ 
 +        crate::motion::input(&event);
 +        if crate::motion::HOST.get().is_some() && matches!(&event,WindowEvent::MouseInput{state:winit::event::ElementState::Pressed,..}) {
 +            use winit::raw_window_handle::{HasWindowHandle,RawWindowHandle};
@@ -65,7 +99,7 @@
 @@ -47,13 +47,18 @@
          anyhow::bail!(message);
      }
-
+ 
 -    let event_loop = EventLoop::<UserEvent>::with_user_event().build()?;
 +    let mut builder = EventLoop::<UserEvent>::with_user_event();
 +    if crate::motion::HOST.get().is_some() {
@@ -74,7 +108,7 @@
 +    }
 +    let event_loop = builder.build()?;
      event_loop.set_control_flow(ControlFlow::Poll);
-
+ 
      let proxy = event_loop.create_proxy();
 -    crate::platform::single_instance::listen(move |paths| {
 +    if crate::motion::HOST.get().is_none() { crate::platform::single_instance::listen(move |paths| {
@@ -86,7 +120,7 @@
      event_loop.run_app(&mut app)?;
 @@ -162,6 +167,13 @@
      }
-
+ 
      fn about_to_wait(&mut self, _event_loop: &ActiveEventLoop) {
 +        use std::sync::atomic::Ordering;
 +        if crate::motion::STOP.load(Ordering::Acquire) { _event_loop.exit(); return; }
@@ -98,6 +132,17 @@
          if let Some(editor) = self.editor.as_ref() {
              editor.surface.window.request_redraw();
          }
+--- a/src/app/settings_window.rs
++++ b/src/app/settings_window.rs
+@@ -20,7 +20,7 @@
+         }
+         tracing::debug!("Creating settings window");
+         let mut window_attrs = crate::ui::branding::with_taskbar_icon(Window::default_attributes())
+-            .with_title(tr!("OpenRage — Settings"))
++            .with_title(tr!("Kamovice — Nastavení"))
+             .with_visible(false)
+             .with_window_icon(crate::ui::branding::load_app_logo_window_icon())
+             .with_inner_size(winit::dpi::LogicalSize::new(
 --- a/src/main.rs
 +++ b/src/main.rs
 @@ -7,6 +7,7 @@
@@ -110,7 +155,7 @@
  #[cfg(test)]
 --- /dev/null
 +++ b/src/motion.rs
-@@ -0,0 +1,72 @@
+@@ -0,0 +1,161 @@
 +use std::sync::{Mutex, OnceLock};
 +use std::sync::atomic::{AtomicBool,AtomicU32,Ordering};
 +pub static HOST: OnceLock<isize> = OnceLock::new();
@@ -183,6 +228,95 @@
 +    if keys!=0 {SEEN.fetch_or(4 | (holds as u32)*8 | (typing as u32)*16,Ordering::Relaxed);}
 +    keys
 +}
++// The request carries only the workspace number. No other data is published.
++static WORKSPACE: AtomicU32 = AtomicU32::new(0);
++#[unsafe(no_mangle)]
++pub extern "C" fn atlas_workspace(files:i32) {
++    WORKSPACE.store(if files!=0 {2} else {1}, Ordering::Relaxed);
++}
++pub fn take_workspace()->u32 {
++    WORKSPACE.swap(0,Ordering::Relaxed)
++}
++// Opal controls. Each field is a complete, independent scalar request.
++static OPAL: AtomicBool = AtomicBool::new(false);
++static SPEED: AtomicU32 = AtomicU32::new(0);
++static HOUR: AtomicU32 = AtomicU32::new(0);
++static READOUT: AtomicU32 = AtomicU32::new(0);
++static FIND: AtomicBool = AtomicBool::new(false);
++static ITEMS: AtomicBool = AtomicBool::new(false);
++pub fn open_items(){ ITEMS.store(true,Ordering::Relaxed); }
++#[unsafe(no_mangle)]
++pub extern "C" fn atlas_opal(enabled:i32){ OPAL.store(enabled!=0,Ordering::Relaxed); }
++pub fn opal()->bool { OPAL.load(Ordering::Relaxed) }
++#[unsafe(no_mangle)]
++pub extern "C" fn atlas_adjust(speed:u32,hour:u32){
++    if speed>0 { SPEED.store(speed,Ordering::Relaxed); }
++    if hour>0 { HOUR.store(hour,Ordering::Relaxed); }
++}
++#[unsafe(no_mangle)]
++pub extern "C" fn atlas_readout()->u32 {
++    READOUT.load(Ordering::Relaxed) | (u32::from(ITEMS.swap(false,Ordering::Relaxed))<<31) | if FIND.swap(false,Ordering::Relaxed){1<<30}else{0}
++}
++pub fn find(){FIND.store(true,Ordering::Relaxed);}
++pub fn sync(viewer:&mut crate::state::gta6_world::worldview::Viewer, state:&mut crate::state::AppState,big:bool){
++    let speed=SPEED.swap(0,Ordering::Relaxed);
++    if speed>0 {viewer.camera.speed=speed as f32/10.;}
++    let hour=HOUR.swap(0,Ordering::Relaxed);
++    if hour>0 {
++        viewer.hour=(hour-1) as f32/60.;
++        state.drivers.time_of_day.set_hour(viewer.hour);
++        state.drivers.time_of_day.playing=false;
++    }
++    READOUT.store((viewer.camera.speed*10.).round().clamp(1.,65535.) as u32 |
++      (((viewer.hour*60.) as u32 % 1440)<<16) | if big {1<<29}else{0},Ordering::Relaxed);
++}
++// Extract the particle library on demand on the host's catalogue worker.
++// No addresses or managed buffers cross the ABI.
++#[unsafe(no_mangle)]
++pub extern "C" fn atlas_particles() -> i32 {
++    std::panic::catch_unwind(|| match particle_catalog() {
++        Ok(n)=>n,
++        Err(e)=>{eprintln!("Katalog částic: {e}"); -1}
++    }).unwrap_or(-2)
++}
++
++#[path = "motion_particles.rs"]
++mod particle_images;
++
++fn particle_catalog() -> Result<i32, Box<dyn std::error::Error>> {
++    use or_io::container::rpf::{Rpf9BodyKind,Rpf9Scan,Rpf9Sections,Rpf9Role,read_rpf9_body};
++    use or_io::gta6::headerless::read_particle_effects;
++    use std::{fs, path::PathBuf};
++    let root=PathBuf::from(std::env::var_os("MOTION_GAME").ok_or("Chybí složka hry")?);
++    let output=PathBuf::from(std::env::var_os("OPENRAGE_CONFIG_DIR").ok_or("Chybí nastavení")?).join("gta6_shaders");
++    let stamp=std::env::var("KAMOVICE_EFFECTS_KEY")?;
++    if stamp.len()!=64 || !stamp.bytes().all(|c|c.is_ascii_hexdigit()){return Err("Neplatná verze archivu".into());}
++    let path=output.join(format!("particles3-{stamp}.json"));
++    let file=fs::File::open(root.join("data.rpf"))?;
++    let scan=Rpf9Scan::new(&file,0..u64::MAX)?;
++    let mut records=Vec::new();
++    let mut previews=particle_images::Previews::default();
++    for find in scan {
++        let find=find?;
++        if !matches!(find.kind,Rpf9BodyKind::Zlib(ref run) if run.signature.as_ref().and_then(|s|s.role())==Some(Rpf9Role::ParticleEffects)){continue}
++        let Ok((info,bytes))=read_rpf9_body(&file,find.offset,128<<20)else{continue};
++        let Some(sections)=Rpf9Sections::of(&info,&bytes)else{continue};
++        let Ok(list)=read_particle_effects(&sections.virtual_section,Some(&sections.physical))else{continue};
++        previews.collect(&list);
++        for e in &list.effects {
++            let emitters=e.events.iter().filter_map(|ev|list.emitters.get(ev.emitter).map(|p|p.name.as_str())).collect::<Vec<_>>();
++            records.push(serde_json::json!({"name":e.name,"library":list.name,"duration":e.times[2],"end":e.times[3],"loops":e.num_loops,"emitters":emitters}));
++        }
++    }
++    let count=i32::try_from(records.len())?;
++    if count==0{return Err("Žádné čitelné seznamy částic".into());}
++    fs::create_dir_all(&output)?;
++    previews.export(&root, &output, &stamp, &mut records)?;
++    let tmp=path.with_extension(format!("{}.tmp",std::process::id()));
++    fs::write(&tmp,serde_json::to_vec(&records)?)?;
++    fs::rename(tmp,path)?;
++    Ok(count)
++}
 --- /dev/null
 +++ b/src/motion_lib.rs
 @@ -0,0 +1,52 @@
@@ -238,13 +372,497 @@
 +#[path = "../crates/domain/or-world-gta5/tests/world_fixture/mod.rs"]
 +mod world_fixture;
 +
+--- /dev/null
++++ b/src/motion_particles.rs
+@@ -0,0 +1,266 @@
++//! Static catalogue images from the texture of a sprite actually emitted by each effect.
++use std::collections::{HashMap, HashSet};
++use std::fs::{self, File};
++use std::path::Path;
++
++use image::{imageops, RgbaImage};
++use or_io::codec::texture::GrcTextureFormat;
++use or_io::container::rpf::{read_rpf9_body, Rpf9BodyKind, Rpf9Role, Rpf9Scan, Rpf9Sections};
++use or_io::gta6::hash::name_hash64;
++use or_io::gta6::headerless::{read_dictionary, Entry, ParticleEffects};
++use or_io::gta6::{Texture, TexturePack};
++use or_renderer::game_shaders::drawable::first_level;
++
++use crate::state::gta6_particles::sprites::{self, Sprite, SHAPE_SLOT};
++
++const SIZE: u32 = 512;
++
++#[derive(Default)]
++pub(super) struct Previews {
++    effects: Vec<Vec<Sprite>>,
++    wanted: HashMap<u64, HashSet<(usize, u32)>>,
++    pictures: HashMap<(u64, usize, u32), RgbaImage>,
++    ramps: HashMap<u64, Vec<[u8; 4]>>,
++}
++
++impl Previews {
++    pub(super) fn collect(&mut self, list: &ParticleEffects) {
++        let sprites = sprites::of_list(list);
++        for effect in &list.effects {
++            let mut candidates = Vec::new();
++            for ev in &effect.events {
++                let Some(rule) = list.particles.get(ev.particle) else {
++                    continue;
++                };
++                let Some(&sprite) = sprites.get(&rule.name) else {
++                    continue;
++                };
++                if rule.draw_type == 1 || rule.texture_keys.get(sprite.slot) != Some(&sprite.key) {
++                    continue;
++                }
++                self.wanted
++                    .entry(sprite.key)
++                    .or_default()
++                    .insert((sprite.slot, sprite.frames));
++                if let Some(key) = sprite.ramp {
++                    self.wanted.entry(key).or_default();
++                }
++                candidates.push(sprite);
++            }
++            self.effects.push(candidates);
++        }
++    }
++
++    fn keep(&mut self, key: u64, texture: Texture) {
++        let Some(requests) = self.wanted.get(&key) else {
++            return;
++        };
++        let Some(image) = first_level(&texture) else {
++            return;
++        };
++        if texture.height == 4 && texture.format.format() == GrcTextureFormat::BC6 {
++            let row = image
++                .rgba
++                .as_chunks::<4>()
++                .0
++                .iter()
++                .take(image.width as usize)
++                .copied();
++            self.ramps.insert(key, row.collect());
++        }
++        let Some(sheet) = RgbaImage::from_raw(image.width, image.height, image.rgba) else {
++            return;
++        };
++        for &(slot, frames) in requests {
++            if let Some(frame) = representative(&sheet, slot, frames) {
++                self.pictures.insert((key, slot, frames), frame);
++            }
++        }
++        self.wanted.remove(&key);
++    }
++
++    fn read_packs(&mut self, root: &Path) {
++        for path in or_title::install::gta6_files::list(root).texture_packs {
++            if self.wanted.is_empty() {
++                break;
++            }
++            let Ok(pack) = TexturePack::open(path) else {
++                continue;
++            };
++            for (index, entry) in pack.entries.iter().enumerate() {
++                if !entry.on_disk || !self.wanted.contains_key(&entry.key) {
++                    continue;
++                }
++                if let Ok((_, texture)) = pack.texture_from(index, 0) {
++                    self.keep(entry.key, texture);
++                }
++            }
++        }
++    }
++
++    fn read_dictionaries(&mut self, file: &File) {
++        let Ok(scan) = Rpf9Scan::new(file, 0..u64::MAX) else {
++            return;
++        };
++        let mut scan = scan.keeping(1 << 20);
++        while let Some(Ok(find)) = scan.next() {
++            if self.wanted.is_empty() {
++                break;
++            }
++            let Rpf9BodyKind::Zlib(ref run) = find.kind else {
++                continue;
++            };
++            if run.signature.as_ref().and_then(|s| s.role()) != Some(Rpf9Role::Dictionary) {
++                continue;
++            }
++            let Some(resource) = &run.resource else {
++                continue;
++            };
++            let (head, _) = resource.sections(scan.kept(&find));
++            let Ok(names) = read_dictionary(head, None) else {
++                continue;
++            };
++            if !names.entries.iter().any(|(_, e)| {
++                matches!(e, Ok(Entry::Texture(t))
++                if self.wanted.contains_key(&name_hash64(t.name.as_bytes())))
++            }) {
++                continue;
++            }
++            let Ok((info, bytes)) = read_rpf9_body(file, find.offset, 1 << 28) else {
++                continue;
++            };
++            let Some(sections) = Rpf9Sections::of(&info, &bytes) else {
++                continue;
++            };
++            let Ok(dict) = read_dictionary(&sections.virtual_section, Some(&sections.physical))
++            else {
++                continue;
++            };
++            for (_, entry) in dict.entries {
++                let Ok(Entry::Texture(t)) = entry else {
++                    continue;
++                };
++                if let Ok(texture) = t.texture {
++                    self.keep(name_hash64(t.name.as_bytes()), texture);
++                }
++            }
++        }
++    }
++
++    pub(super) fn export(
++        mut self,
++        root: &Path,
++        output: &Path,
++        stamp: &str,
++        records: &mut [serde_json::Value],
++    ) -> std::io::Result<()> {
++        let folder = format!("particles3-{stamp}");
++        let directory = output.join(&folder);
++        fs::create_dir_all(&directory)?;
++        self.read_packs(root);
++        if !self.wanted.is_empty() {
++            if let Ok(file) = File::open(root.join("textures.rpf")) {
++                self.read_dictionaries(&file);
++            }
++        }
++        let mut saved = HashSet::new();
++        for (record, candidates) in records.iter_mut().zip(self.effects) {
++            let mut images = Vec::new();
++            for s in candidates {
++                let Some(image) = self.pictures.get(&(s.key, s.slot, s.frames)) else {
++                    continue;
++                };
++                let ramp = s
++                    .ramp
++                    .and_then(|k| self.ramps.get(&k))
++                    .filter(|r| !r.is_empty());
++                let name = format!(
++                    "{:016x}-{}-{}-{:016x}.png",
++                    s.key,
++                    s.slot,
++                    s.frames,
++                    s.ramp.unwrap_or(0)
++                );
++                if !saved.contains(&name) {
++                    let mut pixels = image.clone();
++                    if let Some(row) = ramp {
++                        for pixel in pixels.pixels_mut() {
++                            let value = pixel[0];
++                            let [r, g, b, _] = row[usize::from(value) * (row.len() - 1) / 255];
++                            pixel.0 = [r, g, b, value];
++                        }
++                    }
++                    let tmp = directory.join(format!("{name}.{}.tmp", std::process::id()));
++                    pixels
++                        .save_with_format(&tmp, image::ImageFormat::Png)
++                        .map_err(std::io::Error::other)?;
++                    fs::rename(tmp, directory.join(&name))?;
++                    saved.insert(name.clone());
++                }
++                let path = format!("{folder}/{name}");
++                if !images.contains(&path) {
++                    images.push(path);
++                }
++            }
++            record["images"] = images.into();
++        }
++        Ok(())
++    }
++}
++
++// Only split a sheet where the frame count and aspect ratio establish an exact grid.
++// Prefer the frame with the most visible coverage, avoiding transparent first frames.
++fn representative(sheet: &RgbaImage, slot: usize, frames: u32) -> Option<RgbaImage> {
++    let (width, height) = sheet.dimensions();
++    if width == 0 || height == 0 {
++        return None;
++    }
++    let (w, h) = if frames > 1 {
++        let side = (u64::from(width) * u64::from(height) / u64::from(frames)).isqrt();
++        let side = u32::try_from(side).ok()?;
++        if side > 0
++            && width % side == 0
++            && height % side == 0
++            && (width / side).checked_mul(height / side) == Some(frames)
++        {
++            (side, side)
++        } else {
++            (width, height)
++        }
++    } else {
++        (width, height)
++    };
++    let mut best = None;
++    let mut highest = 0;
++    for row in 0..height / h {
++        for col in 0..width / w {
++            let frame = imageops::crop_imm(sheet, col * w, row * h, w, h);
++            let coverage: u64 = image::GenericImageView::pixels(&*frame)
++                .map(|(_, _, p)| {
++                    u64::from(match slot {
++                        SHAPE_SLOT => p[0],
++                        5 => 255,
++                        _ => p[3],
++                    })
++                })
++                .sum();
++            if coverage > highest {
++                highest = coverage;
++                best = Some(frame);
++            }
++        }
++    }
++    let mut frame = best?.to_image();
++    for pixel in frame.pixels_mut() {
++        match slot {
++            SHAPE_SLOT => pixel.0 = [pixel[0]; 4],
++            5 => pixel[3] = 255,
++            _ => break,
++        }
++    }
++    if w.max(h) > SIZE {
++        let scaled = |v: u32| (v.saturating_mul(SIZE) / w.max(h)).max(1);
++        frame = imageops::thumbnail(&frame, scaled(w), scaled(h));
++    }
++    Some(frame)
++}
+--- a/src/render/viewport/world.rs
++++ b/src/render/viewport/world.rs
+@@ -366,6 +366,7 @@
+         let metered = self.renderer.metered();
+         let weathers = viewer.weathers(weather);
+         let (day, lights, exposure) = viewer.sky(days, weathers, metered.as_ref(), &mut world.day);
++        world.plain.set_leonida_light(viewer.hour,weather,day.as_ref());
+         if let Some(day) = day {
+             self.renderer.set_day(day);
+         }
+--- a/src/render/viewport/world_plain.rs
++++ b/src/render/viewport/world_plain.rs
+@@ -131,6 +131,7 @@
+     shift: Option<Mat4>,
+     /// The sun, the exposure and the clear colour of the session's look, for the frame's end.
+     look: Option<(Vec3, f32, f32, [f32; 4])>,
++    leonida: Option<LeonidaLight>,
+     /// The sky of the session's look, where it states one.
+     sky: Option<PlainSky>,
+     /// Whether the surfaces that glow by night alone glow now.
+@@ -824,8 +825,31 @@
+         self.world.cost.refresh = started.elapsed();
+     }
+ 
++}
++impl Plain {
++    pub(in crate::render::viewport) fn set_leonida_light(&mut self, hour:f32, weather:crate::state::drivers::WeatherState, day:Option<&Option<or_renderer::game_shaders::lighting::Day>>) {
++        let saved=&mut self.leonida;
++        let solar=match day {
++            Some(updated)=>updated.as_ref().and_then(|d|d.stated.as_ref()).map(|s|s.sun),
++            None=>saved.as_ref().and_then(|v|v.solar),
++        };
++        *saved=Some(leonida_light(hour,weather,solar));
++    }
++
++}
++impl RenderBridge {
+     /// Light the plain pass by the session's sun and clear to its sky's colour, where a session drew through the seam this frame.
+     pub(in crate::render::viewport) fn light_world_feed(&mut self) {
++        if let Some(lighting) = self.world.plain.leonida.as_ref().filter(|_| self.world.shown && !self.world.plain.shown && !self.renderer.has_deferred()) {
++            self.renderer.set_plain_exposure(lighting.exposure);
++            self.renderer.set_key_light(lighting.light,lighting.strength);
++            self.renderer.set_plain_sky(&self.device,Some(lighting.sky));
++            if self.renderer.plain_lights()>0 {
++                self.renderer.set_plain_lights(&self.device,&self.queue,&[]);
++                self.world.plain.lit=None;
++            }
++            return;
++        }
+         let fed = (self.world.plain.shown)
+             .then_some(self.world.plain.look)
+             .flatten();
+@@ -1618,3 +1642,54 @@
+         assert_eq!(plain.map_bytes, 0);
+     }
+ }
++
++// The desktop map uses the same plain sky as other world sessions when
++// deferred passes are unavailable. Keep the solar vector from the game's day.
++// These colours approximate atmospheric scattering for the simple pass.
++struct LeonidaLight {
++    solar:Option<Vec3>,
++    light:Vec3,
++    strength:f32,
++    exposure:f32,
++    sky:PlainSky,
++}
++fn leonida_light(hour:f32,weather:crate::state::drivers::WeatherState,solar:Option<Vec3>)->LeonidaLight {
++    use crate::state::drivers::WeatherState::*;
++    let phase=(hour-6.)*std::f32::consts::TAU/24.;
++    let sun=solar.and_then(Vec3::try_normalize)
++        .unwrap_or_else(||Vec3::new(phase.cos(),-0.36,phase.sin()).normalize());
++    let day=((sun.z+0.12)/0.42).clamp(0.,1.);
++    let dusk=(1.-sun.z.abs()*4.).max(0.);
++    let (cover,power,haze)=match weather {
++        Clear=>(0.,1.,0.),
++        Cloudy=>(0.62,0.78,0.),
++        Rain=>(0.83,0.58,0.),
++        Storm=>(0.95,0.35,0.),
++        Fog=>(0.98,0.72,0.18),
++    };
++    let tint=|base:Vec3,night:Vec3|night.lerp(base.lerp(Vec3::new(0.42,0.49,0.56),cover)*power,day)
++        +Vec3::new(0.64,0.21,0.08)*dusk*(1.-cover)+Vec3::splat(haze*(0.2+day));
++    let sky=PlainSky {
++        zenith:tint(Vec3::new(0.07,0.31,0.70),Vec3::new(0.003,0.005,0.025)).to_array(),
++        horizon:tint(Vec3::new(0.69,0.84,0.95),Vec3::new(0.038,0.051,0.097)).to_array(),
++        sun,disc:(Vec3::new(1.,0.87,0.65)*(1.-cover)*day).to_array(),disc_radius:0.012,
++    };
++    LeonidaLight{solar,sky,light:if sun.z<0.{-sun}else{sun},strength:0.20+1.65*day*power,
++        exposure:0.62+day*(0.9+0.9*power)}
++}
++
++#[cfg(test)]
++mod leonida_tests {
++    use super::*;
++    use crate::state::drivers::WeatherState::*;
++    #[test]
++    fn plain_world_tracks_clock_and_weather(){
++        let day=leonida_light(13.,Clear,None);
++        let night=leonida_light(22.,Clear,None);
++        let storm=leonida_light(13.,Storm,None);
++        assert!(day.sky.sun.z>0. && night.sky.sun.z<0.);
++        assert!(day.exposure>night.exposure && day.strength>storm.strength);
++        assert!(storm.sky.disc[0]<day.sky.disc[0]);
++        assert_eq!(leonida_light(22.,Clear,Some(Vec3::Z)).sky.sun,Vec3::Z);
++    }
++}
+\ No newline at end of file
+--- a/src/state/gta6_resource.rs
++++ b/src/state/gta6_resource.rs
+@@ -512,7 +512,13 @@
+ // ⚠ Named anew when a kept effect gains a field an older file lacks: `gta6_effects.json` predates
+ // each constant's drawable place, which an absent value cannot tell from a buffer the engine fills.
+ fn kept_effects_path() -> Option<std::path::PathBuf> {
+-    super::prefs::config_root().map(|root| root.join("gta6_effects_placed.json"))
++    let root = super::prefs::config_root()?;
++    if crate::motion::HOST.get().is_some() {
++        let stamp = std::env::var("KAMOVICE_EFFECTS_KEY").ok()?;
++        if stamp.len()!=64 || !stamp.bytes().all(|c|c.is_ascii_hexdigit()) {return None;}
++        return Some(root.join("gta6_shaders").join(format!("effects-{stamp}.json")));
++    }
++    Some(root.join("gta6_effects_placed.json"))
+ }
+ 
+ fn effects() -> MutexGuard<'static, Option<ShaderDefinitions>> {
+--- a/src/state/prefs.rs
++++ b/src/state/prefs.rs
+@@ -1051,11 +1051,13 @@
+ }
+ 
+ pub fn load_prefs() -> Prefs {
+-    let path = match prefs_path() {
+-        Some(p) => p,
+-        None => return Prefs::default(),
+-    };
+-    load_prefs_from(&path)
++    let mut prefs = prefs_path().map(|p| load_prefs_from(&p)).unwrap_or_default();
++    let chosen = std::env::var_os("MOTION_GAME").map(std::path::PathBuf::from);
++    if let Some(game) = chosen.filter(|p| crate::motion::HOST.get().is_some() && p.is_absolute() && p.join("levels.rpf").is_file()) {
++        prefs.game_paths.set(Game::GtaVI, Some(game));
++        prefs.active_game = Some(Game::GtaVI);
++    }
++    prefs
+ }
+ 
+ pub fn load_prefs_from(path: &Path) -> Prefs {
+--- a/src/state/project_io.rs
++++ b/src/state/project_io.rs
+@@ -193,7 +193,7 @@
+         true
+     }
+ 
+-    /// "document ● — project — OpenRage", leaving out what is not open; ● marks unsaved work.
++    /// "document ● — project — Kamovice", leaving out what is not open; ● marks unsaved work.
+     pub fn window_title(&self) -> String {
+         let marked = |name: String, unsaved: bool| {
+             if unsaved {
+@@ -213,7 +213,7 @@
+                 .unwrap_or(tr!("Untitled"));
+             parts.push(marked(name.to_string(), self.project_unsaved()));
+         }
+-        parts.push("OpenRage".to_string());
++        parts.push("Kamovice".to_string());
+         parts.join(" — ")
+     }
+ 
+--- a/src/ui/branding.rs
++++ b/src/ui/branding.rs
+@@ -12,14 +12,10 @@
+     include_bytes!(concat!(env!("OUT_DIR"), "/app_logo_256.png"))
+ }
+ 
+-const APP_LOGO_SVG: &[u8] = include_bytes!("../../assets/brand/openrage-symbol.svg");
++pub const APP_LOGO_URI: &str = "bytes://kamovice.png";
+ 
+-pub const APP_LOGO_URI: &str = "bytes://openrage-symbol.svg";
+-
+-// egui_wgpu builds no mipmaps, so a raster logo drawn a quarter of its size
+-// aliases its outline; the SVG is rasterised at the exact on-screen pixel size.
+ pub fn app_logo_image(size: f32) -> egui::Image<'static> {
+-    egui::Image::from_bytes(APP_LOGO_URI, APP_LOGO_SVG)
++    egui::Image::from_bytes(APP_LOGO_URI, app_logo_png_bytes())
+         .fit_to_exact_size(egui::vec2(size, size))
+         .maintain_aspect_ratio(true)
+ }
 --- a/src/ui/dock.rs
 +++ b/src/ui/dock.rs
-@@ -580,6 +580,22 @@
+@@ -374,6 +374,12 @@
+         }
      }
-
+ 
++    pub(crate) fn toggle_world_sidebar(&mut self) {
++        if self.maximized.remove(&Workspace::World).is_none() {
++            self.maximized.insert(Workspace::World, Tab::WORLD_VIEW);
++        }
++    }
++
+     pub fn maximized(&self, ws: Workspace) -> Option<Tab> {
+         self.maximized.get(&ws).copied()
+     }
+@@ -568,6 +574,12 @@
+     type Tab = Tab;
+ 
+     fn title(&mut self, tab: &mut Self::Tab) -> egui::WidgetText {
++        if self.state.active_workspace == Workspace::World {
++            if *tab == Tab::WORLD_VIEW {return "  Leonida  ".into();}
++            if *tab == Tab::WORLD {return "  Svět  ".into();}
++            if *tab == Tab::JOBS {return "  Úlohy  ".into();}
++            if *tab == Tab::LOG {return "  Log  ".into();}
++        }
+         panel_registry::title_of(tab.id(), self.state).into()
+     }
+ 
+@@ -580,6 +592,26 @@
+     }
+ 
      fn ui(&mut self, ui: &mut egui::Ui, tab: &mut Self::Tab) {
-+        if *tab == Tab::WORLD_VIEW && self.state.active_workspace == Workspace::World {
++        if *tab == Tab::WORLD_VIEW && self.state.active_workspace == Workspace::World
++            && (!crate::ui::panels::world_viewer::offered(self.state)
++                || crate::ui::panels::world_viewer::fed(self.state)
++                || ui.available_width() < 280. || ui.available_height() < 210.)
++        {
 +            let ws = Workspace::World;
 +            let alone = self.state.workspace_docks.maximized(ws).is_some();
 +            egui::Panel::right(ui.id().with("motion_world_toggle"))
@@ -253,7 +871,7 @@
 +                    let r = ui.max_rect();
 +                    let rect = egui::Rect::from_center_size(r.center(), egui::vec2(22.0,56.0));
 +                    let button = egui::Button::new(if alone {"◀"} else {"▶"});
-+                    if ui.put(rect, button).on_hover_text(if alone {"Zobrazit World, Jobs a Log"} else {"Skrýt World, Jobs a Log"}).clicked(){
++                    if ui.put(rect, button).on_hover_text(if alone {"Zobrazit ovládání světa"} else {"Skrýt ovládání světa"}).clicked(){
 +                        if alone { self.state.workspace_docks.maximized.remove(&ws); }
 +                        else { self.state.workspace_docks.maximized.insert(ws,Tab::WORLD_VIEW); }
 +                        ui.ctx().request_repaint();
@@ -263,11 +881,21 @@
          let mut ctx = PanelContext {
              state: self.state,
              bridge: self.bridge.as_deref_mut(),
-@@ -589,8 +605,19 @@
+@@ -589,10 +621,35 @@
  }
-
+ 
  pub fn draw(ui: &mut egui::Ui, state: &mut AppState, bridge: Option<&mut RenderBridge>) {
-+    if crate::motion::pending() {
++    let _=host_request(state);
++    draw_after_request(ui, state, bridge);
++}
++
++pub(super) fn host_request(state: &mut AppState) -> bool {
++    let requested = crate::motion::take_workspace();
++    if requested == 2 {
++        state.active_workspace = Workspace::Browse;
++        state.hide_start_page();
++    }
++    if requested == 1 || crate::motion::pending() {
 +        state.active_workspace = Workspace::World;
 +        state.hide_start_page();
 +        if state.workspace_docks.maximized(Workspace::World).is_some_and(|t|t!=Tab::WORLD_VIEW) {
@@ -277,15 +905,205 @@
 +            state.workspace_docks.reveal(Workspace::World,ids::WORLD_VIEW);
 +        }
 +    }
++    requested == 1
++}
++
++pub(super) fn draw_after_request(ui: &mut egui::Ui, state: &mut AppState, bridge: Option<&mut RenderBridge>) {
      let active = state.active_workspace;
-
+ 
 +    if active==Workspace::World && !crate::ui::panels::world_viewer::fed(state) && !crate::motion::pending() && crate::ui::panels::leonida::expanded(ui,state){return;}
      let mut style = Style::from_egui(ui.ctx().global_style().as_ref());
-     style.tab_bar.fill_tab_bar = true;
+-    style.tab_bar.fill_tab_bar = true;
++    style.tab_bar.fill_tab_bar = active != Workspace::World;
      style.tab_bar.height = 22.0;
+     style.tab_bar.hline_color = crate::ui::theme::BORDER.get();
+     style.tab_bar.bg_fill = crate::ui::theme::BG_L0.get();
+@@ -603,6 +660,31 @@
+     }
+ 
+     // ⚠ The start page raised over the workspace takes the whole centre, and so does the page of a window with nothing open: panels that each say they are empty are not drawn around it.
++    if ui.visuals().dark_mode {
++        let pearl = egui::Color32::from_rgb(255, 241, 252);
++        let ink = egui::Color32::from_rgb(41, 29, 69);
++        style.tab_bar.height = 32.0;
++        style.tab_bar.corner_radius = egui::CornerRadius::same(9);
++        style.tab_bar.hline_color = style.tab_bar.bg_fill;
++        style.tab.spacing = 4.0;
++        style.tab.tab_body.corner_radius = egui::CornerRadius::same(12);
++        style.tab.tab_body.inner_margin = egui::Margin::same(7);
++        style.separator.width = 5.0;
++        style.separator.color_idle = style.tab_bar.bg_fill;
++        style.separator.color_hovered = crate::ui::theme::ACCENT.get();
++        style.separator.color_dragged = egui::Color32::from_rgb(255, 130, 202);
++        let tab = &mut style.tab;
++        for state in [&mut tab.focused, &mut tab.focused_with_kb_focus, &mut tab.active, &mut tab.active_with_kb_focus] {
++            state.corner_radius = egui::CornerRadius::same(9);
++            state.bg_fill = pearl;
++            state.outline_color = pearl;
++            state.text_color = ink;
++        }
++        tab.hovered.outline_color = egui::Color32::TRANSPARENT;
++        tab.hovered.corner_radius = egui::CornerRadius::same(9);
++        tab.hovered.bg_fill = egui::Color32::from_rgb(85, 51, 87);
++        tab.hovered.text_color = crate::ui::theme::ACCENT.get();
++    }
+     let nothing_open =
+         active == Workspace::Browse && state.documents.is_empty() && state.project_path.is_none();
+     if state.front_door.raised(active) || nothing_open {
+@@ -617,6 +699,15 @@
+     // ⚠ The page covers the workspace it was raised over and no other: a frame drawn on another one
+     // ends it, or going back to the first would find it there again.
+     state.hide_start_page();
++    if active == Workspace::World && crate::ui::panels::world_viewer::offered(state)
++        && !crate::ui::panels::world_viewer::fed(state)
++        && ui.data_mut(|d| {
++            let first = d.get_temp_mut_or_default::<bool>(egui::Id::new("leonida-tools-in-widget"));
++            !std::mem::replace(first, true)
++        })
++    {
++        state.workspace_docks.maximized.entry(active).or_insert(Tab::WORLD_VIEW);
++    }
+     state.workspace_docks.apply_reveals();
+     egui::CentralPanel::default()
+         .frame(egui::Frame::NONE)
+--- a/src/ui/mod.rs
++++ b/src/ui/mod.rs
+@@ -219,12 +219,44 @@
+     // Order is layout: each panel takes its edge from what the ones above it
+     // left, and the dock fills the rest.
+     root::with_root_ui(ctx, |ui| {
+-        panels::menu::draw(ui, state);
+-        panels::status_bar::draw(ui, state);
+-        // ⚠ After the bars so the rail stands between them, and before the tabs so they start at its right.
+-        panels::rail::draw(ui, state);
+-        panels::document_tabs::draw(ui, state);
+-        dock::draw(ui, state, bridge);
++        if crate::motion::opal() {
++            crate::motion::take_workspace();
++            state.active_workspace=Workspace::World;
++            state.hide_start_page();
++            if ctx.input_mut(|i|i.consume_key(egui::Modifiers::CTRL,egui::Key::K)){crate::motion::find();}
++            let big=panels::leonida::expanded(ui,state);
++            if !big {
++                panels::world_viewer::draw_view(ui,state,bridge);
++                panels::leonida::opal_map(ui,state);
++            }
++            crate::motion::sync(&mut crate::state::gta6_world::worldview::viewer(),state,big);
++            return;
++        }
++        let chrome = egui::Id::new("kamovice-editor-chrome");
++        if dock::host_request(state) {
++            ctx.data_mut(|d| d.insert_temp(chrome, false));
++        }
++        let world = state.active_workspace == Workspace::World
++            && !state.front_door.raised(Workspace::World)
++            && !panels::world_viewer::fed(state);
++        let mut expanded = ctx.data(|d| d.get_temp::<bool>(chrome)).unwrap_or(false);
++        if world && !expanded {
++            if !panels::leonida::expanded(ui,state) {
++                panels::world_viewer::draw_view(ui,state,bridge);
++            } else {
++                return;
++            }
++        } else {
++            panels::menu::draw(ui, state);
++            panels::status_bar::draw(ui, state);
++            panels::document_tabs::draw(ui, state);
++            dock::draw_after_request(ui, state, bridge);
++        }
++        if world && !state.panels.get::<panels::world_viewer::Capture>().clean {
++            let previous=expanded;
++            world_tools(ctx, &mut expanded);
++            if previous!=expanded {ctx.data_mut(|d| d.insert_temp(chrome, expanded));}
++        }
+     });
+     os_drop::draw(ctx, state);
+     if ctx.input(|i| !i.pointer.any_down()) && ctx.memory(|m| m.focused().is_none()) {
+@@ -244,3 +276,36 @@
+     panels::guide::draw(ctx, state);
+     panels::tour::draw(ctx, state);
+ }
++
++fn world_tools(ctx: &egui::Context, expanded: &mut bool) {
++    use egui::{Color32, RichText, Stroke, vec2};
++    use egui_phosphor::regular as ph;
++    let bounds=ctx.content_rect();
++    let top=if *expanded {118.} else {12.};
++    egui::Area::new(egui::Id::new("world-tools"))
++        .order(egui::Order::Middle)
++        .fixed_pos(bounds.left_top()+vec2(12.,top))
++        .constrain_to(bounds)
++        .show(ctx,|ui|{
++            egui::Frame::NONE.fill(Color32::from_rgba_unmultiplied(35,23,55,238))
++                .corner_radius(15).inner_margin(5).show(ui,|ui|{
++                ui.horizontal(|ui|{
++                    ui.spacing_mut().item_spacing.x=3.;
++                    let mut tool=|icon:&str,label:&str,active:bool|{
++                        let color=if active {Color32::from_rgb(39,24,57)}else{Color32::from_rgb(182,251,246)};
++                        let button=egui::Button::new(RichText::new(icon).size(21.).color(color))
++                            .fill(if active{Color32::from_rgb(255,235,249)}else{Color32::from_white_alpha(10)})
++                            .stroke(Stroke::NONE).corner_radius(10);
++                        accessible_name::named(ui.add_sized([38.,36.],button),label)
++                            .on_hover_cursor(egui::CursorIcon::PointingHand).on_hover_text(label).clicked()
++                    };
++                    if tool(if *expanded{ph::X}else{ph::LIST},if *expanded{"Skrýt lišty editoru"}else{"Zobrazit nabídku, soubory a karty"},*expanded){
++                        *expanded=!*expanded;
++                        ctx.request_repaint();
++                    }
++                    if tool(ph::CUBE,"Předměty a nábytek · nové okno",false){crate::motion::open_items();}
++                    if tool(ph::MAP_PIN,"Interiéry a uložená místa · Ctrl+K",false){crate::motion::find();}
++                });
++            });
++        });
++}
+\ No newline at end of file
+--- a/src/ui/panels/about.rs
++++ b/src/ui/panels/about.rs
+@@ -19,7 +19,7 @@
+         return;
+     }
+     let mut keep_open = true;
+-    egui::Window::new(tr!("About OpenRage"))
++    egui::Window::new(tr!("Kamovice · OpenRage"))
+         .collapsible(false)
+         .resizable(false)
+         .anchor(egui::Align2::CENTER_CENTER, egui::Vec2::ZERO)
+@@ -39,7 +39,7 @@
+             crate::ui::branding::app_logo_image(72.0),
+         );
+         ui.add_space(theme::SPACING_TIGHT);
+-        ui.label(egui::RichText::new("OpenRage").size(22.0).strong());
++        ui.label(egui::RichText::new("Kamovice · OpenRage").size(22.0).strong());
+         ui.label(
+             egui::RichText::new(crate::i18n::tr(crate::ui::branding::TAGLINE))
+                 .small()
+--- a/src/ui/panels/game_picker.rs
++++ b/src/ui/panels/game_picker.rs
+@@ -317,7 +317,7 @@
+         draw_app_logo(ui, 56.0);
+         ui.add_space(theme::SPACING_LOOSE);
+         ui.vertical(|ui| {
+-            ui.label(egui::RichText::new("OpenRage").size(28.0).strong());
++            ui.label(egui::RichText::new("Kamovice").size(28.0).strong());
+             ui.label(
+                 egui::RichText::new(crate::i18n::tr(crate::ui::branding::TAGLINE))
+                     .color(theme::TEXT_SECONDARY),
+@@ -356,12 +356,6 @@
+     {
+         candidates.push(dir.join("assets").join("logos").join(&filename));
+     }
+-    candidates.push(
+-        PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+-            .join("assets")
+-            .join("logos")
+-            .join(&filename),
+-    );
+     if let Some(cached) = crate::state::game_discovery::cached_icon_path(game) {
+         candidates.push(cached);
+     }
 --- /dev/null
 +++ b/src/ui/panels/leonida.rs
-@@ -0,0 +1,245 @@
+@@ -0,0 +1,274 @@
 +use super::world_viewer_map::{Grid, Overview};
 +use crate::state::gta6_world::worldview::{self, Viewer};
 +use egui::{Color32, Pos2, Rect, TextureHandle, Ui};
@@ -370,7 +1188,7 @@
 +            return false;
 +        }
 +        let camera = uv(viewer.camera.position.truncate());
-+        ui.horizontal_wrapped(|ui| {
++        let compact=!big; if !compact { ui.horizontal_wrapped(|ui| {
 +            ui.strong("LEONIDA");
 +            if ui
 +                .button(if big { "V  Zavřít" } else { "V  Zvětšit" })
@@ -378,10 +1196,10 @@
 +            {
 +                self.full = !big;
 +            }
-+            if ui.button("−").clicked() {
++            if ui.button("−").on_hover_text("Oddálit").clicked() {
 +                self.zoom_at(self.center, 0.67);
 +            }
-+            if ui.button("+").clicked() {
++            if ui.button("+").on_hover_text("Přiblížit").clicked() {
 +                self.zoom_at(self.center, 1.5);
 +            }
 +            if ui.button("Celá mapa").clicked() {
@@ -394,7 +1212,7 @@
 +            }
 +            ui.label(format!("{:.1}×", self.zoom));
 +        });
-+        let h = if big {
++        } let h = if compact {ui.available_height()} else if big {
 +            ui.available_height() - 6.
 +        } else {
 +            (ui.clip_rect().height() * 0.54)
@@ -500,7 +1318,7 @@
 +            }
 +        }
 +        let dragged = resp.dragged();
-+        resp.on_hover_cursor(if dragged {
++        resp.on_hover_text("Kliknutí přesune kameru · Tažením posuneš mapu · Kolečkem přiblížíš").on_hover_cursor(if dragged {
 +            egui::CursorIcon::Grabbing
 +        } else {
 +            egui::CursorIcon::Crosshair
@@ -531,6 +1349,46 @@
 +    });
 +    true
 +}
++
++pub(crate) fn opal_map(ui:&mut Ui,state:&mut crate::state::AppState){
++    corner(ui,state,ui.ctx().content_rect());
++}
++pub(crate) fn corner(ui:&mut Ui,state:&mut crate::state::AppState,r:egui::Rect){
++    if r.height()<215. || r.width()<265. {return;}
++    let height=(r.height()*0.32).clamp(136.,300.).min(r.height()-78.);
++    let size=egui::vec2((height*0.82).max(144.),height);
++    let at=egui::pos2(r.left()+14.,r.bottom()-height-56.);
++    let o=state.panels.get::<Overview>();
++    egui::Area::new(egui::Id::new("opal-map")).order(egui::Order::Middle).fixed_pos(at).movable(false).show(ui.ctx(),|ui|{
++        egui::Frame::NONE.fill(Color32::from_rgb(39,26,60)).corner_radius(16).inner_margin(7)
++        .stroke(egui::Stroke::new(1.0_f32,Color32::from_rgb(119,96,144))).show(ui,|ui|{
++            ui.set_width(size.x);
++            ui.allocate_ui(size,|ui|{
++                let mut v=worldview::viewer();
++                if v.index.is_some(){super::world_viewer_map::draw(ui,o,&mut v);}
++                else {o.leonida.draw(ui,o.grid.as_ref(),&mut v,false);}
++            });
++            ui.horizontal(|ui|{
++                ui.spacing_mut().item_spacing.x=4.;
++                if ui.button("V  Zvětšit").on_hover_text("Otevřít celou mapu · V").clicked(){o.leonida.full=true;}
++                for (key,factor,hint) in [("−",0.67,"Oddálit mapu"),("+",1.5,"Přiblížit mapu")] {
++                    if ui.button(key).on_hover_text(hint).clicked(){o.leonida.zoom_at(o.leonida.center,factor);}
++                }
++            });
++        });
++    });
++}
+\ No newline at end of file
+--- a/src/ui/panels/menu.rs
++++ b/src/ui/panels/menu.rs
+@@ -8,6 +8,7 @@
+         egui::MenuBar::new().ui(ui, |ui| {
+             // ⚠ A workspace button is taller than a menu title: without this the bar grows when the first one shows, and everything under it moves.
+             ui.set_min_height(theme::TAB_STRIP_BUTTON_HEIGHT);
++            super::rail::draw(ui, state);
+             file_menu(ui, state);
+             edit_menu(ui, state);
+             view_menu(ui, state);
 --- a/src/ui/panels/mod.rs
 +++ b/src/ui/panels/mod.rs
 @@ -206,3 +206,5 @@
@@ -539,6 +1397,600 @@
  }
 +
 +pub(crate) mod leonida;
+--- a/src/ui/panels/rail.rs
++++ b/src/ui/panels/rail.rs
+@@ -1,9 +1,3 @@
+-//! The rail at the window's left edge: the rooms a person goes between, Home, Game, World, Project and Automate, with Help and Settings at its foot.
+-//!
+-//! World is a screen and not a side panel: it is on the rail while a GTA VI folder is set, and its button goes to the World workspace.
+-//!
+-//! ⚠ A room is the panel in front in the side column of the screen, and no state of its own: a button brings that panel forward where the screen stands, so the tab in front stays in front.
+-
+ use egui_phosphor::regular as ph;
+ 
+ use crate::state::AppState;
+@@ -11,10 +5,6 @@
+ use crate::ui::dock::Workspace;
+ use crate::ui::panels::registry::ids;
+ use crate::ui::theme;
+-
+-const SIDE: f32 = 30.0;
+-const GLYPH: f32 = 18.0;
+-const BADGE: f32 = 10.0;
+ 
+ /// The rooms of the rail's head, in order.
+ #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+@@ -43,11 +33,6 @@
+             Room::Project => ph::CUBE,
+             Room::Automate => ph::LIGHTNING,
+         }
+-    }
+-
+-    /// The small glyph at the corner of the room's own, which says what the room is of.
+-    fn badge(self) -> Option<&'static str> {
+-        (self == Room::World).then_some(ph::GAME_CONTROLLER)
+     }
+ 
+     pub fn label(self) -> &'static str {
+@@ -105,100 +90,29 @@
+     }
+ }
+ 
+-pub fn draw(ui: &mut egui::Ui, state: &mut AppState) {
+-    egui::Panel::left("rail")
+-        .resizable(false)
+-        .frame(
+-            egui::Frame::NONE
+-                .fill(theme::TAB_STRIP_BG.get())
+-                .inner_margin(egui::Margin::symmetric(4, 6)),
+-        )
+-        .exact_size(SIDE + 8.0)
+-        .show_inside(ui, |ui| {
+-            let mut asked = None;
+-            let here = room_of(state);
+-            ui.spacing_mut().item_spacing.y = 4.0;
+-            for room in Room::ALL {
+-                if let Some(command) = room.command(state) {
+-                    let on = room == here;
+-                    if button(ui, room.glyph(), room.badge(), room.label(), on, &command) {
+-                        asked = Some(command);
+-                    }
+-                }
++pub fn draw(ui:&mut egui::Ui,state:&mut AppState) {
++    let mut asked=None;
++    let here=room_of(state);
++    ui.menu_button(egui::RichText::new(ph::LIST).size(19.).color(theme::ACCENT.get()),|ui|{
++        ui.set_min_width(176.);
++        ui.spacing_mut().interact_size.y=30.;
++        ui.spacing_mut().item_spacing.y=4.;
++        ui.label(egui::RichText::new("KAMOVICE").small().strong().color(theme::ACCENT.get()));
++        for (room,title) in Room::ALL.into_iter().zip(["Domů","Soubory","Svět","Projekt","Úlohy"]){
++            if let Some(command)=room.command(state){
++                if item(ui,room.glyph(),title,here==room,&command){asked=Some(command);}
+             }
+-            ui.with_layout(egui::Layout::bottom_up(egui::Align::Center), |ui| {
+-                let foot = [
+-                    (Action::OpenSettings, ph::GEAR),
+-                    (Action::OpenGuide, ph::QUESTION),
+-                ];
+-                for (action, glyph) in foot {
+-                    if let Some(command) = commands::of(state, action) {
+-                        if button(ui, glyph, None, &command.label, false, &command) {
+-                            asked = Some(command);
+-                        }
+-                    }
+-                }
+-            });
+-            if let Some(command) = asked {
+-                commands::run(state, ui.ctx(), &command);
++        }
++        ui.separator();
++        for (action,glyph,title) in [(Action::OpenGuide,ph::QUESTION,"Nápověda"),(Action::OpenSettings,ph::GEAR,"Nastavení")]{
++            if let Some(command)=commands::of(state,action){
++                if item(ui,glyph,title,false,&command){asked=Some(command);}
+             }
+-        });
++        }
++    }).response.on_hover_text("Navigace · Domů, Soubory, Svět a další");
++    if let Some(command)=asked{commands::run(state,ui.ctx(),&command);}
+ }
+-
+-/// One button of the rail: a glyph, with `badge` small at its corner where it has one, named to a screen reader and a hover by `label`, lit while its room is the one on show.
+-fn button(
+-    ui: &mut egui::Ui,
+-    glyph: &str,
+-    badge: Option<&str>,
+-    label: &str,
+-    on: bool,
+-    command: &Command,
+-) -> bool {
+-    let (rect, response) = ui.allocate_exact_size(egui::Vec2::splat(SIDE), egui::Sense::click());
+-    let enabled = command.enabled.is_ok();
+-    let corner = egui::CornerRadius::same(theme::RADIUS_SMALL);
+-    let painter = ui.painter();
+-    if on {
+-        painter.rect_filled(rect, corner, theme::document_chip_fill(true));
+-        let bar = egui::Rect::from_min_max(
+-            rect.left_top() + egui::vec2(0.0, 5.0),
+-            rect.left_bottom() + egui::vec2(2.5, -5.0),
+-        );
+-        painter.rect_filled(bar, egui::CornerRadius::same(2), theme::ACCENT.get());
+-    } else if response.hovered() && enabled {
+-        painter.rect_filled(rect, corner, ui.visuals().widgets.hovered.weak_bg_fill);
+-    }
+-    let color = if enabled {
+-        if on {
+-            theme::ACCENT_TEXT.get()
+-        } else {
+-            theme::document_chip_fg(false)
+-        }
+-    } else {
+-        ui.visuals().weak_text_color()
+-    };
+-    painter.text(
+-        rect.center(),
+-        egui::Align2::CENTER_CENTER,
+-        glyph,
+-        egui::FontId::proportional(GLYPH),
+-        color,
+-    );
+-    if let Some(badge) = badge {
+-        painter.text(
+-            rect.right_bottom() - egui::vec2(1.0, 1.0),
+-            egui::Align2::RIGHT_BOTTOM,
+-            badge,
+-            egui::FontId::proportional(BADGE),
+-            color,
+-        );
+-    }
+-    // ⚠ Named as a room: Project and Automate are also menus of the bar, and two controls of one name are told apart by nothing a screen reader says.
+-    let named = tr!("Room: {room}", room = label);
+-    response.widget_info(|| {
+-        egui::WidgetInfo::selected(egui::WidgetType::SelectableLabel, enabled, on, &named)
+-    });
+-    // ⚠ The name first: the command's own hover says what it does and never what the glyph is called.
+-    let response = response.on_hover_text(label);
+-    commands::hints(response, command).clicked() && enabled
+-}
++fn item(ui:&mut egui::Ui,glyph:&str,title:&str,on:bool,command:&Command)->bool {
++    let response=ui.add_enabled(command.enabled.is_ok(),egui::Button::new(format!("{glyph}    {title}")).selected(on));
++    if commands::hints(response,command).clicked(){ui.close();true}else{false}
++}
+\ No newline at end of file
+--- a/src/ui/panels/settings.rs
++++ b/src/ui/panels/settings.rs
+@@ -447,7 +447,7 @@
+ }
+ 
+ fn draw_about_page(ui: &mut egui::Ui, state: &mut AppState) {
+-    ui.heading(tr!("About OpenRage"));
++    ui.heading(tr!("Kamovice · OpenRage"));
+     ui.add_space(theme::SPACING_DEFAULT);
+ 
+     ui.horizontal(|ui| {
+@@ -457,7 +457,7 @@
+         );
+         ui.add_space(theme::SPACING_LOOSE);
+         ui.vertical(|ui| {
+-            ui.label(egui::RichText::new("OpenRage").size(20.0).strong());
++            ui.label(egui::RichText::new("Kamovice").size(20.0).strong());
+             ui.label(
+                 egui::RichText::new(crate::i18n::tr(crate::ui::branding::TAGLINE))
+                     .small()
+--- a/src/ui/panels/wardrobe/kit.rs
++++ b/src/ui/panels/wardrobe/kit.rs
+@@ -3,7 +3,7 @@
+ use egui_phosphor::regular as icon;
+ 
+ use crate::ui::accessible_name::named;
+-use crate::ui::theme;
++
+ 
+ /// `response` with `text` as its tooltip, ending with the guide section that explains the dressed ped.
+ pub(super) fn tip(response: egui::Response, text: &str) -> egui::Response {
+@@ -90,7 +90,7 @@
+ pub(super) fn framed(ui: &mut egui::Ui) {
+     let widgets = &mut ui.visuals_mut().widgets;
+     widgets.inactive.weak_bg_fill = widgets.inactive.bg_fill;
+-    widgets.inactive.bg_stroke = egui::Stroke::new(1.0_f32, theme::outline());
++    widgets.inactive.bg_stroke = egui::Stroke::NONE;
+ }
+ 
+ /// One part of a [`segments`] bar.
+--- /dev/null
++++ b/src/ui/panels/weather_widget.rs
+@@ -0,0 +1,391 @@
++//! Leonida's time and weather belong to the viewport, including the compact view.
++use super::weather_name;
++use crate::state::drivers::WeatherState::{self, *};
++use crate::ui::accessible_name::named;
++use egui::{vec2, Align2, Color32 as Color, FontId, Painter, Pos2, Rect, Sense, Stroke, Ui};
++use egui_phosphor::regular as ph;
++
++const PEARL: Color = Color::from_rgb(255, 244, 253);
++const MINT: Color = Color::from_rgb(175, 250, 247);
++const INK: Color = Color::from_rgb(37, 23, 54);
++const GOLD: Color = Color::from_rgb(255, 207, 136);
++const LILAC: Color = Color::from_rgb(204, 189, 255);
++
++pub(super) struct Controls {
++    pub minutes: i32,
++    pub condition: WeatherState,
++    pub sidebar: Option<bool>,
++}
++
++#[derive(Default, Clone, Copy, PartialEq)]
++enum Page {
++    #[default]
++    Weather,
++    Tools,
++    Folded,
++}
++
++fn sky(p: &Painter, r: Rect, day: bool, condition: WeatherState) {
++    // The bright edge sits behind the illustration, away from the clock.
++    let right = match (day, condition) {
++        (false, _) => Color::from_rgb(62, 59, 126),
++        (_, Rain | Storm | Fog) => Color::from_rgb(68, 111, 144),
++        _ => Color::from_rgb(181, 83, 145),
++    };
++    let left = Color::from_rgb(55, 37, 85);
++    let mut mesh = egui::Mesh::default();
++    let radius = 13.;
++    for i in 0u32..=13 {
++        let n = i.min(13 - i) as f32;
++        let t = n * std::f32::consts::FRAC_PI_2 / 6.;
++        let dy = radius * (1. - t.sin());
++        let dx = radius * (1. - t.cos());
++        let y = if i < 7 { r.top() + dx } else { r.bottom() - dx };
++        mesh.colored_vertex(egui::pos2(r.left() + dy, y), left);
++        mesh.colored_vertex(egui::pos2(r.right() - dy, y), right);
++        if i > 0 {
++            let at = i * 2;
++            mesh.add_triangle(at - 2, at - 1, at);
++            mesh.add_triangle(at, at - 1, at + 1);
++        }
++    }
++    p.add(mesh);
++}
++
++fn symbol(p: &Painter, center: Pos2, day: bool, condition: WeatherState, scale: f32) {
++    let point = |x, y| center + vec2(x, y) * scale;
++    let disk = |x, y, r: f32, c| {
++        p.circle_filled(point(x, y), r * scale, c);
++    };
++    let line = |x, y, dx, dy, w: f32, c| {
++        p.line_segment(
++            [point(x, y), point(x + dx, y + dy)],
++            Stroke::new(w * scale, c),
++        );
++    };
++    if matches!(condition, Clear | Cloudy) {
++        let (x, y) = if condition == Clear {
++            (0., 0.)
++        } else {
++            (-10., -12.)
++        };
++        let light = if day { GOLD } else { LILAC };
++        for (r, alpha) in [(39., 14), (33., 23), (27., 44)] {
++            disk(
++                x,
++                y,
++                r,
++                Color::from_rgba_unmultiplied(light.r(), light.g(), light.b(), alpha),
++            );
++        }
++        if day {
++            disk(x, y, 22., Color::from_rgb(255, 148, 65));
++            disk(x, y - 2., 20., Color::from_rgb(255, 190, 66));
++            disk(x, y - 5., 17., Color::from_rgb(255, 218, 101));
++            disk(x - 4., y - 10., 10., Color::from_rgb(255, 234, 157));
++        } else {
++            disk(x, y, 21., PEARL);
++            disk(x + 8., y - 7., 18., Color::from_rgb(70, 62, 129));
++            for (dx, dy) in [
++                (29., -23.),
++                (-32., 7.),
++                (8., -10.),
++                (25., 15.),
++                (-22., -28.),
++            ] {
++                disk(x + dx, y + dy, 1.8, MINT);
++            }
++        }
++    }
++    if condition == Clear {
++        return;
++    }
++    let (x, y) = if condition == Cloudy {
++        (4., 12.)
++    } else {
++        (0., -3.)
++    };
++    let storm = matches!(condition, Storm | Rain);
++    let top = if storm {
++        Color::from_rgb(187, 188, 230)
++    } else {
++        PEARL
++    };
++    let base = if storm {
++        Color::from_rgb(105, 107, 164)
++    } else {
++        Color::from_rgb(176, 178, 215)
++    };
++    for (dx, dy, r) in [
++        (-23., 0., 12.),
++        (-9., -8., 19.),
++        (11., -6., 16.),
++        (24., 1., 11.),
++    ] {
++        disk(x + dx, y + dy, r, base);
++    }
++    line(x - 23., y + 5., 47., 0., 14., base);
++    for (dx, dy, r) in [
++        (-23., -2., 10.),
++        (-9., -10., 16.),
++        (11., -8., 14.),
++        (24., -1., 9.),
++    ] {
++        disk(x + dx, y + dy, r, top);
++    }
++    line(x - 23., y + 1., 47., 0., 13., top);
++    match condition {
++        Rain => {
++            for x in [-19., -6., 7., 20.] {
++                line(x, 15., -5., 11., 4., MINT);
++            }
++        }
++        Storm => {
++            line(3., 7., -9., 12., 5., GOLD);
++            line(-8., 18., 16., 0., 5., GOLD);
++            line(7., 17., -11., 14., 5., GOLD);
++        }
++        Fog => {
++            for y in [16., 25.] {
++                line(-24., y, 48., 0., 4., PEARL);
++            }
++        }
++        _ => {}
++    }
++}
++
++fn caption(p: &Painter, at: Pos2, text: impl ToString, size: f32, color: Color) {
++    p.text(
++        at,
++        Align2::LEFT_CENTER,
++        text,
++        FontId::proportional(size),
++        color,
++    );
++}
++
++fn header(ui: &mut Ui, model: &Controls, page: &mut Page, small: bool) {
++    let day = (360..1080).contains(&model.minutes);
++    let compact = small || *page != Page::Weather;
++    let height = if compact { 38. } else { 103. };
++    let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), height), Sense::hover());
++    let p = ui.painter_at(r);
++    let clock = format!("{:02}:{:02}", model.minutes / 60, model.minutes % 60);
++    let name = weather_name(model.condition);
++    let top = r.left_top();
++    let grip = top + vec2(8., if compact { 19. } else { 17. });
++    sky(&p, r, day, model.condition);
++    caption(&p, grip, ph::DOTS_SIX_VERTICAL, 15., LILAC);
++    if compact {
++        caption(&p, top + vec2(30., 19.), clock, 19., PEARL);
++        symbol(&p, top + vec2(102., 19.), day, model.condition, 0.35);
++        if r.width() > 190. {
++            caption(&p, top + vec2(126., 19.), name, 13., MINT);
++        }
++    } else {
++        caption(&p, top + vec2(28., 17.), "LEONIDA", 12., MINT);
++        caption(&p, top + vec2(14., 51.), clock, 39., PEARL);
++        caption(&p, top + vec2(18., 85.), name, 15., PEARL);
++        symbol(
++            &p,
++            r.right_center() - vec2(74., 0.),
++            day,
++            model.condition,
++            1.14,
++        );
++    }
++    let toggle = Rect::from_center_size(r.right_top() + vec2(-20., 19.), vec2(30., 30.));
++    let response = ui.interact(toggle, ui.id().with("fold"), Sense::click());
++    let folded = *page == Page::Folded;
++    if response.hovered() || response.has_focus() {
++        p.rect_filled(toggle, 9., Color::from_white_alpha(32));
++    }
++    p.text(
++        toggle.center(),
++        Align2::CENTER_CENTER,
++        if folded { ph::CARET_DOWN } else { ph::CARET_UP },
++        FontId::proportional(17.),
++        PEARL,
++    );
++    let hint = if folded {
++        "Rozbalit počasí"
++    } else {
++        "Sbalit widget"
++    };
++    if named(response, hint).on_hover_text(hint).clicked() {
++        *page = if folded { Page::Weather } else { Page::Folded };
++    }
++}
++
++fn choices(ui: &mut Ui, model: &mut Controls) {
++    let day = (360..1080).contains(&model.minutes);
++    let accent = if day { GOLD } else { LILAC };
++    ui.horizontal(|ui| {
++        for (label, hour, active) in [("Den", 13, day), ("Noc", 22, !day)] {
++            let button = egui::Button::new(egui::RichText::new(label).color(if active {
++                INK
++            } else {
++                PEARL
++            }))
++            .fill(if active {
++                accent
++            } else {
++                Color::from_white_alpha(18)
++            })
++            .corner_radius(8)
++            .stroke(Stroke::NONE);
++            if ui
++                .add_sized([48., 28.], button)
++                .on_hover_text(format!("{hour}:00"))
++                .clicked()
++            {
++                model.minutes = hour * 60;
++            }
++        }
++        ui.spacing_mut().slider_width = ui.available_width();
++        ui.visuals_mut().selection.bg_fill = accent;
++        let response = ui.add(
++            egui::Slider::new(&mut model.minutes, 0..=1439)
++                .show_value(false)
++                .smart_aim(false),
++        );
++        named(response, "Čas ve světě").on_hover_text("00:00 – 23:59  ·  Šipkami po minutách");
++    });
++    let width = (ui.available_width() - 4. * ui.spacing().item_spacing.x) / 5.;
++    ui.horizontal(|ui| {
++        for value in WeatherState::ALL {
++            let (r, response) = ui.allocate_exact_size(vec2(width, 57.), Sense::click());
++            let on = model.condition == value;
++            let name = weather_name(value);
++            let p = ui.painter();
++            let fill = if on {
++                Color::from_rgb(93, 64, 126)
++            } else if response.hovered() || response.has_focus() {
++                Color::from_white_alpha(34)
++            } else {
++                Color::from_white_alpha(14)
++            };
++            p.rect_filled(r, 10., fill);
++            symbol(p, r.center_top() + vec2(0., 19.), day, value, 0.44);
++            p.text(
++                r.center_bottom() - vec2(0., 14.),
++                Align2::CENTER_CENTER,
++                name,
++                FontId::proportional(11.),
++                if on { MINT } else { PEARL },
++            );
++            if on {
++                p.rect_filled(
++                    Rect::from_center_size(r.center_bottom() - vec2(0., 4.), vec2(17., 2.)),
++                    1.,
++                    MINT,
++                );
++            }
++            response.widget_info(|| {
++                egui::WidgetInfo::selected(egui::WidgetType::SelectableLabel, true, on, name)
++            });
++            if response
++                .on_hover_cursor(egui::CursorIcon::PointingHand)
++                .on_hover_text(name)
++                .clicked()
++            {
++                model.condition = value;
++            }
++        }
++    });
++}
++
++pub(super) fn draw(ui: &Ui, mut bounds: Rect, model: &mut Controls, tools: impl FnOnce(&mut Ui)) {
++    if bounds.width() < 165. || bounds.height() < 65. {
++        return;
++    }
++    let embedded = model.sidebar.is_none();
++    bounds = bounds.shrink(8.);
++    let id = ui.id().with("leonida-weather");
++    let mut page = ui.data_mut(|d| d.get_temp::<Page>(id)).unwrap_or_default();
++    let small = bounds.height() < 275. || bounds.width() < 280.;
++    let width = (if page == Page::Folded {
++        199.0_f32
++    } else {
++        304.
++    })
++    .min(bounds.width() - 16.);
++    let at = bounds.right_top() - vec2(5., -6.);
++    let delta = ui
++        .data_mut(|d| d.get_temp::<egui::Vec2>(id.with("offset")))
++        .unwrap_or_default();
++    let area = egui::Area::new(id)
++        .movable(true)
++        .order(egui::Order::Middle)
++        .pivot(Align2::RIGHT_TOP)
++        .current_pos(at + delta)
++        .constrain_to(bounds)
++        .default_size(vec2(width + 16., 247.))
++        .show(ui.ctx(), |ui| {
++            egui::Frame::NONE
++                .fill(Color::from_rgba_unmultiplied(35, 23, 55, 235))
++                .corner_radius(18)
++                .inner_margin(8)
++                .show(ui, |ui| {
++                    ui.set_width(width);
++                    ui.spacing_mut().item_spacing = vec2(5., 6.);
++                    header(ui, model, &mut page, small);
++                    if page == Page::Folded || width < 240. || bounds.height() < 189. {
++                        return;
++                    }
++                    if page == Page::Weather || embedded {
++                        choices(ui, model);
++                    }
++                    if !embedded {
++                        ui.horizontal(|ui| {
++                            let selected = page == Page::Tools;
++                            let text = if selected {
++                                format!("{}  Čas a počasí", ph::CLOUD_SUN)
++                            } else {
++                                format!("{}  Nástroje světa", ph::SLIDERS_HORIZONTAL)
++                            };
++                            let button = egui::Button::new(egui::RichText::new(text).color(MINT))
++                                .fill(Color::from_white_alpha(13))
++                                .stroke(Stroke::NONE)
++                                .corner_radius(8);
++                            if ui.add_sized([width - 41., 28.], button).clicked() {
++                                page = if selected { Page::Weather } else { Page::Tools };
++                            }
++                            let open = model.sidebar == Some(true);
++                            let hint = if open {
++                                "Skrýt postranní panel"
++                            } else {
++                                "Svět, úlohy a log"
++                            };
++                            let button = egui::Button::new(
++                                egui::RichText::new(ph::SIDEBAR)
++                                    .color(if open { MINT } else { PEARL })
++                                    .size(18.),
++                            )
++                            .stroke(Stroke::NONE)
++                            .corner_radius(8);
++                            if named(ui.add_sized([36., 28.], button), hint)
++                                .on_hover_text(hint)
++                                .clicked()
++                            {
++                                model.sidebar = Some(!open);
++                                page = Page::Weather;
++                            }
++                        });
++                    }
++                    if page == Page::Tools && !embedded {
++                        ui.allocate_ui_with_layout(
++                            vec2(width, (bounds.height() - 98.).clamp(35., 382.)),
++                            egui::Layout::top_down(egui::Align::Min),
++                            tools,
++                        );
++                    }
++                });
++        });
++    ui.data_mut(|d| {
++        d.insert_temp(id, page);
++        if area.response.dragged() {
++            d.insert_temp(id.with("offset"), area.response.rect.right_top() - at);
++        }
++    });
++}
 --- a/src/ui/panels/world_viewer.rs
 +++ b/src/ui/panels/world_viewer.rs
 @@ -117,6 +117,7 @@
@@ -549,12 +2001,21 @@
      /// The view is drawn alone over the whole window.
      pub clean: bool,
      /// The camera line typed or pasted into the field.
+@@ -174,7 +175,7 @@
+ }
+ 
+ /// The view: the world through the fly camera.
+-pub fn draw_view(ui: &mut egui::Ui, state: &mut AppState, bridge: Option<&mut RenderBridge>) {
++pub fn draw_view(ui: &mut egui::Ui, state: &mut AppState, mut bridge: Option<&mut RenderBridge>) {
+     if fed(state) {
+         return super::world_viewer_plain::draw_view(ui, state, bridge);
+     }
 @@ -207,6 +208,7 @@
      viewer.open(&root);
      viewer.poll();
      remember(ui, state, &mut viewer, &root);
 +    let jumped = viewer.world().is_some() && crate::motion::center(&mut viewer.camera);
-
+ 
      let (rect, response) = match clean {
          true => whole_window(ui.ctx()),
 @@ -216,9 +218,26 @@
@@ -609,6 +2070,66 @@
      }
      let mut viewer = gta6_worldview::viewer();
      viewer.camera = turned;
+@@ -297,7 +329,7 @@
+         }
+         false => ui.painter_at(rect),
+     };
+-    match bridge.filter(|_| indexed) {
++    match bridge.as_deref_mut().filter(|_| indexed) {
+         // ⚠ With no index held the frame holds only the water and the ground at the origin, which reads as the world: a plain backdrop until it is.
+         Some(bridge) => {
+             let ppp = ui.ctx().pixels_per_point();
+@@ -326,6 +358,13 @@
+         return;
+     }
+     super::world_viewer_gizmo::paint(&painter, state, &screen);
++    if !crate::motion::opal() && indexed {
++        super::leonida::corner(ui, state, rect);
++    }
++    super::world_viewer_side::overlay(ui, state, bridge, rect.intersect(ui.clip_rect()));
++    if crate::motion::opal() && indexed && failed.is_none() {
++        return;
++    }
+     let line = match (building, failed) {
+         (Some(done), _) => tr!(
+             "Indexing the GTA VI world: {percent} %",
+@@ -333,7 +372,7 @@
+         ),
+         (None, Some(why)) => why,
+         (None, None) => tr!(
+-            "Drag to look, W A S D or Z Q S D to move, E and C up and down, Shift faster; the wheel sets the speed: {speed} m/s",
++            "WASD  ·  E / C výška  ·  Shift zrychlení  ·  Kolečko {speed} m/s",
+             speed = speed.round() as u32
+         ),
+     };
+@@ -354,15 +393,15 @@
+     match indexed {
+         true => chip(
+             line,
+-            rect.left_top() + egui::vec2(8.0, 6.0),
++            rect.left_top() + egui::vec2(14.0, 67.0),
+             egui::Align2::LEFT_TOP,
+         ),
+         false => chip(line, rect.center(), egui::Align2::CENTER_CENTER),
+     }
+     // What is still on its way, in the corner below; nothing is said once nothing is.
+     if let Some(said) = loading.said().filter(|_| building.is_none()) {
+-        let corner = rect.left_bottom() + egui::vec2(8.0, -6.0);
+-        chip(said, corner, egui::Align2::LEFT_BOTTOM);
++        let corner = rect.right_bottom() + egui::vec2(-8.0, -6.0);
++        chip(said, corner, egui::Align2::RIGHT_BOTTOM);
+     }
+ }
+ 
+@@ -412,7 +451,7 @@
+         if self.water {
+             parts.push(tr!("the ground and fog under the water").to_string());
+         }
+-        (!parts.is_empty()).then(|| tr!("Still loading: {what}", what = parts.join(", ")))
++        (!parts.is_empty()).then(|| tr!("Načítám · {what}", what = parts.join(", ")))
+     }
+ }
+ 
 --- a/src/ui/panels/world_viewer_map.rs
 +++ b/src/ui/panels/world_viewer_map.rs
 @@ -316,7 +316,8 @@
@@ -629,9 +2150,363 @@
      let (Some(grid), Some(texture)) = (&overview.grid, &overview.texture) else {
          return;
      };
+--- a/src/ui/panels/world_viewer_side.rs
++++ b/src/ui/panels/world_viewer_side.rs
+@@ -2,6 +2,7 @@
+ //! hour and the weather, the places to go, the camera, what streams, the capture, and then what
+ //! is streaming and what the mount found.
+ 
++use egui_phosphor::regular as ph;
+ use super::log::grouped;
+ use super::world_viewer::{offered, Capture, Pose};
+ use super::world_viewer_map as map;
+@@ -142,16 +143,11 @@
+     let mut selection = None;
+     let mut viewer = gta6_worldview::viewer();
+     egui::ScrollArea::vertical().show(ui, |ui| {
+-        if blocked(ui, state, &mut viewer, drawn) {
+-            ui.separator();
+-        }
+-        day(ui, state, &mut viewer);
+-        ui.separator();
+-        camera(ui, state, &mut viewer);
+-        ui.separator();
+-        // The section the World screen of every title shows what is picked in.
++        ui.spacing_mut().item_spacing.y=5.;
++        ui.add_space(4.);
++        row(ui,"cam","Kamera","Přejít na místo, upravit souřadnice, rychlost a detaily",|ui|camera(ui,state,&mut viewer));
+         if picks && viewer.index.is_some() {
+-            let edits = edits.then_some(Edits {
++            row(ui,"pick","Výběr objektu","Zobrazit vlastnosti vybraného objektu",|ui|{            let edits = edits.then_some(Edits {
+                 refused: refused.as_ref(),
+                 typed: &mut typed,
+                 tool,
+@@ -161,22 +157,22 @@
+             });
+             let let_go = keys.let_go.clone();
+             selection = Some(selection_drawn(ui, &picking, opens, edits, let_go));
+-            ui.separator();
++            });
+         }
+-        streams(ui, state, &mut viewer);
+-        ui.separator();
+-        // ⚠ Folded at first: at 720 points high an open Capture pushes the groups list below the fold.
+-        egui::CollapsingHeader::new(tr!("Capture"))
+-            .id_salt("world_viewer_capture")
+-            .show(ui, |ui| capture(ui, state, &mut viewer));
+-        egui::CollapsingHeader::new(tr!("Streaming"))
+-            .id_salt("world_viewer_streaming")
+-            .default_open(true)
+-            .show(ui, |ui| streaming(ui, &viewer, drawn.unwrap_or_default()));
+-        egui::CollapsingHeader::new(tr!("Mount"))
+-            .id_salt("world_viewer_mount")
+-            .show(ui, |ui| mount(ui, &mut viewer));
+-    });
++        row(ui,"layers","Vrstvy světa","Viditelnost skupin objektů",|ui|streams(ui,state,&mut viewer));
++        row(ui,"capture","Snímání","Nastavení snímání scény",|ui|capture(ui,state,&mut viewer));
++        row(ui,"loading","Načítání","Průběh načítání modelů",|ui|streaming(ui,&viewer,drawn.unwrap_or_default()));
++        row(ui,"sources","Zdroje","Připojená data světa",|ui|mount(ui,&mut viewer));        let caption = if let Some(done) = viewer.building() {
++            format!("Build index  ·  {:.0} %", done*100.0)
++        } else if viewer.failed.is_some() || viewer.world_given_up() {
++            "Build index  ·  chyba".to_owned()
++        } else {
++            "Build index".to_owned()
++        };
++        row(ui,"index",caption,"Upozornění, shadery a obnova indexu",|ui|{
++            if !blocked(ui,state,&mut viewer,drawn){said(ui,"Bez upozornění");}
++            rebuild_button(ui,&mut viewer);
++        });    });
+     drop(viewer);
+     state.panels.get::<SelectionTyped>().typed = typed;
+     if let Some(asked) = selection {
+@@ -216,7 +212,7 @@
+             if ui.button(tr!("Settings ▸ Games…")).clicked() {
+                 super::settings_window::open_settings_at(state, SettingsCategory::Games);
+             }
+-            rebuild_button(ui, viewer);
++        
+         });
+         return true;
+     }
+@@ -229,7 +225,7 @@
+             ui,
+             tr!("No GTA VI key snapshot was found, so the maps were bound by their block maps and no hour switches a script-managed group. Put gtavi_magic.dat in the configuration folder, or name it with OPENRAGE_GTA6_KEYS, then build the index again."),
+         );
+-        rebuild_button(ui, viewer);
++    
+         any = true;
+     }
+     if viewer.world_given_up() {
+@@ -240,7 +236,7 @@
+                 times = viewer.world_restarts
+             ),
+         );
+-        rebuild_button(ui, viewer);
++    
+         any = true;
+     } else if viewer.world_restarts > 0 {
+         warned(
+@@ -265,11 +261,11 @@
+     if drawn.is_some_and(|d| d.draws > 0 && !d.lit_by_the_game) {
+         warned(
+             ui,
+-            tr!("Lit by the plain pass: no game shader pack is read"),
++            "Mapa používá základní vykreslení",
+         );
+         said(
+             ui,
+-            tr!("The game's shaders are not baked yet: bake them in Automate ▸ Bake game shaders"),
++            "Efekty modelů se načítají z místní hry. Celá mapa používá vlastní osvětlení.",
+         );
+         any = true;
+     }
+@@ -279,7 +275,7 @@
+ fn rebuild_button(ui: &mut egui::Ui, viewer: &mut Viewer) {
+     let again = ui.add_enabled(
+         viewer.building().is_none(),
+-        egui::Button::new(tr!("Build the index again")),
++        egui::Button::new("Přepočítat index"),
+     );
+     if again
+         .on_hover_text(tr!(
+@@ -291,47 +287,84 @@
+     }
+ }
+ 
+-/// The hour and the weather the world is drawn at.
+-fn day(ui: &mut egui::Ui, state: &mut AppState, viewer: &mut Viewer) {
+-    ui.strong(tr!("Time and weather"));
+-    let hour = wide(
+-        ui,
+-        tr!("Hour"),
+-        egui::Slider::new(&mut viewer.hour, 0.0..=23.99),
+-    );
+-    let hour = named(
+-        hour,
+-        tr!("The hour of the day: what is placed for some hours draws inside them, and the world is lit by its day at that hour"),
+-    );
+-    if hour.changed() {
+-        // ⚠ The Time bar and the world say one hour: a day left running would move the bar alone.
+-        let day = &mut state.drivers.time_of_day;
+-        day.set_hour(viewer.hour);
+-        day.playing = false;
+-    }
+-    ui.horizontal(|ui| {
+-        let current = state.drivers.weather.state;
+-        let chosen = egui::ComboBox::from_id_salt("world_viewer_weather")
+-            .selected_text(current.label())
+-            .show_ui(ui, |ui| {
+-                let mut chosen = current;
+-                for weather in crate::state::drivers::WeatherState::ALL {
+-                    if ui
+-                        .selectable_label(weather == current, weather.label())
+-                        .clicked()
+-                    {
+-                        chosen = weather;
+-                    }
+-                }
+-                chosen
+-            });
+-        named(chosen.response.clone(), tr!("Weather"))
+-            .on_hover_text(tr!("The world goes over to the weather chosen in a minute of the game's time, as the game's own weather changes"));
+-        ui.label(tr!("Weather"));
+-        if let Some(weather) = chosen.inner.filter(|w| *w != current) {
+-            state.set_weather_state(weather);
+-        }
+-    });
++fn world_card(ui: &mut egui::Ui, content: impl FnOnce(&mut egui::Ui)) {
++    egui::Frame::NONE
++        .fill(theme::BG_L2.get())
++        .corner_radius(egui::CornerRadius::same(16))
++        .inner_margin(egui::Margin::same(9))
++        .show(ui, |ui| {
++            ui.set_min_width(ui.available_width());
++            ui.spacing_mut().item_spacing = egui::vec2(5.0, 7.0);
++            content(ui);
++        });
++}
++
++fn weather_name(value: crate::state::drivers::WeatherState) -> &'static str {
++    use crate::state::drivers::WeatherState::*;
++    match value {
++        Clear => "Jasno",
++        Cloudy => "Oblačno",
++        Rain => "Déšť",
++        Storm => "Bouřka",
++        Fog => "Mlha",
++    }
++}
++
++fn row(ui:&mut egui::Ui,id:&str,label:impl Into<String>,hint:&str,body:impl FnOnce(&mut egui::Ui)){
++    use egui::{Align2,FontId,Color32,vec2};
++    let key=ui.make_persistent_id(("kamovice-fold",id));
++    let mut open=ui.data(|d|d.get_temp::<bool>(key).unwrap_or(false));
++    let icon=match id{
++        "cam"=>ph::CAMERA,"pick"=>ph::CUBE,"layers"=>ph::STACK,"capture"=>ph::RECORD,
++        "loading"=>ph::GAUGE,"sources"=>ph::FOLDER,_=>ph::DATABASE
++    };
++    let label=label.into();
++    let (r,response)=ui.allocate_exact_size(vec2(ui.available_width(),39.),egui::Sense::click());
++    response.widget_info(||egui::WidgetInfo::labeled(egui::WidgetType::Button,true,&label));
++    if response.clicked(){open=!open;ui.data_mut(|d|d.insert_temp(key,open));}
++    let p=ui.painter();
++    let active=response.hovered()||response.has_focus();
++    p.rect_filled(r,9.,if active{Color32::from_rgb(83,56,107)}else if open{Color32::from_rgb(72,49,94)}else{Color32::from_rgb(50,37,77)});
++    p.text(r.left_center()+vec2(20.,0.),Align2::CENTER_CENTER,icon,FontId::proportional(18.),theme::ACCENT.get());
++    p.with_clip_rect(r.shrink2(vec2(32.,0.))).text(r.left_center()+vec2(39.,0.),Align2::LEFT_CENTER,label,FontId::proportional(14.),theme::TEXT_PRIMARY.get());
++    p.text(r.right_center()-vec2(18.,0.),Align2::CENTER_CENTER,if open{ph::CARET_DOWN}else{ph::CARET_RIGHT},FontId::proportional(13.),Color32::from_rgb(210,186,230));
++    response.on_hover_cursor(egui::CursorIcon::PointingHand).on_hover_text(hint);
++    if open{ui.push_id(key,|ui|world_card(ui,body));}
++}
++
++#[path = "weather_widget.rs"]
++mod widget;
++
++pub(super) fn overlay(ui: &egui::Ui, state: &mut AppState, bridge: Option<&mut RenderBridge>, mut bounds: egui::Rect) {
++    use crate::ui::dock::Workspace;
++    let compact = crate::motion::opal();
++    if compact {
++        // Leave the host's navigation and its lower place card interactive.
++        bounds.min.y += (bounds.height()*0.13).clamp(72.,122.);
++        bounds.max.y -= (bounds.height()*0.47).min(510.);
++    }
++    let minutes = ((gta6_worldview::viewer().hour * 60.).round() as i32).rem_euclid(1440);
++    let initial = state.drivers.weather.state;
++    let sidebar = (!compact).then(|| state.workspace_docks.maximized(Workspace::World).is_none());
++    let mut model = widget::Controls { minutes, condition: initial, sidebar };
++    // Inspector controls take their own viewer guard, so don't hold one across this call.
++    widget::draw(ui,bounds,&mut model,|ui| draw_side(ui,state,bridge));
++    if minutes != model.minutes {
++        let hour = model.minutes as f32 / 60.;
++        gta6_worldview::viewer().hour = hour;
++        state.drivers.time_of_day.set_hour(hour);
++        state.drivers.time_of_day.playing = false;
++        ui.ctx().request_repaint();
++    }
++    if model.condition != initial {
++        state.set_weather_state(model.condition);
++        ui.ctx().request_repaint();
++    }
++    if model.sidebar != sidebar {
++        state.workspace_docks.toggle_world_sidebar();
++        ui.ctx().data_mut(|d|d.insert_temp(egui::Id::new("kamovice-editor-chrome"),true));
++        ui.ctx().request_repaint();
++    }
+ }
+ 
+ /// A slider under its label, as wide as the panel, so that a long label is never cut at the edge.
+@@ -392,7 +425,7 @@
+     }
+     ui.horizontal(|ui| {
+         let chosen = egui::ComboBox::from_id_salt("world_viewer_go_to")
+-            .selected_text(tr!("Choose a place"))
++            .width(ui.available_width()).selected_text("Vybrat místo")
+             .show_ui(ui, |ui| {
+                 let mut chosen = None;
+                 for place in &held.found {
+@@ -408,7 +441,7 @@
+                 chosen
+             });
+         named(chosen.response.clone(), tr!("Go to"));
+-        ui.label(tr!("Go to"));
++        
+         if let Some(pose) = chosen.inner.flatten() {
+             pose.put(&mut viewer.camera);
+             viewer.cuts += 1;
+@@ -419,10 +452,10 @@
+ 
+ /// Where the camera stands, how fast it flies and how far the levels of detail reach.
+ fn camera(ui: &mut egui::Ui, state: &mut AppState, viewer: &mut Viewer) {
+-    ui.strong(tr!("Camera"));
++    ui.label(egui::RichText::new("KAMERA").small().strong().color(theme::ACCENT.get()));
+     go_to(ui, state, viewer);
+     let overview = state.panels.get::<map::Overview>();
+-    map::draw(ui, overview, viewer);
++
+     // Inside, the interior and its room say where the camera is; outside, the map under it and the ground.
+     match viewer.inside() {
+         Some(inside) => said(ui, &where_inside(inside)),
+@@ -457,13 +490,13 @@
+     });
+     let speed = wide(
+         ui,
+-        tr!("Speed (m/s)"),
++        "Rychlost (m/s)",
+         egui::Slider::new(&mut viewer.camera.speed, SPEEDS).logarithmic(true),
+     );
+     named(speed, tr!("How fast the camera flies, in metres a second"));
+     let scale = wide(
+         ui,
+-        tr!("Level-of-detail scale"),
++        "Úroveň detailů",
+         egui::Slider::new(&mut viewer.lod_scale, LOD_SCALES),
+     );
+     named(
+@@ -475,7 +508,7 @@
+ /// The game's modes and the script-managed groups that stream.
+ fn streams(ui: &mut egui::Ui, state: &mut AppState, viewer: &mut Viewer) {
+     use or_title::gta6_mount::Mode;
+-    ui.strong(tr!("What streams"));
++
+     // The two modes side by side where the panel is wide enough.
+     ui.horizontal_wrapped(|ui| {
+         for (mode, label, hint) in [
 --- a/src/ui/theme.rs
 +++ b/src/ui/theme.rs
-@@ -494,5 +494,10 @@
+@@ -75,23 +75,23 @@
+ // judged there. The selection and the find matches are opaque so that the
+ // colour text sits on is known.
+ const DARK: Palette = [
+-    Color32::from_rgb(0x1a, 0x1c, 0x20),
+-    Color32::from_rgb(0x21, 0x24, 0x29),
+-    Color32::from_rgb(0x2a, 0x2d, 0x33),
+-    Color32::from_rgb(0x38, 0x3c, 0x44),
+-    Color32::from_rgb(0x38, 0x3c, 0x44),
+-    Color32::from_rgb(0xcc, 0xcc, 0xcc),
+-    Color32::from_rgb(0xaa, 0xaa, 0xaa),
++    Color32::from_rgb(0x16, 0x11, 0x2b),
++    Color32::from_rgb(0x24, 0x1b, 0x40),
++    Color32::from_rgb(0x30, 0x26, 0x4e),
++    Color32::from_rgb(0x42, 0x34, 0x61),
++    Color32::from_rgb(0x69, 0x56, 0x85),
++    Color32::from_rgb(0xf6, 0xf1, 0xff),
++    Color32::from_rgb(0xcf, 0xc4, 0xe7),
+     Color32::from_rgb(0xff, 0xff, 0xff),
+-    Color32::from_rgb(0x00, 0x78, 0xd4),
+-    Color32::from_rgb(0x1c, 0x86, 0xe0),
+-    Color32::from_rgb(0x68, 0xaf, 0xe5),
+-    Color32::from_rgb(0xff, 0xff, 0xff),
+-    Color32::from_rgb(0x4e, 0xc4, 0x69),
+-    Color32::from_rgb(0xcc, 0xa7, 0x00),
+-    Color32::from_rgb(0xf6, 0x87, 0x87),
+-    Color32::from_rgb(0x4e, 0xc4, 0xff),
+-    Color32::from_rgb(0x18, 0x3c, 0x59),
++    Color32::from_rgb(0xb6, 0xff, 0xfa),
++    Color32::from_rgb(0xef, 0xc4, 0xff),
++    Color32::from_rgb(0xa8, 0xf4, 0xed),
++    Color32::from_rgb(0x24, 0x13, 0x33),
++    Color32::from_rgb(0x77, 0xf1, 0xca),
++    Color32::from_rgb(0xff, 0xdd, 0x86),
++    Color32::from_rgb(0xff, 0x96, 0xa2),
++    Color32::from_rgb(0x9a, 0xdf, 0xff),
++    Color32::from_rgb(0x4a, 0x30, 0x5b),
+     Color32::from_rgb(0x88, 0xae, 0x78),
+     Color32::from_rgb(0xd0, 0x96, 0x7e),
+     Color32::from_rgb(0xb5, 0xce, 0xa8),
+@@ -380,9 +380,9 @@
+ pub const SPACING_SECTION: f32 = 24.0;
+ 
+ pub const RADIUS_TINY: u8 = 3;
+-pub const RADIUS_SMALL: u8 = 4;
+-pub const RADIUS_MEDIUM: u8 = 6;
+-pub const RADIUS_LARGE: u8 = 8;
++pub const RADIUS_SMALL: u8 = 7;
++pub const RADIUS_MEDIUM: u8 = 12;
++pub const RADIUS_LARGE: u8 = 16;
+ 
+ /// The size of `small()` text, in points.
+ pub const SMALL_TEXT: f32 = 10.5;
+@@ -494,6 +494,11 @@
          (!HOLDING.get()).then(|| SERIAL.lock().unwrap_or_else(PoisonError::into_inner));
      *ACTIVE.write().unwrap_or_else(PoisonError::into_inner) = palette_for(appearance);
      GENERATION.fetch_add(1, Ordering::AcqRel);
@@ -642,3 +2517,30 @@
 +    });
      ctx.set_global_style(style_for(appearance.theme));
  }
+ 
+@@ -585,6 +590,25 @@
+     style.spacing.button_padding = egui::vec2(8.0, 4.0);
+     style.spacing.menu_margin = egui::Margin::same(6);
+ 
++    if dark {
++        let v = &mut style.visuals;
++        v.window_corner_radius = CornerRadius::same(22);
++        v.menu_corner_radius = CornerRadius::same(16);
++        let w = &mut v.widgets;
++        for state in [&mut w.inactive, &mut w.active, &mut w.hovered, &mut w.open] {
++            state.corner_radius = CornerRadius::same(7);
++        }
++
++        w.hovered.weak_bg_fill = Color32::from_rgb(85, 51, 87);
++        w.hovered.fg_stroke.color = accent_text;
++        style.spacing.window_margin = egui::Margin::same(14);
++        style.spacing.button_padding = egui::vec2(10.0, 4.0);
++        style.spacing.menu_margin = egui::Margin::same(9);
++    }
++    let widgets = &mut style.visuals.widgets;
++    for state in [&mut widgets.inactive, &mut widgets.hovered, &mut widgets.active, &mut widgets.open] {
++        state.bg_stroke = Stroke::NONE;
++    }
+     style.interaction.selectable_labels = false;
+     // ⚠ egui's 9 point default is too small to be all that says something.
+     style.text_styles.insert(

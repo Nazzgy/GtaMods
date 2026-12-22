@@ -16,16 +16,16 @@ static class Setup {
             } else {
                 Application.EnableVisualStyles();
                 using (var dialog = new FolderBrowserDialog()) {
-                    dialog.Description = "Vyber složku pro instalaci Motion Studio. V ní vznikne nová složka Motion.";
+                    dialog.Description = "Vyber místo pro novou složku Kamovice.";
                     dialog.SelectedPath = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
                     if (dialog.ShowDialog() != DialogResult.OK) return 0;
                     parent = dialog.SelectedPath;
                 }
             }
-            string destination = Path.Combine(parent, "Motion");
+            string destination = Path.Combine(parent, "Kamovice");
             if (Directory.Exists(destination) || File.Exists(destination))
-                throw new IOException("Motion už v této složce existuje. Vyber jiné umístění.");
-            string stage = Path.Combine(parent, "Motion-" + Guid.NewGuid().ToString("N"));
+                throw new IOException("Kamovice už v této složce existuje. Vyber jiné umístění.");
+            string stage = Path.Combine(parent, "Kamovice-" + Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(stage);
             using (var stream = Assembly.GetExecutingAssembly().GetManifestResourceStream("Payload"))
             using (var archive = new ZipArchive(stream, ZipArchiveMode.Read)) {
@@ -42,14 +42,14 @@ static class Setup {
                 }
             }
             Directory.Move(stage, destination);
-            if (!verify && MessageBox.Show("Motion je nainstalovaný do " + destination + ". Spustit?",
-                    "Motion Studio", MessageBoxButtons.YesNo) == DialogResult.Yes) {
+            if (!verify && MessageBox.Show("Kamovice jsou nainstalované ve složce " + destination + ". Spustit?",
+                    "Kamovice", MessageBoxButtons.YesNo) == DialogResult.Yes) {
                 var studio = Path.Combine(destination, "Studio");
-                Process.Start(new ProcessStartInfo(Path.Combine(studio, "MotionStudio.exe")) { WorkingDirectory = studio });
+                Process.Start(new ProcessStartInfo(Path.Combine(studio, "Kamovice.exe")) { WorkingDirectory = studio });
             }
             return 0;
         } catch (Exception e) {
-            if (!verify) MessageBox.Show(e.Message, "Motion Studio");
+            if (!verify) MessageBox.Show(e.Message, "Kamovice");
             return 1;
         }
     }

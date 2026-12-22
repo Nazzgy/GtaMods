@@ -36,6 +36,7 @@ mod anim;
 mod expr;
 mod hair;
 include!("parts.rs");
+include!("wrist.rs");
 use rage_formats::drawable6;
 type ResultT<T> = Result<T, Box<dyn std::error::Error>>;
 fn archive(name: &str) -> ResultT<Rpf9> {
@@ -108,7 +109,62 @@ fn main() -> ResultT<()> {
     let mut motion = None;
     let mut sequence = None;
     let mut actor = None;
-    if cmd == "model" && !matches!(&*id, "mandy" | "vicki") {
+    let wardrobe = cmd == "ward";
+    if wardrobe {
+        let packs = archive("packs.rpf")?;
+        let piece = |key: &str| -> ResultT<Vec<Drawable>> {
+            let mut fields = key.split(':');
+            if fields.next() != Some("packs.rpf") { return Err("Archiv dílu".into()); }
+            read(&child(&packs, fields.next().ok_or("Skupina")?.parse()?)?,
+                 fields.next().ok_or("Model")?.parse()?)
+        };
+        let mut sk = piece(&args.next().ok_or("Kostra")?)?.into_iter()
+            .find_map(|d| d.skeleton).ok_or("Chybí kostra postavy")?;
+        for key in args.take(64) {
+            let (slot, key) = key.split_once('=').ok_or("Typ dílu")?;
+            for mut d in piece(key)? {
+                d.meshes.retain(|m| m.positions.len() > 6 && !m.indices.is_empty());
+                parts.push((slot.to_owned(), d));
+                colors.push(0xaaaaaa_u32);
+            }
+        }
+        bind_to(&mut sk, &mut parts);
+        // Footwear can carry local bone indices. Bind each side to the matching foot.
+        let world = sk.world_transforms();
+        let left = sk.find_name("SKEL_L_Foot").ok_or("Levá noha")?;
+        let right = sk.find_name("SKEL_R_Foot").ok_or("Pravá noha")?;
+        for (slot, drawable) in &mut parts {
+            if slot == "watch" { fit_watch(&sk,drawable)?; }
+            // Keep each bangle rigid on its own wrist, including paired sets.
+            if slot == "bracelet" {
+                if let (Some(l),Some(r))=(sk.find_name("SKEL_L_Hand"),sk.find_name("SKEL_R_Hand")) {
+                    for mesh in &mut drawable.meshes {
+                        mesh.bone_indices.resize(mesh.positions.len(),[0;4]);
+                        mesh.bone_weights.resize(mesh.positions.len(),[0.;4]);
+                        for (i,p) in mesh.positions.iter().enumerate() {
+                            if p[0].abs()<0.18 {continue;}
+                            let hand=if (world[l][12]-p[0]).abs()<(world[r][12]-p[0]).abs(){l}else{r};
+                            mesh.bone_indices[i]=[u16::try_from(hand)?,0,0,0];
+                            mesh.bone_weights[i]=[1.,0.,0.,0.];
+                        }
+                    }
+                }
+            }
+            for mesh in &mut drawable.meshes {
+                for (i,p) in mesh.positions.iter().enumerate() {
+                    if slot != "feet" && !(slot == "body_lower" && p[2] < -0.91) { continue; }
+                    let foot = if (world[left][12]-p[0]).abs() < (world[right][12]-p[0]).abs() { left } else { right };
+                    mesh.bone_indices.resize(mesh.positions.len(), [0; 4]);
+                    mesh.bone_weights.resize(mesh.positions.len(), [0.; 4]);
+                    mesh.bone_indices[i] = [u16::try_from(foot)?, 0, 0, 0];
+                    mesh.bone_weights[i] = [1., 0., 0., 0.];
+                }
+            }
+        }
+        let source = if id.starts_with("vise:") { None } else { Some(archive("anim.rpf")?) };
+        let (dic, k) = dictionary(&id, source.as_ref())?;
+        motion = Some((dic, k, sk, false));
+    } else if cmd == "model" && !matches!(&*id, "mandy" | "vicki") {
         let mut r = archive(ids.next().ok_or("Archiv")?)?;
         let mut seq = ids.peekable();
         while let Some(s) = seq.next() {
@@ -294,7 +350,10 @@ fn main() -> ResultT<()> {
     let mut out = BufWriter::new(std::io::stdout().lock());
     // HCM4: the last mesh follows the head rigidly. Only its transform
     // changes per sample, so the curve vertices cross the pipe once.
-    out.write_all(if sequence.is_some() {
+    // HCM6 streams all requested meshes. The client attaches hair to the head transform.
+    out.write_all(if wardrobe {
+        b"HCM6"
+    } else if sequence.is_some() {
         b"HCM5"
     } else if actor.is_some() {
         b"HCM4"
@@ -450,7 +509,7 @@ fn main() -> ResultT<()> {
         let clip = dic.clips.get(k).ok_or("Klip mimo rozsah")?;
         let dur = clip.duration().max(1. / 30.);
         let moving = nv
-            .checked_sub(meshes.last().ok_or("Vlasy")?.0.positions.len())
+            .checked_sub(if wardrobe { 0 } else { meshes.last().ok_or("Vlasy")?.0.positions.len() })
             .filter(|&v| v > 0)
             .ok_or("Chybí tělo")?;
         let frames = ((dur * 24.).ceil() as usize)
@@ -507,7 +566,7 @@ fn main() -> ResultT<()> {
             for value in skin.get(head).ok_or("Pohyb hlavy")? {
                 out.write_all(&value.to_le_bytes())?;
             }
-            for (m, _) in meshes.iter().take(meshes.len() - 1) {
+            for (m, _) in meshes.iter().take(meshes.len() - usize::from(!wardrobe)) {
                 for (i, &pos) in m.positions.iter().enumerate() {
                     let pt = match m.bone_indices.get(i).zip(m.bone_weights.get(i)) {
                         Some((&ix, &w)) => anim::skin_point(&skin, ix, w, pos, false),
