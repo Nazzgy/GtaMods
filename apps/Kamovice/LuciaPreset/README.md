@@ -1,5 +1,7 @@
 # Kamovice Lucie
 
+Use the separate [Lucia companion plugin](Lucia/README.md) to apply the saved body settings to the active partner while playing as Jason. It requires ViceHook and is built separately from this preset tool.
+
 [Download Kamovice-Lucie.exe](https://github.com/Nazzgy/GtaMods/releases/download/kamovice-lucie-v1.0.0/Kamovice-Lucie.exe) for Windows with .NET Framework 4.8, VODKA and Kerosene. The program runs independently of Motion Studio and VISE. It uses the Body Shape settings format observed in Kerosene 0.14.2-alpha.
 
 1. Close the game and runner. Start the EXE from a writable folder.
