@@ -38,7 +38,13 @@ fn read_from(archive: &Rpf9, id: &str, name: &str) -> ResultT<Vec<rage_formats::
     let drawables = rage_formats::drawable6::parse(&file.system, &file.graphics)?;
     Ok(drawables)
 }
-use rage_formats::ttpf::Pool;
+use rage_formats::texture;
+#[path = "../preview_bcpack.rs"]
+mod bcpack;
+#[path = "../ttpf/mod.rs"]
+#[allow(dead_code, unused_imports)]
+mod ttpf;
+use ttpf::Pool;
 use std::collections::HashMap;
 
 use rage_formats::alias::{AliasTable, AliasTables};
@@ -121,6 +127,15 @@ impl Maps {
                 result.pools.push(pool);
             }
         }
+        if !world {
+            // The original catalog skips gear with zero or inherited dye rows.
+            for row in include_str!("../gear_styles.txt").lines() {
+                let key = row.split_ascii_whitespace().nth(1).and_then(hex);
+                if key.is_some_and(|k| !result.materials.styles.contains_key(&k)) {
+                    result.materials.record(row);
+                }
+            }
+        }
         result
     }
     fn lookup(&self, key: &str) -> Option<(&Pool, usize)> {
@@ -194,6 +209,7 @@ fn colour_regions(mut base: Bitmap, mask: &Bitmap, tint: u32) -> Bitmap {
 }
 
 include!("../materials.rs");
+include!("../bags.rs");
 
 fn rig(archive: &Rpf9, id: &str) -> ResultT<Vec<u8>> {
     let sk = read(archive, id)?
@@ -247,7 +263,7 @@ fn preview(archive: &Rpf9, request: &str, maps: &Maps) -> ResultT<Vec<u8>> {
             for d in &mut drawables {fit_watch(&sk,d)?;}
         }
     }
-    let kind=if matches!(fields.peek(),Some(&"face"|&"skin"|&"cloth"|&"denim"|&"plain")){fields.next().unwrap_or("plain")}else{"plain"};
+    let kind=if matches!(fields.peek(),Some(&"gear"|&"face"|&"skin"|&"cloth"|&"denim"|&"plain")){fields.next().unwrap_or("plain")}else{"plain"};
     let tag=fields.next_if(|s|s.starts_with('@'));
     let item=tag.and_then(|s|hex(&s[1..]));
     let skins: Vec<_> = fields.take(32).collect();
@@ -276,9 +292,14 @@ fn preview(archive: &Rpf9, request: &str, maps: &Maps) -> ResultT<Vec<u8>> {
             limit /= 2;
         }
     }
-    bytes.write_all(if tag.is_some(){b"HCM7"}else{b"HCM3"})?;
+    // Tagged wardrobe requests can share the bitmap for identical shader slots.
+    // Keep distinct UV streams and the original per-slot material selection.
+    let gear = kind == "gear" && tag.is_some();
+    let shared = gear || (!maps.world && tag.is_some() && matches!(kind, "cloth" | "denim"));
+    let mut previous = HashMap::new();
+    bytes.write_all(if shared { b"HCM8" } else if tag.is_some(){b"HCM7"}else{b"HCM3"})?;
     bytes.write_all(&u32::try_from(meshes.len())?.to_le_bytes())?;
-    for (d, m) in meshes {
+    for (part_index, (d, m)) in meshes.into_iter().enumerate() {
         if m.positions.len() > 500000 || m.indices.len() > 3000000 || bytes.len() > 72000000 {
             return Err("Příliš velký díl".into());
         }
@@ -306,13 +327,30 @@ fn preview(archive: &Rpf9, request: &str, maps: &Maps) -> ResultT<Vec<u8>> {
         let slot = usize::from(m.shader);
         let base = d.shaders.get(slot).and_then(|s| s.textures.first());
         let slots=d.shaders.get(slot).map(|s|s.samplers.as_slice()).unwrap_or_default();
-        let tex = if maps.world && m.uvs.len() == m.positions.len() {
+        let shader_key = (std::ptr::from_ref(d), slot);
+        if shared && m.uvs.len() == m.positions.len() {
+            if let Some(&first) = previous.get(&shader_key) {
+                bytes.write_all(&u32::MAX.to_le_bytes())?;
+                bytes.write_all(&u32::to_le_bytes(first))?;
+                for f in m.uvs.iter().flatten() {
+                    bytes.write_all(&f.to_le_bytes())?;
+                }
+                continue;
+            }
+        }
+        let tex = if maps.world && shared && item != Some(0) && m.uvs.len() == m.positions.len() && slots.iter().any(|s|s.0==0x8adb8480) {
+            let mut coat = maps.material("0","0",slots,None,"gear",item);
+            if let Some(bitmap) = coat.base.as_mut() {
+                stamp_bag(maps,request,d,slot,bitmap)?;
+            }
+            coat
+        } else if maps.world && m.uvs.len() == m.positions.len() {
             // Use the material's actual diffuse binding, never a normal or a mask.
             let diffuse = slots.iter().find(|(hash, _)| *hash == 0xc8e8c282)
                 .and_then(|(_, key)| maps.color_mip(key,limit));
             Coating { base: diffuse, ..Coating::default() }
         } else if m.uvs.len() == m.positions.len() {
-            let spec = if skins.len() == 1 && base.is_none() && matches!(kind, "cloth" | "denim") {
+            let spec = if gear && skins.len()==1 {skins[0]} else if skins.len() == 1 && base.is_none() && matches!(kind, "cloth" | "denim") {
                 skins[0]
             } else {
                 skins.get(slot).copied().unwrap_or("")
@@ -326,6 +364,9 @@ fn preview(archive: &Rpf9, request: &str, maps: &Maps) -> ResultT<Vec<u8>> {
             Coating::default()
         };
         if let Some((w,h,pixels))=tex.base{
+            if shared {
+                previous.insert(shader_key,u32::try_from(part_index)?);
+            }
             if tex.substitute {
                 let start=header+8;
                 bytes[start..start+4].copy_from_slice(&0x91aabb_u32.to_le_bytes());
@@ -354,23 +395,31 @@ fn preview(archive: &Rpf9, request: &str, maps: &Maps) -> ResultT<Vec<u8>> {
 }
 fn main() -> ResultT<()> {
     let mut args = std::env::args().skip(1);
-    if args.next().as_deref() == Some("world") {
+    let mode=args.next();
+    if mode.as_deref() == Some("world") {
         let id = args.next().ok_or("ID")?;
         if id.split_whitespace().count() != 1 || !id.starts_with("levels.rpf:") {
             return Err("ID předmětu".into());
         }
         let archive = Rpf9::open(&game_dir()?.join("levels.rpf"))?;
-        let bytes = preview(&archive, &id, &Maps::load(true))?;
+        let bytes = match args.next() {
+            Some(skin) => preview(&archive, &bag_request(&id,&skin)?, &bag_maps())?,
+            None => preview(&archive, &id, &Maps::load(true))?,
+        };
         io::stdout().lock().write_all(&bytes)?;
         return Ok(());
     }
-    let archive = Rpf9::open(&game_dir()?.join("packs.rpf"))?;
-    let maps = Maps::load(false);
-    let hair = Hair::load(&archive).ok();
+    let bags = mode.as_deref()==Some("bags");
+    let archive = Rpf9::open(&game_dir()?.join(if bags {"levels.rpf"} else {"packs.rpf"}))?;
+    let maps = if bags {bag_maps()} else {Maps::load(false)};
+    let hair = if bags {None} else {Hair::load(&archive).ok()};
     let mut out = io::BufWriter::new(io::stdout().lock());
     for line in io::stdin().lock().lines() {
         let id = line?;
-        let result = if let Some(cmd) = id.strip_prefix("hair ") {
+        let result = if bags {
+            id.split_once(' ').ok_or_else(|| Box::<dyn std::error::Error>::from("Varianta"))
+                .and_then(|(id,skin)|bag_request(id,skin)).and_then(|r|preview(&archive,&r,&maps))
+        } else if let Some(cmd) = id.strip_prefix("hair ") {
             hair.as_ref()
                 .ok_or_else(|| Box::<dyn std::error::Error>::from("Vlasy"))
                 .and_then(|h| h.preview(cmd))

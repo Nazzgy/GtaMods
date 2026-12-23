@@ -27,6 +27,10 @@ class ComponentTests(unittest.TestCase):
             with self.subTest(feature=feature):
                 folder = DESKTOP / feature
                 sources = [*preview, *sorted(folder.rglob("*.cs"))] if folder.is_dir() else [folder.with_suffix(".cs")]
+                if feature in ('Wardrobe', 'World'):
+                    sources.append(DESKTOP / 'BagSkin.cs')
+                if feature == "LiveMonitor":
+                    sources.append(DESKTOP / "LiveEditor.cs")
                 # Only animation assigns Asset.Partner and Lead. Partial builds omit those writes.
                 warnings = ["/nowarn:0649"] if feature in ("World", "Wardrobe") else []
                 subprocess.run([*self.compiler, *warnings, "/target:library", f"/out:{feature}.dll", *common, *sources],

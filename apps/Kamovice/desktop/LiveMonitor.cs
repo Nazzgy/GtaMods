@@ -82,6 +82,7 @@ sealed class LiveMonitor {
   }
   return false;
  }
+ const byte SelectNpcKey=0x6A; // VK_MULTIPLY
  async System.Threading.Tasks.Task<string> LiveShortcut(IntPtr hwnd,byte key){
   if(!IsLiveGame(hwnd))return "Nejdřív spusť hru a obnov její okno.";
   if(!SetForegroundWindow(hwnd))return "Aktivuj okno hry a použij zkratku.";
@@ -90,14 +91,14 @@ sealed class LiveMonitor {
   foreach(int k in new int[]{16,17,18,91,92,key})if(GetAsyncKeyState(k)<0)return "Uvolni klávesy a zkus to znovu.";
   // The game samples held keys on each frame.
   try{
-   keybd_event(17,0,0,UIntPtr.Zero);
-   keybd_event(16,0,0,UIntPtr.Zero);
+   if(key!=SelectNpcKey)keybd_event(17,0,0,UIntPtr.Zero);
+   if(key!=SelectNpcKey)keybd_event(16,0,0,UIntPtr.Zero);
    keybd_event(key,0,0,UIntPtr.Zero);
    await System.Threading.Tasks.Task.Delay(125).ConfigureAwait(false);
   }finally{
    keybd_event(key,0,2,UIntPtr.Zero);
-   keybd_event(16,0,2,UIntPtr.Zero);
-   keybd_event(17,0,2,UIntPtr.Zero);
+   if(key!=SelectNpcKey)keybd_event(16,0,2,UIntPtr.Zero);
+   if(key!=SelectNpcKey)keybd_event(17,0,2,UIntPtr.Zero);
   }
   return null;
  }
@@ -106,13 +107,22 @@ sealed class LiveMonitor {
  public void OpenMonitor(){
   if(!paths.LiveAvailable(w))return;
   if(monitor!=null){monitor.WindowState=WindowState.Normal;monitor.Activate();return;}
-  var panel=new Window{Title="Kamovice  ·  Live",Icon=w.Icon,Width=740,Height=516,MinWidth=450,MinHeight=320,Background=ViewResources.Ink,Foreground=Brushes.White,WindowStartupLocation=WindowStartupLocation.CenterScreen};
+  var panel=new Window{Title="Kamovice  ·  Live",Icon=w.Icon,Width=1010,Height=680,MinWidth=650,MinHeight=415,Background=ViewResources.Ink,Foreground=Brushes.White,WindowStartupLocation=WindowStartupLocation.CenterScreen};
   monitor=panel;
   panel.Resources.MergedDictionaries.Add(ViewResources.LoadView<ResourceDictionary>("Styles.xaml"));
   var root=new DockPanel{Margin=new Thickness(10)};
   panel.Content=root;
   var top=new DockPanel{Margin=new Thickness(0,0,0,8)};
   DockPanel.SetDock(top,Dock.Top);root.Children.Add(top);
+  var editor=new LiveEditor(paths.Runner);
+  var toggle=new Button{Content="Skrýt úpravy",ToolTip="Šatník a animace sledované postavy",Margin=new Thickness(7,0,0,0)};
+  DockPanel.SetDock(toggle,Dock.Right);top.Children.Add(toggle);
+  toggle.Click+=(s,e)=>{
+   bool hide=editor.View.Visibility==Visibility.Visible;
+   editor.View.Visibility=hide?Visibility.Collapsed:Visibility.Visible;
+   toggle.Content=hide?"Upravit NPC":"Skrýt úpravy";
+   panel.MinWidth=hide?480:650;
+  };
   var pin=new Button{Content="Připnout",ToolTip="Zobrazovat okno nad ostatními aplikacemi"};
   DockPanel.SetDock(pin,Dock.Right);top.Children.Add(pin);
   pin.Click+=(s,e)=>{panel.Topmost=!panel.Topmost;pin.Content=panel.Topmost?"Odepnout":"Připnout";pin.Background=panel.Topmost?ViewResources.Tide:ViewResources.Slate;pin.Foreground=panel.Topmost?ViewResources.Ink:Brushes.White;};
@@ -121,19 +131,21 @@ sealed class LiveMonitor {
   top.Children.Add(new TextBlock{Text="●  LIVE",Foreground=Brushes.PaleTurquoise,FontWeight=FontWeights.Bold,VerticalAlignment=VerticalAlignment.Center,Margin=new Thickness(6,0,0,0)});
   var note=new TextBlock{Foreground=Brushes.Thistle,TextWrapping=TextWrapping.Wrap,Margin=new Thickness(5,6,5,0),FontSize=12};
   DockPanel.SetDock(note,Dock.Bottom);root.Children.Add(note);
-  var help=new TextBlock{Text="Ve hře podrž Ctrl + Shift a stiskni F7 pro NPC uprostřed obrazu, F6 pro kameru nebo F10 pro návrat. F6 mění i pohled ve hře. Freecam · Num 8/2 vpřed a vzad, 4/6 otáčení, 7/1 náklon, 9/3 do stran, +/− výška.",TextWrapping=TextWrapping.Wrap,Foreground=Brushes.White,Margin=new Thickness(4)};
+  var help=new TextBlock{Text="Hvězdička na numerické klávesnici vybere NPC. Ctrl + Shift + F6 změní kameru, Ctrl + Shift + F10 ukončí sledování. F6 mění i pohled ve hře. Freecam · Num 8/2 vpřed a vzad, 4/6 otáčení, 7/1 náklon, 9/3 do stran, +/− výška.",TextWrapping=TextWrapping.Wrap,Foreground=Brushes.White,Margin=new Thickness(4)};
   var info=new Expander{Header="Ovládání kamery ve hře",Foreground=Brushes.PaleTurquoise,Content=help,Margin=new Thickness(4,5,0,0)};
   DockPanel.SetDock(info,Dock.Bottom);root.Children.Add(info);
   var actions=new System.Windows.Controls.Primitives.UniformGrid{Rows=1,Columns=3,Margin=new Thickness(0,8,0,0)};
   DockPanel.SetDock(actions,Dock.Bottom);root.Children.Add(actions);
   var frame=new Border{Background=new SolidColorBrush(Color.FromRgb(15,11,26)),CornerRadius=new CornerRadius(14)};
+  editor.View.Width=304;editor.View.Margin=new Thickness(10,0,0,0);
+  DockPanel.SetDock(editor.View,Dock.Right);root.Children.Add(editor.View);
   root.Children.Add(frame);
   IntPtr thumb=IntPtr.Zero,source=IntPtr.Zero;
   var timer=new DispatcherTimer{Interval=TimeSpan.FromMilliseconds(140)};
   var retry=DateTime.MinValue;
   var messageUntil=DateTime.MinValue;
   Action<string,string,byte,string> addAction=(glyph,title,key,hint)=>{
-   string shortcut="Ctrl + Shift + F"+(key-111);
+   string shortcut=key==SelectNpcKey?"Num *":"Ctrl + Shift + F"+(key-111);
    var content=new StackPanel();
    var line=new StackPanel{Orientation=Orientation.Horizontal,HorizontalAlignment=HorizontalAlignment.Center};
    line.Children.Add(new TextBlock{FontFamily=new FontFamily("Segoe MDL2 Assets"),Text=glyph,FontSize=16,Foreground=Brushes.PaleTurquoise,VerticalAlignment=VerticalAlignment.Center,Margin=new Thickness(0,0,7,0)});
@@ -148,7 +160,7 @@ sealed class LiveMonitor {
     try{
      var error=await LiveShortcut(source,key);
      if(error==null){
-      if(key==0x76)options.SelectedIndex=1;
+      if(key==SelectNpcKey)options.SelectedIndex=1;
       if(key==0x79)options.SelectedIndex=0;
      }else{note.Text=error;messageUntil=DateTime.UtcNow.AddSeconds(3);}
     }catch(Exception ex){note.Text="Zkratku nelze odeslat. "+ex.Message;messageUntil=DateTime.UtcNow.AddSeconds(3);}
@@ -156,7 +168,7 @@ sealed class LiveMonitor {
    };
    actions.Children.Add(btn);
   };
-  addAction("\uE77B","Vybrat NPC",0x76,"Vybere NPC nejblíž středu obrazu a zapne sledování.");
+  addAction("\uE77B","Vybrat NPC",SelectNpcKey,"Vybere oslovené NPC, cíl zaměření nebo postavu uprostřed obrazu.");
   addAction("\uE722","Kamera",0x75,"Zepředu, zezadu, z boku a freecam. Mění i pohled ve hře.");
   addAction("\uE71A","Ukončit",0x79,"Ukončí sledování a obnoví herní kameru.");
   double zoom=1.5,cx=.5,cy=.5;
@@ -165,7 +177,7 @@ sealed class LiveMonitor {
   frame.MouseLeftButtonDown+=(s,e)=>{options.SelectedIndex=3;mouse=e.GetPosition(frame);frame.CaptureMouse();};
   frame.MouseLeftButtonUp+=(s,e)=>frame.ReleaseMouseCapture();
   frame.MouseMove+=(s,e)=>{if(!frame.IsMouseCaptured)return;var m=e.GetPosition(frame);cx=Math.Max(0,Math.Min(1,cx-(m.X-mouse.X)/frame.ActualWidth/zoom));cy=Math.Max(0,Math.Min(1,cy-(m.Y-mouse.Y)/frame.ActualHeight/zoom));mouse=m;};
-  Action clear=()=>{if(thumb!=IntPtr.Zero)DwmUnregisterThumbnail(thumb);thumb=source=IntPtr.Zero;};
+  Action clear=()=>{editor.Update("");if(thumb!=IntPtr.Zero)DwmUnregisterThumbnail(thumb);thumb=source=IntPtr.Zero;};
   Action update=()=>{
    try{
     if(panel.WindowState==WindowState.Minimized||!panel.IsVisible){clear();return;}
@@ -182,20 +194,23 @@ sealed class LiveMonitor {
     }
     Box src;
     if(!GetClientRect(source,out src)||IsIconic(source)||src.r<2||src.b<2){clear();note.Text="Obnov okno hry.";return;}
+    string stateFile=Path.Combine(paths.Runner,"scripts",".data","KamoviceLive.json");
+    string json="";
+    if((DateTime.UtcNow-File.GetLastWriteTimeUtc(stateFile)).TotalSeconds<3)json=File.ReadAllText(stateFile);
+    if(editor.Update(json))options.SelectedIndex=1;
     int mode=options.SelectedIndex;
     string msg="Živý obraz hry   ·   Kolečko přiblíží, tažením posuneš výřez.";
     if(mode==1||mode==2){
      double[] coords=null;
-     string stateFile=Path.Combine(paths.Runner,"scripts",".data","KamoviceLive.json");
-     if((DateTime.UtcNow-File.GetLastWriteTimeUtc(stateFile)).TotalSeconds<2){
-      var match=Regex.Match(File.ReadAllText(stateFile),@"""live""\s*:\s*""([0-4])\|([0-9.,\-]+)""");
+     if(json.Length>0){
+      var match=Regex.Match(json,@"""live""\s*:\s*""([0-4])\|([0-9.,\-]+)""");
       if(match.Success){
        coords=ParseBounds(match.Groups[2].Value);
        msg=new[]{"NPC · výřez","Zepředu","Zezadu","Z boku","Freecam"}[int.Parse(match.Groups[1].Value)]+"   ·   Ctrl + Shift + F10 ukončí sledování.";
       }
      }
      if(coords!=null)src=Crop(coords,new Dim{w=src.r,h=src.b},mode==1?1:1.9);
-     else msg="Celá hra · Namiř na NPC a ve hře stiskni Ctrl + Shift + F7. Cíl musí být v záběru.";
+     else msg="Celá hra · Namiř na NPC a ve hře stiskni * na numerické klávesnici. Cíl musí být v záběru.";
     }else if(mode==3){
      int sw=(int)(src.r/zoom),sh=(int)(src.b/zoom);
      int left=Math.Max(0,Math.Min(src.r-sw,(int)(cx*src.r)-sw/2)),y=Math.Max(0,Math.Min(src.b-sh,(int)(cy*src.b)-sh/2));
@@ -213,7 +228,7 @@ sealed class LiveMonitor {
   };
   timer.Tick+=(s,e)=>update();
   panel.Loaded+=(s,e)=>{update();timer.Start();};
-  panel.Closed+=(s,e)=>{timer.Stop();clear();monitor=null;};
+  panel.Closed+=(s,e)=>{timer.Stop();editor.Close();clear();monitor=null;};
   panel.Show();
  }
 

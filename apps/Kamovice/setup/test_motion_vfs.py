@@ -103,7 +103,8 @@ class MotionVfsTests(unittest.TestCase):
         files = dict(installer.manifest(root, stage, self.atlas))
         for name in ("Kamovice.exe", "motion_atlas.dll", "Engine/index.exe", "Engine/clips.exe",
                      "VISE/scripts/KamoviceLive.luau", "VISE/scripts/lib/interior_obj_remove.luau",
-                     "Blender/Sequence.py", "Library/hc_motion85.zcd"):
+                     "Blender/Sequence.py", "Library/hc_motion85.zcd", "Engine/inkreader.exe",
+                     "Library/Tattoos.tsv", "Library/StripClub.tsv"):
             self.assertEqual(files["Studio/" + name], stage / "Studio" / name)
         self.assertIn("Studio/Library/LooksHD/ped_mandy.json", files)
         self.assertNotIn("Studio/Library/LooksHD/private.json", files)

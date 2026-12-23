@@ -23,7 +23,10 @@ def stage_vise_scripts(studio):
         target.write(library.read_bytes())
 
 
-def build_readers(out, openrage, engine):
+def build_readers(out, openrage, engine, tables, catalogs):
+    """Compile both preview formats against one matching set of external tables."""
+    if hashlib.sha256(tables.read_bytes()).hexdigest() != "1f1d4760419202bb5672f0c428ce51e456b5d08fbaec8f371d043fd94e01c36b":
+        raise ValueError("Unexpected Atlas BCpack tables")
     rust = out / "rust"
     shutil.copytree(SRC / "src", rust / "src")
     shutil.copyfile(SRC / "Cargo.lock", rust / "Cargo.lock")
@@ -35,11 +38,19 @@ def build_readers(out, openrage, engine):
     shutil.copyfile(openrage / "Cargo.toml", readers / "Cargo.toml")
     with (readers / "crates/rage-rpf/src/rpf9/mod.rs").open("a", encoding="utf8") as module:
         module.write("\n" + (SRC / "setup/bound_metadata.rs").read_text(encoding="utf8"))
+    texture = readers / "crates/rage-formats/src/texture"
+    pool = rust / "src/ttpf"
+    pool.mkdir()
+    shutil.copyfile(texture / "ttpf.rs", pool / "mod.rs")
+    shutil.copyfile(texture / "ttpf/layout.rs", pool / "layout.rs")
+    shutil.copyfile(tables, rust / "src/bcpack-tables.bin")
+    for name in ("bag_decals.txt", "bag_materials.txt", "gear_styles.txt", "BagCatalog.tsv"):
+        shutil.copyfile(catalogs / name, rust / "src" / name)
     root = readers.as_posix()
     (rust / "Cargo.toml").write_text(manifest.replace("openRAGE/", root + "/"), encoding="utf8")
     subprocess.check_call(["cargo", "build", "--release", "--locked", "--bins", "--target-dir", rust / "target"], cwd=rust)
     bins = rust / "target/release"
-    for name in ("motionreader.exe", "motionparts.exe", "index.exe", "clips.exe"):
+    for name in ("motionreader.exe", "motionparts.exe", "inkreader.exe", "index.exe", "clips.exe"):
         shutil.copyfile(bins / name, engine / name)
 
 
@@ -51,11 +62,17 @@ def desktop_compiler():
             *["/r:" + str(fw / (r + ".dll")) for r in refs]]
 
 
-def compile_desktop(studio, art=None):
+def compile_desktop(studio, art=None, catalogs=None):
     """Compile the WPF sources. Headless catalog tests need no private artwork."""
     desktop = SRC / "desktop"
     exe = studio / "Kamovice.exe"
     resources = [f"/resource:{p.relative_to(desktop)},{p.name}" for p in sorted(desktop.rglob("*.xaml"))]
+    for name in ("LiveLooks.tsv", "LivePieces.tsv", "Attachments.jsonl", "BagCatalog.tsv"):
+        resource = (catalogs or studio).resolve() / name
+        if catalogs is None:
+            # Headless checks compile without private lookup data.
+            resource.touch(exist_ok=True)
+        resources.append(f"/resource:{resource},{name}")
     if art is not None:
         art = art.resolve()
         shutil.copyfile(art / "Kamovice.ico", studio / "Kamovice.ico")
@@ -73,6 +90,8 @@ def main():
     parser.add_argument("openrage", type=Path)
     parser.add_argument("writer", type=Path)
     parser.add_argument("--art", type=Path, required=True, help="Local Kamovice branding and wardrobe backgrounds")
+    parser.add_argument("--catalogs", type=Path, required=True, help="Local wardrobe and Live lookup files")
+    parser.add_argument("--tables", type=Path, required=True, help="Atlas bcpack-tables.bin")
     inputs = parser.add_mutually_exclusive_group(required=True)
     inputs.add_argument("--game", type=Path)
     inputs.add_argument("--library", type=Path)
@@ -92,8 +111,8 @@ def main():
         folder.mkdir(parents=True)
     shutil.copytree(SRC / "Blender", studio / "Blender")
     stage_vise_scripts(studio)
-    build_readers(out, args.openrage, engine)
-    exe = compile_desktop(studio, args.art)
+    build_readers(out, args.openrage, engine, args.tables, args.catalogs)
+    exe = compile_desktop(studio, args.art, args.catalogs)
     if args.library:
         shutil.copytree(args.library, lib)
     else:
@@ -102,6 +121,10 @@ def main():
         for name in ("wardrobe.tsv", "cast.tsv", "outfits.tsv"):
             (lib / name).touch()
         (lib / "LooksHD").mkdir()
+    for name in ("StripClub.tsv", "Tattoos.tsv"):
+        source = args.catalogs / name
+        if source.resolve() != (lib / name).resolve():
+            shutil.copyfile(source, lib / name)
     spec = REPO / "mods/Handcuffs/original/hc_motion85.vanim.json"
     subprocess.check_call([sys.executable, "-I", "-B", args.writer.resolve(), "--spec", spec, "--out", work], cwd=work)
     clip, = work.rglob("hc_motion85.zcd")

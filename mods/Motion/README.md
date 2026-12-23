@@ -16,12 +16,18 @@ Kamovice reads `KamoviceLive.json`, `MotionStudioPose.json` and `MotionStudioPai
 
 | Shortcut | Effect in offline story mode |
 | --- | --- |
-| Ctrl+Shift+F7 | Select an NPC near the centre of the view |
+| Num * | Select an NPC near the centre of the view |
 | Ctrl+Shift+F6 | Cycle the camera for the selected NPC |
 | Ctrl+Shift+F10 | Stop live tracking and release the camera |
 | Ctrl+Shift+F8 | Toggle sampling of 11 player joints into local VISE storage |
 | Ctrl+Shift+F9 | Spawn or remove the two scene references while on foot |
 | Ctrl+Shift+J | Move the player to the selected waypoint and activate the pair on success |
+
+### Live editor
+
+Use the matching source build of Kamovice. With the game closed, install the tested Motion package into the selected offline profile. Open **Animace → Live**, look at a nearby NPC outside missions and press **Num \*** in the game. Check the selected actor before applying a compatible look, removing a layer or playing an animation. Use Restore for the original look and Stop for the clip. Release the camera with Ctrl+Shift+F10 before switching characters or starting another camera. Availability depends on the actor and loaded assets.
+
+The editor needs write access to the profile's scripts directory for its temporary `KamoviceLiveCommand.luau` bridge. Leave personal command files and the runtime storage out of installation packages. Close the game and use [profile rollback](../../docs/profiles.md) to uninstall.
 
 Replace the old Live script when upgrading from Preview 2, which shared Ctrl+Shift+F8 with pose capture. The desktop installer supplies inactive copies under `Studio/VISE/scripts`. Keep one copy of each script in the runner.
 

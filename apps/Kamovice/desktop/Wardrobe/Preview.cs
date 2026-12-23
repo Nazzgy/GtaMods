@@ -15,11 +15,34 @@ sealed partial class WardrobeController {
  public class Response {public Look look{get;set;}}
  public class Look {public string fit{get;set;} public string model{get;set;} public Outfit[] outfits{get;set;}}
  public class Outfit {public string label{get;set;} public Piece[] parts{get;set;}}
- public class Piece {public string guid{get;set;} public bool strands{get;set;} public string[][] skins{get;set;} public string drawable{get;set;} public string slot{get;set;} public string colour_tag{get;set;} public string item{get;set;}}
+ public class Piece {public string parents{get;set;} public string guid{get;set;} public bool strands{get;set;} public string[][] skins{get;set;} public string drawable{get;set;} public string slot{get;set;} public string colour_tag{get;set;} public string item{get;set;}}
  static Look Decode(string json,string model){
   var result=new JavaScriptSerializer{MaxJsonLength=32000000}.Deserialize<Response>(json);
   if(result==null||result.look==null||result.look.model!=model||result.look.outfits==null||result.look.outfits.Length==0)
    throw new InvalidDataException("Neplatná sestava modelu.");
+  if(model=="player_story000_01"||model=="player_story000_00"){
+   foreach(var outfit in result.look.outfits){
+    bool jason=outfit.parts.Any(p=>p.slot=="head"&&p.drawable=="player_story000_01_head_mr1_cau_000_m");
+    bool lucia=outfit.parts.Any(p=>p.slot=="head"&&p.drawable=="player_story000_00_head_fr1_lat_000_m");
+    // The exported catalog can label the same asset ID with a different body's mesh.
+    // Keep the original skins, item IDs and outfit order.
+    foreach(var p in outfit.parts){
+     if(jason){
+      if(p.slot=="body lower"&&p.drawable=="feet_mc1_000_nude_full")p.drawable="feet_mr1_000_nude_cull";
+      if(p.slot=="eyes"&&p.drawable=="head_fr1_asi_000_m_eyes_full")p.drawable="player_story000_01_head_mr1_cau_000_m_eyes";
+      if(p.slot=="teeth"&&p.drawable=="teethmodular_fr1_000_regular_ws00_full")p.drawable="teethmodular_mr1_000_regular_ws00_full";
+     }
+     if(lucia&&p.slot=="piercing"&&p.drawable=="bodypiercingsmulti_mr1_000_combo_ws00_full"){
+      switch(p.guid){
+       case "9206806bd896a18b":p.drawable="piercingshoop_fr1_001_ear_c_ws00_full";break;
+       case "cf2efa539f15c650":p.drawable="piercingsdrop_fr1_000_ear_c_ws00_full";break;
+       case "6fea5a7013b87487":p.drawable="piercingshoop_fr1_009_ear_c_ws00_full";break;
+       case "f73bbcbc9b893773":p.drawable="piercingsstud_fr1_011_ear_c_ws00_full";break;
+      }
+     }
+    }
+   }
+  }
   return result.look;
  }
  static void EndWorker(Process p){
@@ -28,6 +51,11 @@ sealed partial class WardrobeController {
  static Look ReadLook(string model,CancellationToken cancel){
   if(!ValidPed(model))throw new InvalidDataException("Neplatný model.");
   string local=Path.Combine(StudioPaths.Root,"Library","LooksHD",model+".json");
+  string club=Path.Combine(StudioPaths.Root,"Library","StripClub",model+".json");
+  if(File.Exists(club)){
+   try{return Decode(File.ReadAllText(club),model);}
+   catch(IOException){}catch(InvalidDataException){}catch(ArgumentException){}catch(InvalidOperationException){}
+  }
   if(File.Exists(local)){
    try{return Decode(File.ReadAllText(local),model);}
    catch(IOException){}catch(InvalidDataException){}catch(ArgumentException){}catch(InvalidOperationException){}
@@ -80,6 +108,21 @@ sealed partial class WardrobeController {
   if(fit.Length<2||!"fm".Contains(fit[0]))return "";
   return fit[1]=='k'?"ambient_kidbody":fit[1]=='i'?"ambient_infantbody":fit[0]=='m'?"ambient_malebody":"ambient_femalebody";
  }
+ static string BodyFit(Look look,Outfit outfit){
+  if(!string.IsNullOrEmpty(look.fit))return look.fit;
+  return outfit.parts.Where(p=>p.drawable!=null&&(p.slot=="bottom"||p.slot=="top"||p.slot=="dress"||p.slot=="head"||p.slot=="outer"))
+   .SelectMany(p=>p.drawable.Split('_')).Where(s=>System.Text.RegularExpressions.Regex.IsMatch(s,@"^[fm][a-z]{1,2}[0-9]$"))
+   .GroupBy(s=>s).OrderByDescending(g=>g.Count()).Select(g=>g.Key).FirstOrDefault();
+ }
+ static bool ResolveWorn(Dictionary<string,Item> map,Piece piece,string fit,out Item item){
+  // Some NPC outfits carry the compact body drawable alongside regular-size clothing.
+  // Change only the mesh. Keep the character's skin, material IDs and tattoo UVs.
+  if(fit=="fr1"&&(piece.drawable=="hand_fc1_000_nude_cull"||piece.drawable=="feet_fc1_000_nude_full")){
+   var name=piece.slot=="body upper"?"hand_fr1_000_nude_cull":"feet_fr1_000_nude_cull";
+   if(map.TryGetValue(name,out item))return true;
+  }
+  return Resolve(map,piece,out item);
+ }
  static bool Resolve(Dictionary<string,Item> map,Piece piece,out Item item){
   return map.TryGetValue(piece.drawable,out item)||(!string.IsNullOrEmpty(piece.guid)&&map.TryGetValue("@"+piece.guid,out item));
  }
@@ -113,6 +156,11 @@ sealed partial class WardrobeController {
   if(!File.Exists(file))return new Piece[0];
   var decoder=new JavaScriptSerializer();
   return File.ReadLines(file).Where(line=>line.Length>0).Select(line=>decoder.Deserialize<Piece>(line)).Where(p=>p!=null&&p.drawable!=null&&p.slot!=null).ToArray();
+ });
+ static readonly Lazy<Piece[]> ClubPieces=new Lazy<Piece[]>(()=>{
+  var decoder=new JavaScriptSerializer();
+  return OptionalCatalog("StripClub/Items.jsonl").Where(line=>line.Length>0).Select(line=>decoder.Deserialize<Piece>(line))
+   .Where(p=>p!=null&&p.drawable!=null&&p.slot!=null).ToArray();
  });
  static readonly Lazy<ILookup<string,Piece>> Textured=new Lazy<ILookup<string,Piece>>(()=>WardData.Value.ToLookup(p=>p.drawable));
  static bool RealKey(string id){return id!=null&&id.Length==16&&id!="0000000000000000";}
@@ -163,7 +211,8 @@ sealed partial class WardrobeController {
  }
  static Brush BaseBrush(GeometryModel3D model){
   var group=model.Material as MaterialGroup;
-  return ((DiffuseMaterial)(group==null?model.Material:group.Children[0])).Brush;
+  var layer=(DiffuseMaterial)(group==null?model.Material:group.Children[0]);
+  return layer.GetValue(Preview.UnderInk) as Brush??layer.Brush;
  }
  static bool HasMap(Model3DGroup model){
   return model.Children.OfType<GeometryModel3D>().Any(m=>BaseBrush(m) is ImageBrush);
@@ -185,7 +234,7 @@ sealed partial class WardrobeController {
   Color tone=Color.FromRgb(202,160,135);
   internal Model3DGroup Build(Item item,Piece piece,CancellationToken token,bool mounted=true){
    if(piece.slot=="head")tone=Color.FromRgb(202,160,135);
-   var model=Shape(Fetch(item,piece,token,mounted),piece,tone,mounted&&closedShoes?footwear:Rect3D.Empty);
+   var model=Shape(Fetch(item,piece,token,mounted),piece,tone,mounted&&closedShoes?footwear:Rect3D.Empty,mounted&&raisedShoes?footwear:Rect3D.Empty,mounted?profile:null);
    if(!mounted)return model;
    if(piece.slot=="feet")footwear=model.Bounds;
    if(piece.slot=="head"){tone=SkinTone(model,tone);skull=model.Bounds;}
@@ -193,7 +242,8 @@ sealed partial class WardrobeController {
    return model;
   }
   internal string bodyRig;
-  bool closedShoes;
+  bool closedShoes,raisedShoes;
+  LimbProfile profile;
   Rect3D footwear=Rect3D.Empty,skull=Rect3D.Empty;
   bool coveredHair;
   Model3DGroup TuckHair(Model3DGroup hair){
@@ -219,10 +269,16 @@ sealed partial class WardrobeController {
    tone=Color.FromRgb(202,160,135);
    footwear=skull=Rect3D.Empty;}
    coveredHair=outfit.parts.Any(p=>p.slot=="hat"&&p.drawable!=null&&(p.drawable.StartsWith("helmet")||p.drawable.StartsWith("hat")&&!p.drawable.StartsWith("hatvisor")));
+   footwear=Rect3D.Empty;
+   profile=ProfileFor(outfit);
+   raisedShoes=outfit.parts.Any(p=>p.slot=="feet"&&p.drawable!=null&&
+    (p.drawable.StartsWith("shoescourts_fr1_")||p.drawable.StartsWith("shoessandals_fr1_"))&&
+    (p.drawable.Contains("_hh_")||p.drawable.Contains("_mh_")));
    closedShoes=outfit.parts.Any(p=>p.slot=="feet"&&p.drawable!=null&&(p.drawable.StartsWith("boots")||p.drawable.StartsWith("shoes")&&!p.drawable.StartsWith("shoesflipflops")&&!p.drawable.StartsWith("shoessandals")&&!p.drawable.StartsWith("shoescourts")&&!p.drawable.StartsWith("shoesslippers")));
   }
   Part[] Fetch(Item item,Piece piece,CancellationToken token,bool mounted){
    string material=piece.slot=="head"?"face":piece.slot.StartsWith("body")?"skin":piece.drawable.StartsWith("shortsjeans")?"denim":piece.slot=="top"||piece.slot=="bottom"||piece.slot=="outer"||piece.slot=="dress"?"cloth":"plain";
+   if(Preview.GearOf(piece)!=null)material="gear";
    string key=item.Id+" "+material+MapKey(piece,tone);
    if(mounted&&piece.slot=="watch"&&bodyRig!=null)key="watch "+bodyRig+" "+key;
    if((piece.strands||piece.slot=="hair"||piece.slot=="brows"||piece.slot=="lashes")&&new[]{"brows","hair","lashes","beard"}.Contains(piece.slot)){
@@ -288,7 +344,33 @@ sealed partial class WardrobeController {
   }
   return new MeshGeometry3D{Positions=points,Normals=normals,TriangleIndices=visible,TextureCoordinates=source.TextureCoordinates};
  }
- static Model3DGroup Shape(Part[] parts,Piece piece,Color tone,Rect3D shoe){
+ static double Ramp(double x){
+  x=Math.Max(0,Math.Min(1,x));return x*x*(3-2*x);
+ }
+ // FR1 neutral feet are flat. Fit just the ankle-to-toe region to the measured
+ // toe box and sole of open heels, in metres, without changing the cached mesh.
+ static MeshGeometry3D FitHeels(MeshGeometry3D source,Rect3D shoe){
+  if(shoe.Z> -1.03||shoe.Z< -1.13||shoe.SizeY<.18||shoe.SizeY>.32)return source;
+  double rise=-1.013-shoe.Z,shorten=shoe.Y+.012+.159;
+  double taper=Math.Max(0,Math.Min(.12,(.206-shoe.SizeX*.5)/.053));
+  var points=new Point3DCollection(source.Positions.Count);
+  foreach(var original in source.Positions){
+   var p=original;
+   if(p.Z< -.915){
+    double weight=Ramp((-.915-p.Z)/.055);
+    double ball=Ramp((.065-p.Y)/.145);
+    double toe=Ramp((-.08-p.Y)/.079);
+    p.X-=weight*taper*(p.X-Math.Sign(p.X)*.153);
+    p.Y+=weight*shorten*Math.Max(0,Math.Min(1,(.075-p.Y)/.16));
+    p.Z-=weight*(rise*ball+.006*toe);
+   }
+   points.Add(p);
+  }
+  return new MeshGeometry3D{Positions=points,Normals=source.Normals,TextureCoordinates=source.TextureCoordinates,TriangleIndices=source.TriangleIndices};
+ }
+ static readonly DependencyProperty RestPositions=DependencyProperty.RegisterAttached("RestPositions",typeof(Point3DCollection),typeof(WardrobeController));
+ static bool FootPart(Piece piece){return piece.slot=="body lower"||piece.slot.StartsWith("toenails");}
+ static Model3DGroup Shape(Part[] parts,Piece piece,Color tone,Rect3D shoe,Rect3D heel,LimbProfile profile){
   var model=new Model3DGroup();Color color=Color.FromRgb(138,170,193);
   if(piece.slot=="hair")color=piece.drawable.Contains("hairlob_fr1_008")?Color.FromRgb(120,76,45):Color.FromRgb(53,34,27);
   else if(piece.slot=="brows"||piece.slot=="beard"||piece.slot=="lashes")color=Color.FromRgb(52,36,32);
@@ -318,7 +400,11 @@ sealed partial class WardrobeController {
     mat=finish;
    }
    var geometry=(MeshGeometry3D)part.Shape.Geometry;
+   var original=geometry;
+   if(profile!=null)geometry=profile.Fit(geometry,piece,shoe);
+   if(!heel.IsEmpty&&FootPart(piece))geometry=FitHeels(geometry,heel);
    if(piece.slot.StartsWith("body")||piece.slot=="top"||piece.slot=="bottom"||piece.slot=="dress"||piece.slot=="outer")geometry=SmoothBody(geometry,piece.slot=="body lower"?shoe:Rect3D.Empty);
+   if(geometry.Positions!=original.Positions)geometry.SetValue(RestPositions,original.Positions);
    model.Children.Add(new GeometryModel3D(geometry,mat){BackMaterial=mat});
   }
   model.Freeze();return model;
@@ -335,6 +421,8 @@ sealed partial class WardrobeController {
   return view;
  }
  static double ProductAngle(Piece piece){
+  if(piece.drawable.StartsWith("holstersleg"))return -1.14;
+  if(piece.drawable.StartsWith("backpack"))return 2.85;
   switch(piece.slot){
    case "feet":return 1.08;
    case "hat":return .36;
@@ -382,15 +470,25 @@ sealed partial class WardrobeController {
    skeleton=(Button)win.FindName("Bones");
    skeleton.Click+=(s,e)=>{if(bones!=null)Show(focus==bones?scene:bones);};
    focus=scene;view=View(scene);ClubBackground();screen.Children.Add(view);InitWard();
+   var piecesView=(ScrollViewer)win.FindName("PiecesView");
+   piecesView.SizeChanged+=(s,e)=>cards.Columns=Math.Max(1,(int)(piecesView.ActualWidth/103));
    screen.SizeChanged+=(s,e)=>FitView();
    screen.MouseDown+=(s,e)=>{
+    if(BeginMove(e)){e.Handled=true;return;}
     if(e.ChangedButton!=System.Windows.Input.MouseButton.Left&&e.ChangedButton!=System.Windows.Input.MouseButton.Right)return;
     mouse=e.GetPosition(screen);pan=e.ChangedButton==System.Windows.Input.MouseButton.Right;
     screen.CaptureMouse();e.Handled=true;
    };
-   screen.MouseUp+=(s,e)=>{if(screen.IsMouseCaptured)screen.ReleaseMouseCapture();};
+   screen.LostMouseCapture+=(s,e)=>{if(dragInk)EndMove();};
+   screen.MouseUp+=(s,e)=>{
+    if(dragInk&&e.ChangedButton==System.Windows.Input.MouseButton.Left){
+     MoveInk(e.GetPosition(view),true);EndMove();e.Handled=true;
+    }
+    if(screen.IsMouseCaptured)screen.ReleaseMouseCapture();
+   };
    screen.MouseMove+=(s,e)=>{
     if(!screen.IsMouseCaptured)return;
+    if(dragInk){MoveInk(e.GetPosition(view),false);return;}
     var current=e.GetPosition(screen);var d=current-mouse;mouse=current;
     DragView(d,pan);
    };
@@ -498,15 +596,20 @@ sealed partial class WardrobeController {
     var tile=new Button{Content=contents,Background=Paint(66,47,85),Padding=new Thickness(4),Margin=new Thickness(3),IsEnabled=model!=null,Tag=part};
     System.Windows.Automation.AutomationProperties.SetName(tile,group+" • "+GarmentName(part));
     tile.SizeChanged+=(s,e)=>{contents.Width=Math.Max(1,tile.ActualWidth-12);pad.Height=Math.Max(54,contents.Width*.79);};
-    tile.MouseEnter+=(s,e)=>ShowSwatch(part,model);
-    tile.MouseLeave+=(s,e)=>HideSwatch();
-    tile.Click+=(s,e)=>Show(focus==model?scene:model,focus==model?null:part);cards.Children.Add(tile);
+    tile.ToolTip=GarmentName(part)+"  ·  Pravým sundat  ·  Prostředním zobrazit detail";
+    tile.Click+=(s,e)=>{if(focus!=scene)Show(scene);Wear(part);};
+    tile.PreviewMouseRightButtonDown+=(s,e)=>{e.Handled=true;TakeOff(part);};
+    tile.PreviewMouseDown+=(s,e)=>{
+     if(e.ChangedButton!=System.Windows.Input.MouseButton.Middle)return;
+     e.Handled=true;Show(focus==model?scene:model,focus==model?null:part);
+    };
+    cards.Children.Add(tile);
 
   }
   internal async void Close(){
-   closed=true;if(portraitRequest!=null)portraitRequest.Cancel();else portraitReader.Dispose();CloseZone();HideSwatch();StopMotion();
+   closed=true;inkRevision++;if(portraitRequest!=null)portraitRequest.Cancel();else portraitReader.Dispose();CloseZone();HideSwatch();StopMotion();
    if(request!=null)request.Cancel();
-   await gate.WaitAsync();try{worker.Dispose();}finally{gate.Release();}
+   await Task.Run(()=>inkReader.Dispose());await gate.WaitAsync();try{worker.Dispose();}finally{gate.Release();}
   }
   internal static int BestMatch(Outfit[] choices,string[] ids,out int hits){
    int best=0;hits=0;
@@ -519,16 +622,18 @@ sealed partial class WardrobeController {
   }
   Dictionary<string,Piece> applied=new Dictionary<string,Piece>();
   void UndoFailedEdit(){
-   changes.Clear();
+   changes.Clear();removed=new HashSet<Piece>(appliedRemoved);
    foreach(var pair in applied)changes.Add(pair.Key,pair.Value);
   }
+  string wornFit;
+  LimbProfile wornProfile;
   Dictionary<Piece,Model3DGroup> worn=new Dictionary<Piece,Model3DGroup>();
   internal async void Refresh(Person p,int variant,string wardrobeId=null,bool edit=false){
    if(updating)return;
    if(request!=null)request.Cancel();
    bool reuse=ready&&p!=null&&person==p&&variant>=0&&rig!=null;
    var resume=reuse?runningClip:null;
-   if(!edit){changes.Clear();ink=-1;}
+   if(!edit){changes.Clear();removed.Clear();appliedRemoved.Clear();applied.Clear();ClearInk();}
    if(!reuse){
    applied.Clear();worn.Clear();
    foreach(var panel in panes)panel.Suspend();
@@ -539,7 +644,7 @@ sealed partial class WardrobeController {
    var cts=request=new CancellationTokenSource();var token=cts.Token;
    if(!reuse){heading.Text=p.Title+"   /   "+(variant+1)+"   "+(variant==0?p.Summary:"");status.Text="Připravuji náhled…";}
    try{
-    if(!reuse)await Task.Delay(350,token);
+    if(!reuse&&!recent.ContainsKey(p.Target))await Task.Delay(70,token);
     await gate.WaitAsync(token);
     try{
      token.ThrowIfCancellationRequested();
@@ -571,8 +676,10 @@ sealed partial class WardrobeController {
      controller.variants[p.Id]=choice.SelectedIndex;}
      var outfit=look.outfits[choice.SelectedIndex];
      currentLook=look;
+     var fit=BodyFit(look,outfit);
      outfit=Layered(outfit);
-     var nextHeading=changes.Count>0?"Vlastní kombinace   ·   "+changes.Count+(changes.Count==1?" změna":changes.Count<5?" změny":" změn"):outfit.label+match;if(!reuse)Inventory(look);
+     int edits=changes.Count+removed.Count;
+     var nextHeading=edits>0?"Vlastní kombinace   ·   "+edits+(edits==1?" změna":edits<5?" změny":" změn"):outfit.label+match;if(!reuse)Inventory(look);
      if(index==null)index=await controller.WardrobeIndex();
      token.ThrowIfCancellationRequested();worker.BeginOutfit(outfit,reuse);worker.bodyRig=reuse?rig:null;
      int missed=0,mapped=0,hi=0,substitutes=0,pixels=0;
@@ -593,17 +700,18 @@ sealed partial class WardrobeController {
       (piece.skins??new string[0][]).SelectMany(a=>a??new string[0]).SequenceEqual((prior.skins??new string[0][]).SelectMany(a=>a??new string[0])));
      Func<string,bool> changed=slot=>reuse&&(parts.Count(o=>o.slot==slot)!=worn.Keys.Count(o=>o.slot==slot)||
       parts.Any(o=>o.slot==slot&&priorPart(o)==null));
-     bool shoeChanged=changed("feet"),hatChanged=changed("hat"),skinChanged=changed("head");
+     var profile=ProfileFor(outfit);
+     bool shoeChanged=changed("feet"),hatChanged=changed("hat"),skinChanged=changed("head")||fit!=wornFit;
      foreach(var piece in parts){
       token.ThrowIfCancellationRequested();
-      Item item;if(!Resolve(index,piece,out item)){missed++;continue;}
+      Item item;if(!ResolveWorn(index,piece,fit,out item)){missed++;continue;}
       var existing=priorPart(piece);
       var model=existing==null?null:worn[existing];
-      if(model==null||skinChanged&&(piece.slot=="head"||piece.slot.StartsWith("body"))||shoeChanged&&piece.slot=="body lower"||hatChanged&&piece.slot=="hair"){
+      if(model==null||profile!=wornProfile||skinChanged&&(piece.slot=="head"||piece.slot.StartsWith("body"))||shoeChanged&&FootPart(piece)||hatChanged&&piece.slot=="hair"){
        if(!reuse)status.Text="Načítám díly   ·   "+piece.slot;
        model=await Task.Run(()=>worker.Build(item,piece,token),token);
        Item product;
-       if(!model.Bounds.IsEmpty&&ResolveProduct(index,piece,out product)&&(piece.slot=="watch"||product.Id!=item.Id)){
+       if(!model.Bounds.IsEmpty&&Category(piece)!=null&&ResolveProduct(index,piece,out product)&&(piece.slot=="watch"||product.Id!=item.Id)){
         var loose=await Task.Run(()=>worker.Build(product,piece,token,false),token);
         if(!loose.Bounds.IsEmpty)looseProducts.Add(model,loose);
        }
@@ -630,20 +738,25 @@ sealed partial class WardrobeController {
      if(reuse){
       if(animation!=null||pending!=null)StopMotion();
       if(focus!=scene){focus=scene;((ModelVisual3D)view.Children[1]).Content=scene;}
-      armStart=-1;inkMesh=null;meshKeys.Clear();moving.Clear();bodyMeshes.Clear();heads.Clear();
+      inkSurfaces.Clear();meshKeys.Clear();moving.Clear();bodyMeshes.Clear();heads.Clear();
      }
      heading.Text=nextHeading;cards.Children.Clear();
      for(int i=scene.Children.Count-1;i>=0;i--)
       if(!next.Values.Contains(scene.Children[i]))scene.Children.RemoveAt(i);
      foreach(var piece in parts){
       Model3DGroup model;Item item;
-      if(next.TryGetValue(piece,out model)&&Resolve(index,piece,out item)){
+      if(next.TryGetValue(piece,out model)&&ResolveWorn(index,piece,fit,out item)){
+       if(IsSkin(piece.slot)){
+        model=PrepareSkin(piece.slot,model);
+        next[piece]=model;
+       }
        if(!scene.Children.Contains(model))scene.Children.Add(model);
        Track(piece,item,model);
       }
       Card(model,piece);
      }
-     applied=new Dictionary<string,Piece>(changes);worn=next;AddInk(scene,null);FitView();
+     wornProfile=profile;wornFit=fit;applied=new Dictionary<string,Piece>(changes);appliedRemoved=new HashSet<Piece>(removed);worn=next;
+     foreach(var pane in panes)pane.MarkEquipped();RenderInk();FitView();
      if(!reuse)foreach(var panel in panes)panel.Resume();
      ready=rig!=null&&meshKeys.Count>0;
      UpdatePlay();

@@ -19,6 +19,7 @@ import motion_vfs
 # Never substitute executables, scripts or generated clips from an older preview.
 STAGED = (
     "Kamovice.exe", "Kamovice.ico", "motion_atlas.dll",
+    "Engine/inkreader.exe", "Library/StripClub.tsv", "Library/Tattoos.tsv",
     "Engine/motionreader.exe", "Engine/motionparts.exe", "Engine/index.exe", "Engine/clips.exe",
     "Blender/Sequence.py", "Blender/ViseLive.py",
     "VISE/scripts/KamoviceLive.luau", "VISE/scripts/MotionStudioPair.luau",

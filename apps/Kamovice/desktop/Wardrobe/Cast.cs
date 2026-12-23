@@ -58,7 +58,9 @@ sealed partial class WardrobeController {
   Checks.Require(ClipKey(new Item{Path="ambient@idle",Name="Scéna • base",Id="1:2:3"})=="ambient@idle/base","clip");
   var catalog=OptionalCatalog("cast.tsv").Select(Person.Parse);
   Checks.Require(catalog.All(x=>x!=null&&(x.Source=="Index"||x.Source=="Local")),"portable catalog");
-  var test=CastWindow();Checks.Require(test.FindName("People") is ListBox&&test.FindName("Screen") is Grid,"cast template");new Preview(test,this).Close();
+  var test=CastWindow();Checks.Require(test.FindName("ClubFilter") is ComboBox&&ClubRoles["ped_0xc880f4cb"][0]=="Nine1Nine"&&!ClubRoles.ContainsKey("cs_mandy"),"club filters");
+   Checks.Require(test.FindName("Jason") is Button&&test.FindName("Lucia") is Button,"protagonist shortcuts");
+   Checks.Require(test.FindName("People") is ListBox&&test.FindName("Screen") is Grid,"cast template");new Preview(test,this).Close();
  }
  public void Test(){
   TestCast();
@@ -166,11 +168,30 @@ sealed partial class WardrobeController {
     changed(this,new System.ComponentModel.PropertyChangedEventArgs("Hint"));
    }
   }
-  public string Actor,Key,Group,Target;
+  public string Actor,Key,Group,Target,Club;
   public int Variant;
   public string Title{get;set;}
   public string Info{get;set;}
   public string Details{get;set;}
+ }
+ const string StripClub="Strip club";
+ static readonly Dictionary<string,string[]> ClubRoles=new Dictionary<string,string[]>(StringComparer.OrdinalIgnoreCase){
+  {"ped_0xc880f4cb",new[]{"Nine1Nine","Klubový outfit"}},
+  {"s_f_y_aa_dancernine1nine_00",new[]{"Nine1Nine","Tanečnice"}},
+  {"s_f_y_aa_dancernine1ninecuban_00",new[]{"Nine1Nine","Tanečnice · Cuban"}},
+  {"s_f_y_aa_bartendernine1nine_00",new[]{"Nine1Nine","Bar"}},
+  {"ped_0xb26357cb",new[]{"JOH","Tanečnice"}},
+  {"ped_0xe61db54c",new[]{"Delights","Tanečnice · B"}},
+  {"s_f_x_pg_stripclubdancers_00",new[]{"Delights","Tanečnice"}},
+  {"s_f_x_pg_stripclubbarstaff_00",new[]{"Delights","Bar"}},
+  {"s_m_x_pg_stripclubdelights_00",new[]{"Delights","Personál"}},
+  {"cs_delights_bartender",new[]{"Delights","Barman"}},
+  {"cs_delights_bouncer",new[]{"Delights","Ochranka"}},
+  {"cs_delights_dj",new[]{"Delights","DJ"}},
+ };
+ static string ClubName(Person actor){
+  string[] role;
+  return ClubRoles.TryGetValue(actor.Id,out role)?role[0]+"  ·  "+role[1]:actor.Title;
  }
  static string DressGroup(string group){
   switch(group){
@@ -203,6 +224,7 @@ sealed partial class WardrobeController {
   try{
    var all=OptionalCatalog("cast.tsv").Select(Person.Parse).Where(x=>x!=null).ToList();
    if(all.Count==0){ViewResources.OpalNotice(pages.Window,"Chybí místní katalog postav. Doplň soubor Library/cast.tsv a sestavy v Library/LooksHD.","Šatník");return;}
+   foreach(var actor in all.Where(x=>ClubRoles.ContainsKey(x.Id)))actor.Title=ClubName(actor);
    var sets=OptionalCatalog("wardrobe.tsv").Select(s=>s.Split('\t')).Where(f=>f.Length==4).ToLookup(f=>f[2].Split('#')[0]);
    string saved=Path.Combine(StudioPaths.Root,"Local","favorites.txt");
    var stars=new HashSet<string>(File.Exists(saved)?File.ReadAllLines(saved):new string[0],StringComparer.OrdinalIgnoreCase);
@@ -213,7 +235,7 @@ sealed partial class WardrobeController {
    Func<string,TextBlock> label=k=>(TextBlock)win.FindName(k);
 
    var preview=new Preview(win,this);
-   group.ItemsSource=new[]{"Všechny postavy","★ Oblíbené","S náhledem","Šatník","Pouze záznam"}.Concat(all.Select(x=>x.Group).Distinct().OrderBy(x=>x)).ToList();
+   group.ItemsSource=new[]{"Všechny postavy","★ Oblíbené","S náhledem","Šatník","Pouze záznam"}.Concat(new[]{StripClub}).Concat(all.Select(x=>x.Group).Distinct().OrderBy(x=>x)).ToList();
    Person selected=null;
    var setList=(ListBox)win.FindName("SetList");
    string[][] entries=new string[0][];
@@ -234,7 +256,7 @@ sealed partial class WardrobeController {
    var presetLetter=Alphabet(win,"Preset",out presetOrder);
    Action filter=()=>{
     int g=group.SelectedIndex;
-    var list=all.Where(x=>(g<=0||g==1&&stars.Contains(x.Id)||g==2&&x.Source=="Local"||g==3&&sets.Contains(x.Id)||g==4&&x.Source!="Local"||g>4&&x.Group==(string)group.SelectedItem)&&AtLetter(x.Title,castLetter)&&x.Matches(search.Text)).OrderBy(x=>Alphabetical(x.Title),StringComparer.CurrentCultureIgnoreCase).ThenBy(x=>x.Id).ToList();
+    var list=all.Where(x=>(g<=0||g==1&&stars.Contains(x.Id)||g==2&&x.Source=="Local"||g==3&&sets.Contains(x.Id)||g==4&&x.Source!="Local"||g==5&&ClubRoles.ContainsKey(x.Id)||g>5&&x.Group==(string)group.SelectedItem)&&AtLetter(x.Title,castLetter)&&x.Matches(search.Text)).OrderBy(x=>Alphabetical(x.Title),StringComparer.CurrentCultureIgnoreCase).ThenBy(x=>x.Id).ToList();
     if(castOrder.SelectedIndex==1)list.Reverse();
     people.ItemsSource=list;label("Total").Text=list.Count+" / "+all.Count;
     if(list.Count>0)people.SelectedIndex=0;
@@ -270,6 +292,8 @@ sealed partial class WardrobeController {
     }
    };
    button("ClearSearch").Click+=(a,b)=>{castLetter.SelectedIndex=0;search.Clear();group.SelectedIndex=0;search.Focus();};
+   button("Jason").Click+=(a,b)=>pickCast("player_story000_01",null);
+   button("Lucia").Click+=(a,b)=>pickCast("player_story000_00",null);
    button("Mandy").Click+=(a,b)=>pickCast("cs_mandy",null);
    button("Viki").Click+=(a,b)=>pickCast("cs_vicki",null);
    button("Fav").Click+=(a,b)=>{castLetter.SelectedIndex=0;search.Clear();group.SelectedIndex=group.SelectedIndex==1?0:1;};
@@ -285,8 +309,29 @@ sealed partial class WardrobeController {
    var categories=(ComboBox)win.FindName("PresetGroup");
    var query=(TextBox)win.FindName("PresetQuery");
    var presets=(ListBox)win.FindName("Presets");
+   var clubFilter=(ComboBox)win.FindName("ClubFilter");
+   clubFilter.ItemsSource=new[]{"Všechny kluby"}.Concat(ClubRoles.Values.Select(x=>x[0]).Distinct()).ToArray();
+   clubFilter.SelectedIndex=0;
    var catalog=new List<ClosetSet>();
+   var clubRows=new List<ClosetSet>();
+   var clubIndex=OptionalCatalog("StripClub.tsv").Select(l=>l.Split('\t')).Where(f=>f.Length==4)
+    .GroupBy(f=>f[0]+"#"+f[1]).ToDictionary(g=>g.Key,g=>g.First());
    foreach(var actor in all.Where(p=>p.Source=="Local"&&!p.Group.StartsWith("Animals/")&&p.Group!="Mannequins"&&p.Group!="Arcade Games")){
+    string[] role;
+    if(ClubRoles.TryGetValue(actor.Id,out role)){
+     for(int i=0;i<actor.Count;i++){
+      string key=actor.Target+"#"+(i+1);
+      string[] meta;
+      bool known=clubIndex.TryGetValue(key,out meta);
+      string title=role[1]+"  ·  "+(i+1);
+      string detail=known?meta[3]:actor.Summary;
+      bool featured=actor.Target=="ped_0xc880f4cb"&&i==5;
+      if(featured)title="Síťované minišaty  ·  06";
+      clubRows.Add(new ClosetSet{Owner=preview,Hint="…",Actor=actor.Id,Target=actor.Target,Variant=i,Club=role[0],
+       Group=StripClub,Title=title,Info=role[0]+"  ·  "+(featured?"Nine1Nine":known?meta[2]:"Varianta "+(i+1)),
+       Details=detail+(known?"  ·  "+meta[2]:"")+"  ·  "+actor.Id});
+     }
+    }
     var kind=DressGroup(actor.Group);
     var info=kind+"  ·  "+actor.Group;
     foreach(var f in sets[actor.Id])
@@ -297,18 +342,24 @@ sealed partial class WardrobeController {
     }
    }
    catalog=catalog.OrderBy(f=>Alphabetical(f.Title),StringComparer.CurrentCultureIgnoreCase).ThenBy(f=>f.Actor).ToList();
-   categories.ItemsSource=new[]{"Všechny outfity","NPC","Práce","Příběhové postavy","Uniformy","Gangy a vězni","Sport a pláž"};
+   clubRows=clubRows.OrderBy(f=>f.Target=="ped_0xc880f4cb"&&f.Variant==5?0:1).ThenBy(f=>Alphabetical(f.Title),StringComparer.CurrentCultureIgnoreCase).ThenBy(f=>f.Club).ToList();
+   categories.ItemsSource=new[]{"Všechny outfity",StripClub,"NPC","Práce","Příběhové postavy","Uniformy","Gangy a vězni","Sport a pláž"};
    Action listSets=()=>{
     var words=query.Text.Split(new[]{' '},StringSplitOptions.RemoveEmptyEntries);
-    var rows=catalog.Where(f=>(categories.SelectedIndex==0||f.Group==(string)categories.SelectedItem)&&AtLetter(f.Title,presetLetter)&&words.All(word=>(f.Title+" "+f.Info+" "+f.Actor+" "+f.Key+" "+f.Details).IndexOf(word,StringComparison.OrdinalIgnoreCase)>=0)).ToList();
+    bool clubs=(string)categories.SelectedItem==StripClub;
+    clubFilter.Visibility=clubs?Visibility.Visible:Visibility.Collapsed;
+    var rows=(clubs?clubRows:catalog).Where(f=>(categories.SelectedIndex==0||f.Group==(string)categories.SelectedItem)
+     &&(!clubs||clubFilter.SelectedIndex<=0||f.Club==(string)clubFilter.SelectedItem)
+     &&AtLetter(f.Title,presetLetter)&&words.All(word=>SearchKey(f.Title+" "+f.Info+" "+f.Actor+" "+f.Key+" "+f.Details).Contains(SearchKey(word)))).ToList();
     if(presetOrder.SelectedIndex==1)rows.Reverse();
     presets.ItemsSource=rows;label("PresetTotal").Text=rows.Count==0?"Bez výsledků":rows.Count.ToString("N0");
     if(rows.Count>0)presets.ScrollIntoView(rows[0]);
    };
    presetOrder.SelectionChanged+=(s,e)=>listSets();presetLetter.SelectionChanged+=(s,e)=>listSets();
+   clubFilter.SelectionChanged+=(s,e)=>listSets();
    categories.SelectionChanged+=(s,e)=>listSets();
    query.TextChanged+=(s,e)=>listSets();
-   button("ClearPreset").Click+=(s,e)=>{presetLetter.SelectedIndex=0;query.Clear();};
+   button("ClearPreset").Click+=(s,e)=>{presetLetter.SelectedIndex=0;clubFilter.SelectedIndex=0;query.Clear();};
    presets.SelectionChanged+=(s,e)=>{
     var outfit=presets.SelectedItem as ClosetSet;
     if(outfit==null)return;

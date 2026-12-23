@@ -4,7 +4,7 @@ Kamovice combines the world viewer, the prop editor and collision export, effect
 
 ## Install, update or repair
 
-[Download Kamovice Preview 3.3 for Windows x64](https://github.com/Nazzgy/GtaMods/releases/tag/kamovice-preview-3.3). This release replaces the installer and keeps the Preview 3.2 application. The separate [Lucie preset](LuciaPreset/README.md) is optional.
+[Download Kamovice Preview 3.3 for Windows x64](https://github.com/Nazzgy/GtaMods/releases/tag/kamovice-preview-3.3). This release replaces the installer and keeps the Preview 3.2 application. The separate [Lucie preset](LuciaPreset/README.md) and [Lucia partner plugin](LuciaPreset/Lucia/README.md) are optional.
 
 1. Close Kamovice and run `Kamovice-Setup-x64.exe`. The Czech wizard installs for the current Windows user. No separate Inno Setup installation is needed.
 2. **Fresh install.** Keep the suggested location under `%LOCALAPPDATA%\Programs\Kamovice`, enter a new path or select an empty writable folder. This is the actual destination. An existing empty folder named Kamovice is valid.
@@ -24,6 +24,16 @@ Start `Kamovice/Studio/Kamovice.exe`. The app uses .NET Framework 4.8 and a loca
 - **Efekty** displays particle textures and shader metadata. Textures are static previews. Ctrl+N opens another object or effects browser and Ctrl+K focuses search.
 - **Šatník** combines character selection, clothing and outfits. Material quality depends on available data. **Animace** includes animation previews, sequences and optional live monitoring.
 - The first world and effects loads build local indexes under `Studio/Local`. Keep the Studio folder together. Old projects can be copied into the adjacent Projects folder.
+
+## Wardrobe and Live on main
+
+The Preview 3.3 installer above predates these source changes. Build the current desktop app and readers together. Keep the matching [Motion add-on](../../mods/Motion/README.md) for Live.
+
+1. In **Šatník** use the person icon to choose an actor or a Jason / Lucia shortcut. Try the **Strip club** filter in the character or outfit list. Outfits can load their associated actor. Available previews depend on the local cast and LooksHD files.
+2. Select a body icon, then a category. Drag a panel by its handle and resize from the corner. Several panels can stay open. The grid adjusts to the available space. Left-click a compatible garment to equip it and right-click to remove it. Use **Na postavě** to inspect the current layers. Zoom with the wheel and drag to inspect the fit. Use the animation control for a moving preview.
+3. In **Tetování**, filter by body area or search by name or ID. Left-click a design to apply its catalog placement. Use **Přesunout** and drag over exposed skin or Shift-drag. **Původní místo** resets that design. Right-click removes it. Ctrl+right-click copies the ID.
+4. Open **Attachmenty** for equipment. In **Tašky** click a bag to see its variants. Choose a texture to remember it locally or right-click the selected variant to restore the first one. This preview does not edit the player's stash.
+5. For a live NPC open **Animace → Live** and use **Num \*** in offline gameplay. See [Live controls and restore](../../mods/Motion/README.md#live-editor). Wardrobe previews alone do not modify game saves.
 
 ## Remove an interior prop
 
@@ -88,6 +98,15 @@ Keep a feature's state in its own controller. Use `PageHost.Show` to attach a pa
 
 ## Build the desktop app
 
+Before compiling, obtain the Atlas source referenced [below](#build-atlas-and-the-installer) for its BCpack table. Use a matching external lookup directory for the game build. These generated inputs stay outside Git and are required for a full build. The Preview 3.3 installer alone does not supply them.
+
+| Input files in the lookup directory | Used by |
+| --- | --- |
+| LiveLooks.tsv, LivePieces.tsv | Live actor looks and layers |
+| Attachments.jsonl, BagCatalog.tsv | Equipment tiles and bag variants |
+| bag_materials.txt, bag_decals.txt, gear_styles.txt | Rust preview reader, paired with BagCatalog.tsv |
+| Tattoos.tsv, StripClub.tsv | Studio Library, staged with Engine/inkreader.exe |
+
 Supply Kamovice.png, Kamovice.ico, Club.jpg and ClubWide.png in an external artwork directory. Use Windows x64, Python 3.10+, .NET Framework 4.8 with WPF, Rust MSVC with the C++ build tools and Git. The interior editor was built with Rust 1.100.0. Blender is optional for export. Build into a fresh folder outside the checkout. The commands below use the game directory containing packs.rpf and anim.rpf.
 
 ```powershell
@@ -102,7 +121,9 @@ $env:CARGO_ENCODED_RUSTFLAGS = @(
     "--remap-path-prefix=$work=work", "--remap-path-prefix=$($work.Replace('\','/'))=work"
 ) -join [char]31
 $game = Read-Host "Game archive directory"
-python -I -B apps/Kamovice/build.py "$work/build" "$work/openRAGE" "$work/zcd_write.py" --game "$game" --art "$art"
+$catalogs = Read-Host "Wardrobe and Live lookup directory"
+$tables = Read-Host "Full path to Atlas crates/io/or-io/data/bcpack-tables.bin"
+python -I -B apps/Kamovice/build.py "$work/build" "$work/openRAGE" "$work/zcd_write.py" --game "$game" --art "$art" --tables "$tables" --catalogs "$catalogs"
 if ($LASTEXITCODE) { throw 'Kamovice build failed' }
 ```
 

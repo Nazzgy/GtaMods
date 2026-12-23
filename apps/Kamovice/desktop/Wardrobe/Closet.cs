@@ -19,11 +19,11 @@ sealed partial class WardrobeController {
   readonly Dictionary<string,Piece> changes=new Dictionary<string,Piece>();
   static readonly string[] Zones={"Hlava","Trup","Ruce","Nohy","Chodidla","Zápěstí"};
   static readonly string[][] Layers={
-   new[]{"Brýle","Náušnice","Sluchátka","Čepice","Helmy","Masky","Piercing","Účesy","Vousy"},
-   new[]{"Trička","Košile","Mikiny","Bundy","Spodní prádlo","Šaty","Náhrdelníky","Tašky","Tetování"},
+   new[]{"Brýle","Náušnice","Sluchátka","Čepice","Helmy","Masky","Piercing","Účesy","Vousy","Tetování"},
+   new[]{"Trička","Košile","Mikiny","Bundy","Spodní prádlo","Plavky","Šaty","Náhrdelníky","Tašky","Tetování"},
    new[]{"Prstýnky","Hodinky","Náramky","Rukavice","Nehty","Tetování"},
-   new[]{"Kalhoty","Šortky","Sukně","Spodní prádlo"},
-   new[]{"Obuv","Ponožky"},
+   new[]{"Kalhoty","Šortky","Sukně","Spodní prádlo","Tetování"},
+   new[]{"Obuv","Ponožky","Kotníkové řetízky","Nehty na nohou"},
    new[]{"Hodinky","Náramky","Prstýnky"}
   };
 
@@ -47,9 +47,14 @@ sealed partial class WardrobeController {
    return new Button{Content=child,ToolTip=title,Margin=new Thickness(5),Padding=new Thickness(0),Style=(Style)win.FindResource("GlassKey")};
   }
   static string Layer(Piece p){
+   var gear=GearOf(p);if(gear!=null)return gear.Group;
    string n=p.drawable??"",s=p.slot??"";
    if(n.StartsWith("piercings")||n.StartsWith("piercinginv")&&n.Contains("ear"))return "Náušnice";
+   if(n.StartsWith("swimsuit"))return "Plavky";
+   if(n.StartsWith("tapepasties")||n.StartsWith("bodicebustier")||n.StartsWith("lingerieteddy"))return "Spodní prádlo";
    if(n.StartsWith("helmet"))return "Helmy";
+   if(s.StartsWith("anklets"))return "Kotníkové řetízky";
+   if(s.StartsWith("toenails"))return "Nehty na nohou";
    if(s.StartsWith("rings"))return "Prstýnky";
    if(s.StartsWith("fingernails"))return "Nehty";
    if(s.StartsWith("specs")||s.StartsWith("shades")||s.StartsWith("goggles"))return "Brýle";
@@ -67,25 +72,51 @@ sealed partial class WardrobeController {
    }
   }
   static string Slot(Piece p){
+   var gear=GearOf(p);if(gear!=null)return gear.Mount;
    var name=Layer(p);
    if(name=="Helmy")return "Čepice";
    if(name=="Spodní prádlo")return p.slot=="bottom"?"prádlo dolní":"prádlo horní";
    if(p.slot=="top"||p.slot=="bottom"||p.slot=="outer")return p.slot;
    return name;
   }
+  // An outfit may have multiple pieces in one slot. Only hide the one clicked.
+  HashSet<Piece> removed=new HashSet<Piece>(),appliedRemoved=new HashSet<Piece>();
+  Piece Equipped(Piece part){
+   return worn.Keys.FirstOrDefault(p=>p==part||(p.drawable==part.drawable&&Slot(p)==Slot(part)
+    &&p.colour_tag==part.colour_tag&&GearKey(p)==GearKey(part)));
+  }
+  void TakeOff(Piece part){
+   if(person==null||choice.SelectedIndex<0||!ready||request!=null)return;
+   var on=Equipped(part);
+   if(on==null||Slot(on)==null)return;
+   var key=Slot(on);
+   Piece replacement;
+   if(changes.TryGetValue(key,out replacement)&&replacement==on){
+    changes.Remove(key);
+    foreach(var original in currentLook.outfits[choice.SelectedIndex].parts.Where(p=>Slot(p)==key))removed.Add(original);
+   }else removed.Add(on);
+   HideSwatch();
+   ReloadLook();
+  }
   Outfit Layered(Outfit original){
-   if(changes.Count==0)return original;
-   var pieces=original.parts.Where(p=>Slot(p)==null||!changes.ContainsKey(Slot(p)))
+   if(changes.Count==0&&removed.Count==0)return original;
+   var pieces=original.parts.Where(p=>!removed.Contains(p)&&(Slot(p)==null||!changes.ContainsKey(Slot(p))))
     .Concat(changes.Values.Where(p=>p!=null))
     .Where(p=>!(changes.ContainsKey("Šaty")&&(Slot(p)=="top"||Slot(p)=="bottom"))
       &&!(p.slot=="dress"&&(changes.ContainsKey("top")||changes.ContainsKey("bottom")))).ToArray();
    return new Outfit{label=original.label,parts=pieces};
   }
   void Wear(Piece p){
-   if(person==null||choice.SelectedIndex<0||!ready||Slot(p)==null)return;
+   if(person==null||choice.SelectedIndex<0||!ready||request!=null||Slot(p)==null||Equipped(p)!=null)return;
+   HideSwatch();
+   var hidden=removed.FirstOrDefault(part=>part==p||(Slot(part)==Slot(p)&&part.colour_tag==p.colour_tag&&GearKey(part)==GearKey(p)));
+   if(hidden!=null&&!changes.ContainsKey(Slot(p))&&!changes.ContainsKey("Šaty")&&Slot(p)!="Šaty"){
+    removed.Remove(hidden);ReloadLook();return;
+   }
    string key=Slot(p);
    if(key=="Šaty"){changes.Remove("top");changes.Remove("bottom");}
    if(key=="top"||key=="bottom")changes.Remove("Šaty");
+   removed.RemoveWhere(part=>Slot(part)==key);
    changes[key]=p;ReloadLook();
   }
   void ReloadLook(){
@@ -110,6 +141,16 @@ sealed partial class WardrobeController {
     markers.Add(mark);lines.Add(line);dots.Add(dot);
     anchors.Children.Add(line);anchors.Children.Add(dot);anchors.Children.Add(mark);
    }
+   tattooPane=new ZonePane(this);tattooPane.SetupInkTools();
+   panes.Add(tattooPane);
+   ((Button)win.FindName("TattooButton")).Click+=(s,e)=>{
+    if(tattooPane.Visible)tattooPane.CloseZone();else tattooPane.OpenInk("Vše");
+   };
+   gearPane=new ZonePane(this);
+   panes.Add(gearPane);
+   ((Button)win.FindName("AttachmentButton")).Click+=(s,e)=>{
+    if(gearPane.Visible)gearPane.CloseZone();else gearPane.OpenGear();
+   };
    win.KeyDown+=(s,e)=>{
     if(e.Handled||e.Key!=System.Windows.Input.Key.Escape)return;
     var active=panes.Where(p=>p.Visible).OrderByDescending(p=>p.Order).FirstOrDefault();
@@ -177,7 +218,7 @@ sealed partial class WardrobeController {
    var panel=panes[k];
    if(panel.Visible&&start==null)panel.CloseZone();else panel.OpenZone(k,start);
   }
-  sealed class ZonePane {
+  sealed partial class ZonePane {
    readonly Preview owner;
    readonly Grid win;
    readonly Canvas host;
@@ -185,7 +226,7 @@ sealed partial class WardrobeController {
    readonly Border options;
    readonly WrapPanel tabs;
    readonly UniformGrid products;
-   int pageIndex;
+
    string layer;
    CancellationTokenSource tiles;
    internal int Order{get{return Panel.GetZIndex(win);}}
@@ -203,19 +244,24 @@ sealed partial class WardrobeController {
     SetupWindow();
    Btn("CloseZone").Click+=(s,e)=>CloseZone();
 
-   Btn("PrevTiles").Click+=(s,e)=>{pageIndex--;RenderTiles();};
-   Btn("NextTiles").Click+=(s,e)=>{pageIndex++;RenderTiles();};
+   Btn("PrevTiles").Click+=(s,e)=>ChangePage(-1);
+   Btn("NextTiles").Click+=(s,e)=>ChangePage(1);
    Btn("UndoLayer").Click+=(s,e)=>{
-    if(!owner.ready)return;
-    if(layer=="Tetování")owner.ink=-1;
-    else foreach(var key in owner.changes.Where(k=>k.Value!=null&&Layer(k.Value)==layer).Select(k=>k.Key).ToArray())owner.changes.Remove(key);
+    if(BagCatalogOpen){if(bagKey==null)RenderTiles();else ShowBags(null);return;}
+    if(!owner.ready||owner.request!=null)return;
+    owner.removed.RemoveWhere(p=>Layer(p)==layer);
+    if(layer=="Tetování"){owner.ClearInk();RenderTiles();return;}
+    if(this==owner.gearPane){
+     if(owner.request!=null)return;
+     foreach(var gear in Equipment.Values.Where(g=>g.Group==layer))owner.changes.Remove(gear.Mount);
+    }else foreach(var key in owner.changes.Where(k=>k.Value!=null&&Layer(k.Value)==layer).Select(k=>k.Key).ToArray())owner.changes.Remove(key);
     owner.ReloadLook();
    };
 
    }
   Grid zoneBox;
   TextBox itemSearch;
-  CheckBox fitOnly;
+  CheckBox fitOnly,clubOnly;
   double? zx,zy;
   double zw=396,zh=650,categoryHeight=210;
   void PositionZone(){
@@ -225,10 +271,45 @@ sealed partial class WardrobeController {
    zoneBox.Height=Math.Min(layer==null?categoryHeight:zh,Math.Max(1,h-16));
    Canvas.SetLeft(zoneBox,Math.Max(8,Math.Min(zx??(w-zoneBox.Width-24),w-zoneBox.Width-8)));
    Canvas.SetTop(zoneBox,Math.Max(8,Math.Min(zy??78,h-zoneBox.Height-8)));
-   products.Columns=Math.Max(1,(int)((zoneBox.Width-55)/94));
+  }
+  // Keep the original item visible even across several consecutive resize events.
+  int anchor,capacity=1;
+  ScrollViewer viewport;
+  readonly System.Windows.Threading.DispatcherTimer resizeTimer=new System.Windows.Threading.DispatcherTimer{Interval=TimeSpan.FromMilliseconds(105)};
+  bool BagCatalogOpen {get{return this==owner.gearPane&&layer=="Tašky";}}
+  bool SingleBag {get{return BagCatalogOpen&&bagKey!=null&&BagSkin.All.Count(b=>b.Key==bagKey)==1;}}
+  int RowHeight {get{return layer=="Tetování"?117:BagCatalogOpen?(SingleBag?229:138):120;}}
+  int Columns {get{return SingleBag?1:Math.Max(1,(int)(viewport.ActualWidth/(BagCatalogOpen?110:96)));}}
+  int Capacity {get{return Columns*Math.Max(1,(int)(viewport.ActualHeight/RowHeight));}}
+  void ChangePage(int step){
+   anchor=Math.Max(0,anchor/capacity+step)*capacity;
+   RenderTiles();
+  }
+  IEnumerable<T> TilePage<T>(T[] items){
+   // The tab strip and the hint may wrap. Measure the actual space left between them and the pager.
+   win.UpdateLayout();
+   products.Columns=Columns;
+   capacity=Capacity;
+   anchor=Math.Min(anchor,Math.Max(0,items.Length-1));
+   int page=anchor/capacity;
+   int pages=Math.Max(1,(items.Length+capacity-1)/capacity);
+   Btn("PrevTiles").IsEnabled=page>0;
+   Btn("NextTiles").IsEnabled=page+1<pages;
+   Txt("PageNumber").Text=(page+1)+" / "+pages;
+   viewport.ScrollToTop();
+   return items.Skip(page*capacity).Take(capacity);
   }
   void SetupWindow(){
    zoneBox=win;itemSearch=(TextBox)win.FindName("ItemSearch");fitOnly=(CheckBox)win.FindName("FitOnly");
+   viewport=(ScrollViewer)win.FindName("TileViewport");
+   viewport.SizeChanged+=(s,e)=>{
+    resizeTimer.Stop();
+    if(Visible&&layer!=null&&win.IsEnabled)resizeTimer.Start();
+   };
+   resizeTimer.Tick+=(s,e)=>{
+    resizeTimer.Stop();
+    if(Visible&&layer!=null&&win.IsEnabled&&(capacity!=Capacity||products.Columns!=Columns))RenderTiles();
+   };
    screen.SizeChanged+=(s,e)=>PositionZone();
    foreach(string key in new[]{"ZoneGrip","ZoneRightSize","ZoneBottomSize","ZoneCornerSize"}){
     var thumb=(System.Windows.Controls.Primitives.Thumb)win.FindName(key);
@@ -246,19 +327,23 @@ sealed partial class WardrobeController {
     };
     thumb.MouseDoubleClick+=(s,e)=>{zx=zy=null;zw=396;zh=650;categoryHeight=210;PositionZone();};
    }
-   itemSearch.TextChanged+=(s,e)=>{if(layer!=null){pageIndex=0;RenderTiles();}};
-   fitOnly.Click+=(s,e)=>{if(layer!=null){pageIndex=0;RenderTiles();}};
+   itemSearch.TextChanged+=(s,e)=>{if(layer!=null){anchor=0;RenderTiles();}};
+   clubOnly=(CheckBox)win.FindName("ClubOnly");
+   clubOnly.Click+=(s,e)=>{if(layer!=null){anchor=0;RenderTiles();}};
+   fitOnly.Click+=(s,e)=>{if(layer!=null){anchor=0;RenderTiles();}};
    Btn("ClearItems").Click+=(s,e)=>itemSearch.Clear();
   }
 
   internal void Suspend(){
    if(tiles!=null){tiles.Cancel();tiles=null;}
-   products.Children.Clear();win.IsEnabled=false;
+   resizeTimer.Stop();products.Children.Clear();win.IsEnabled=false;
   }
   internal void Resume(){
    win.IsEnabled=true;if(Visible&&layer!=null)RenderTiles();
   }
   internal void CloseZone(){
+   if(this==owner.tattooPane)owner.EndMove();
+   resizeTimer.Stop();
    if(tiles!=null){tiles.Cancel();tiles=null;}
    zoneBox.Visibility=Visibility.Collapsed;layer=null;
    options.Visibility=Visibility.Collapsed;products.Children.Clear();owner.HideSwatch();
@@ -276,7 +361,7 @@ sealed partial class WardrobeController {
      if(zy.Value+categoryHeight+10<=top)break;
      if(zy.Value<top+other.ActualHeight+12)zy=top+other.ActualHeight+12;
     }
-    if(zy.Value+categoryHeight>screen.ActualHeight-8){
+    if(zy.Value+(this==owner.tattooPane||this==owner.gearPane?zh:categoryHeight)>screen.ActualHeight-8){
      int count=owner.panes.Count(p=>p.Visible);
      zx-=count*32;
      zy=174+count*54;
@@ -290,16 +375,35 @@ sealed partial class WardrobeController {
    tabs.Children.Clear();
    foreach(string name in Layers[k]){
     var b=new Button{Content=name,FontSize=12,Padding=new Thickness(9,6,9,6),Margin=new Thickness(0,0,5,5)};
-    b.Click+=(s,e)=>ChooseLayer(name);tabs.Children.Add(b);
+    b.Click+=(s,e)=>{
+     if(name=="Tetování"){
+      CloseZone();
+      owner.tattooPane.OpenInk(new[]{"Hlava","Tělo","Ruce","Nohy"}[k]);
+     }else ChooseLayer(name);
+    };tabs.Children.Add(b);
    }
    PositionZone();owner.FitView();if(start!=null)ChooseLayer(start);
   }
   void ChooseLayer(string name){
-   layer=null;itemSearch.Clear();layer=name;pageIndex=0;
+   layer=null;itemSearch.Clear();layer=name;anchor=0;
+   bagKey=null;
+   Btn("UndoLayer").Content="Obnovit";
+   if(this==owner.gearPane){
+    fitOnly.Visibility=name=="Tašky"?Visibility.Collapsed:Visibility.Visible;
+    Txt("ZoneName").Text="Attachmenty";
+    Txt("InkCaption").Text="Hledat podle názvu, modelu nebo ID";
+    Btn("UndoLayer").ToolTip="Vrátit původní výbavu v této kategorii";
+   }
    ((FrameworkElement)win.FindName("Pager")).Visibility=Visibility.Visible;
-   ((FrameworkElement)win.FindName("ItemFilter")).Visibility=name=="Tetování"?Visibility.Collapsed:Visibility.Visible;
+   ((FrameworkElement)win.FindName("ItemFilter")).Visibility=Visibility.Visible;
    PositionZone();
-   foreach(Button b in tabs.Children)b.Background=(string)b.Content==name?Paint(89,105,117):Paint(54,58,66);
+   foreach(Button b in tabs.Children){
+    bool active=(string)b.Content==name;
+    if(this==owner.gearPane){
+     b.Background=active?Paint(184,246,240):Paint(55,61,72);
+     b.Foreground=active?Paint(30,34,48):Paint(244,239,255);
+    }else b.Background=active?Paint(89,105,117):Paint(54,58,66);
+   }
    RenderTiles();
   }
 
@@ -310,27 +414,31 @@ sealed partial class WardrobeController {
    Btn("NextTiles").IsEnabled=Btn("PrevTiles").IsEnabled=false;
    Txt("PageNumber").Text="";Txt("ZoneHint").Text="Načítám díly…";
    try{
-    if(layer=="Tetování"){InkTiles();return;}
-    if(owner.index==null||owner.currentLook==null)return;
-    string fit=owner.currentLook.fit;
-    if(owner.extra==null){
-     var list=await Task.Run(()=>owner.Catalog(),token);
-     token.ThrowIfCancellationRequested();owner.extra=list;
-    }
+    if(layer=="Tetování"){await InkTiles(token);return;}
+    if(BagCatalogOpen){await BagTiles(token);return;}
+    if(owner.index==null||owner.currentLook==null||owner.choice.SelectedIndex<0||owner.choice.SelectedIndex>=owner.currentLook.outfits.Length)return;
+    bool gear=this==owner.gearPane;
+    string fit=BodyFit(owner.currentLook,owner.currentLook.outfits[owner.choice.SelectedIndex]);
+    if(owner.extra==null||owner.extra.IsFaulted)
+     owner.extra=Task.Run(()=>owner.Catalog().ToLookup(Layer));
+    var catalog=await owner.extra;
+    token.ThrowIfCancellationRequested();
     var own=owner.garments.Select(g=>g.Part).ToArray();
     string query=SearchKey(itemSearch.Text.Trim());
-    var all=own.Concat(owner.extra).Where(p=>Layer(p)==layer&&(fitOnly.IsChecked!=true||(FitTag(p)==fit||own.Contains(p)))&&
-     (query.Length==0||SearchKey(GarmentName(p)+" "+p.drawable+" "+p.item).Contains(query)))
+    IEnumerable<Piece> options=own.Concat(catalog[layer]);
+    if(clubOnly.IsChecked==true)options=ClubPieces.Value.Where(p=>{Item asset;return Resolve(owner.index,p,out asset);});
+    if(gear)options=options.Where(p=>GearOf(p)!=null).Concat(owner.worn.Keys.Where(p=>GearOf(p)!=null));
+    var all=options.Where(p=>Layer(p)==layer&&(fitOnly.IsChecked!=true||(FitTag(p)==fit||own.Contains(p)))&&
+     (query.Length==0||SearchKey(GarmentName(p)+" "+p.drawable+" "+p.item+" "+p.parents).Contains(query)))
      .GroupBy(p=>new{p.drawable,p.colour_tag,p.item}).Select(g=>g.First())
      .OrderByDescending(p=>FitTag(p)==fit).ThenBy(p=>p.drawable).ThenBy(p=>p.colour_tag).ToArray();
+    if(gear)all=all.GroupBy(GearKey).Select(g=>g.OrderByDescending(p=>!string.IsNullOrEmpty(p.colour_tag)).First())
+      .OrderByDescending(p=>FitTag(p)==fit).ThenByDescending(p=>p.item=="13939910").ThenByDescending(p=>p.drawable.StartsWith("holsterslegtactical")).ThenBy(GarmentName).ThenBy(p=>p.item).ToArray();
     int count=all.Length;
-    Txt("ZoneHint").Text=count==0?"Žádné odpovídající díly.":count+" variant   ·   Ostatní typy těla pouze k náhledu.";
-    if(count==0)return;
-    int pages=(count+11)/12;
-    pageIndex=Math.Min(pages-1,Math.Max(0,pageIndex));
-    Btn("PrevTiles").IsEnabled=pageIndex>0;Btn("NextTiles").IsEnabled=pageIndex+1<pages;
-    Txt("PageNumber").Text=(pageIndex+1)+" / "+pages;
-    foreach(var part in all.Skip(pageIndex*12).Take(12)){
+    Txt("ZoneHint").Text=count==0?"Žádné odpovídající díly.":count+" variant   ·   Levým přidáš, pravým sundáš.";
+    if(gear)Txt("ZoneHint").Text=count>0?"Počet dílů "+count+"   ·   Levým přidáš, pravým sundáš."+(fitOnly.IsChecked==true?"":"   ◇ Jen náhled"):
+     fitOnly.IsChecked==true?"Bez shody. Pro náhled dalších typů těla vypni Jen pro mě.":"Žádné odpovídající díly.";
+    foreach(var part in TilePage(all)){
      token.ThrowIfCancellationRequested();
      var title=GarmentName(part);
      bool fits=FitTag(part)==fit||own.Contains(part);
@@ -338,48 +446,50 @@ sealed partial class WardrobeController {
      var code=parts.Length>2?parts[2]:"";
      var labels=title.Split(new[]{"  ·  "},StringSplitOptions.None);
      var holder=new StackPanel();
-     var frame=new Grid{Width=76,Height=76};
+     var frame=new Grid{Width=76,Height=70};
      holder.Children.Add(frame);
      holder.Children.Add(new TextBlock{Text=(fits?"":"◇ ")+labels[0]+" "+code+"\n"+(labels.Length>1?labels[1]:FitTag(part)),Width=84,Height=31,TextWrapping=TextWrapping.NoWrap,FontSize=11,TextTrimming=TextTrimming.CharacterEllipsis,TextAlignment=TextAlignment.Center,Margin=new Thickness(0,4,0,0)});
-     var button=owner.Glass(title+"  ·  "+part.drawable+(fits?"":"  ·  Jen náhled"),holder);button.Margin=new Thickness(2);button.Padding=new Thickness(2,5,2,5);button.IsEnabled=false;
+     var button=owner.Glass(title+"  ·  "+part.drawable+(fits?"":"  ·  Jen náhled"),holder);button.Margin=new Thickness(2);button.Height=RowHeight-4;button.Padding=new Thickness(2,4,2,4);button.IsEnabled=false;
+     button.Tag=part;button.CommandParameter=fits;
+     if(gear){
+      var label=(TextBlock)holder.Children[1];
+      label.Text=(fits?"":"◇ ")+labels[0]+"\n"+(labels.Length>1?labels[1]:"ID "+part.item.ToUpperInvariant());
+     }
      products.Children.Add(button);
+     MarkTile(button,part);
+     string thumbKey=part.guid+"|"+part.colour_tag+"|"+GearKey(part);
+     BitmapSource snapshot;
+     if(!owner.thumbnails.TryGetValue(thumbKey,out snapshot)){
      Item item;Model3DGroup model=null;
      if(ResolveProduct(owner.index,part,out item)){
       await owner.gate.WaitAsync(token);
       try{
        token.ThrowIfCancellationRequested();
-       model=await Task.Run(()=>owner.worker.Build(item,part,token,false),token);
+       // A resize or search cancels the page. Let the current item finish so
+       // the worker does not have to reopen the game archives for the next page.
+       using(var limit=new CancellationTokenSource())
+       using(token.Register(()=>limit.CancelAfter(2500))){
+        model=await Task.Run(()=>owner.worker.Build(item,part,limit.Token,false),token);
+       }
       }catch(InvalidDataException){}finally{owner.gate.Release();}
      }
      token.ThrowIfCancellationRequested();
      if(model==null||model.Bounds.IsEmpty){frame.Children.Add(new TextBlock{Text="Bez náhledu",VerticalAlignment=VerticalAlignment.Center});continue;}
-     var thumb=new Image{Source=Snapshot(model,228,228,ProductAngle(part),1.06),Stretch=Stretch.Uniform};
+     snapshot=Snapshot(model,228,228,ProductAngle(part),1.06);
+     owner.RememberThumb(thumbKey,snapshot);
+     }
+     var thumb=new Image{Source=snapshot,Stretch=Stretch.Uniform};
      RenderOptions.SetBitmapScalingMode(thumb,BitmapScalingMode.HighQuality);
      frame.Children.Add(thumb);
      button.IsEnabled=true;
-     button.MouseEnter+=(s,e)=>owner.ShowSwatch(part,model);
-     button.MouseLeave+=(s,e)=>owner.HideSwatch();
-     button.Click+=(s,e)=>{
-      if(!owner.ready||!fits)return;
-      foreach(Button tile in products.Children)tile.Background=Paint(58,62,69);
-      button.Background=Paint(89,105,117);owner.Wear(part);
-     };
+     button.Click+=(s,e)=>{if(fits)owner.Wear(part);};
+     button.PreviewMouseRightButtonDown+=(s,e)=>{e.Handled=true;owner.TakeOff(part);};
     }
    }catch(OperationCanceledException){}
    catch(Exception e){if(!token.IsCancellationRequested)Txt("ZoneHint").Text=e.Message;}
    finally{if(tiles==source)tiles=null;source.Dispose();}
   }
 
-
-  void InkTiles(){
-   Txt("ZoneHint").Text="Motivy Kamovice   ·   Náhled na paži";
-   for(int i=0;i<Emblems.Length;i++){
-    int k=i;
-    var b=new Button{ToolTip=new[]{"Hvězda","Blesk","Koruna"}[i],Height=85,Content=new System.Windows.Shapes.Path{
-     Data=Geometry.Parse(Emblems[i]),Fill=Brushes.PaleTurquoise,Width=41,Height=45,Stretch=Stretch.Uniform}};
-    b.Click+=(s,e)=>{if(owner.ready){owner.ink=k;owner.ReloadLook();}};products.Children.Add(b);
-   }
-  }
 
   }
   static string CatalogSlot(string n){
@@ -398,14 +508,22 @@ sealed partial class WardrobeController {
    foreach(var slot in new[]{"watch","bracelet","gloves","piercing","hair","beard"})if(n.StartsWith(slot))return slot;
    return null;
   }
-  Piece[] extra;
+  Task<ILookup<string,Piece>> extra;
+  // Keep only small rendered thumbnails, never a second set of 3D models.
+  readonly Dictionary<string,BitmapSource> thumbnails=new Dictionary<string,BitmapSource>();
+  readonly Queue<string> thumbOrder=new Queue<string>();
+  void RememberThumb(string key,BitmapSource picture){
+   if(thumbnails.ContainsKey(key))return;
+   if(thumbOrder.Count>=160)thumbnails.Remove(thumbOrder.Dequeue());
+   thumbOrder.Enqueue(key);thumbnails.Add(key,picture);
+  }
   static string FitTag(Piece part){
    var f=part.drawable.Split('_');return f.Length<2?"":f[1];
   }
   Piece[] Catalog(){
    var result=new List<Piece>();
    var named=new HashSet<string>();
-   foreach(var piece in WardData.Value){
+   foreach(var piece in ExtraGear.Value.Concat(WardData.Value).Concat(ClubPieces.Value)){
     Item model;
     if(Layer(piece)==null||!Resolve(index,piece,out model))continue;
     result.Add(piece);named.Add(piece.drawable);
@@ -417,42 +535,5 @@ sealed partial class WardrobeController {
    }
    return result.ToArray();
   }
-  int ink=-1,armStart=-1,inkIndex=-1;
-  MeshGeometry3D inkMesh;
-  static readonly string[] Emblems={
-   "M10,0 L12,7 20,7 14,12 16,20 10,15 4,20 6,12 0,7 8,7 Z",
-   "M11,0 L2,12 9,12 6,22 19,7 12,7 16,0 Z",
-   "M0,4 L5,9 10,1 15,9 20,4 17,16 3,16 Z M3,18 H17 V20 H3 Z"
-  };
-  void AddInk(Model3DGroup target,List<MeshGeometry3D> posed){
-   if(ink<0||armStart<0||armStart>=moving.Count)return;
-   int best=-1;var dist=double.MaxValue;var center=new Point3D();
-   var goal=new Point3D(.30,-.06,.31);
-   for(int i=armStart;i<armEnd;i++){
-    var original=(MeshGeometry3D)moving[i].Geometry;
-    foreach(var p in original.Positions){
-     double d=(p-goal).LengthSquared;
-     if(d<dist){best=i;dist=d;center=p;}
-    }
-   }
-   if(best<0)return;
-   var mesh=(MeshGeometry3D)moving[best].Geometry;
-   var uv=new PointCollection(mesh.Positions.Count);
-   foreach(var p in mesh.Positions)uv.Add(new Point(.5+(p.X-center.X)*13,.5-(p.Z-center.Z)*13));
-   var triangles=new Int32Collection();var ids=mesh.TriangleIndices;
-   for(int j=0;j<ids.Count;j+=3){
-    var a=mesh.Positions[ids[j]];
-    if((a-center).Length>.13||a.Y>center.Y+.047)continue;
-    triangles.Add(ids[j]);triangles.Add(ids[j+1]);triangles.Add(ids[j+2]);
-   }
-   var drawing=new GeometryDrawing(new SolidColorBrush(Color.FromArgb(210,24,17,36)),null,Geometry.Parse(Emblems[ink]));
-   var brush=new DrawingBrush(drawing){ViewportUnits=BrushMappingMode.Absolute,Viewport=new Rect(0,0,1,1),TileMode=TileMode.None};
-   inkMesh=new MeshGeometry3D{Positions=mesh.Positions,TextureCoordinates=uv,TriangleIndices=triangles};
-   inkIndex=best;
-   var overlay=new GeometryModel3D(inkMesh,new DiffuseMaterial(brush));
-   overlay.Transform=new TranslateTransform3D(0,-.0012,0);
-   target.Children.Add(overlay);
-  }
-  int armEnd;
  }
 }

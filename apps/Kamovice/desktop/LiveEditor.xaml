@@ -1,0 +1,33 @@
+<UserControl xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Foreground="White">
+ <Border Background="#28203C" CornerRadius="14" Padding="14,12">
+  <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+   <StackPanel Margin="0,0,4,0">
+    <TextBlock FontSize="11" Foreground="#A1F7F1" FontWeight="SemiBold" Text="LIVE   /   VYBRANÁ POSTAVA"/>
+    <TextBlock Name="Actor" FontFamily="Georgia" FontSize="19" Margin="0,4,0,3" TextTrimming="CharacterEllipsis" Text="Vyber NPC"/>
+    <TextBlock Name="Status" TextWrapping="Wrap" Foreground="#E2CCE9" MinHeight="36" Text="Ve hře se podívej na postavu a stiskni * na numerické klávesnici."/>
+    <StackPanel Name="Controls" IsEnabled="False">
+     <TextBlock Text="Šatník" FontSize="15" FontWeight="SemiBold" Margin="0,6,0,5"/>
+     <ComboBox Name="Looks" MaxDropDownHeight="290" ToolTip="Sestavy vybrané postavy"/>
+     <Button Name="Wear" Content="Obléct sestavu" Margin="0,5,0,9"/>
+     <ComboBox Name="Layers" MaxDropDownHeight="195" ToolTip="Odnímatelné části současného oblečení"/>
+     <Button Name="Remove" Content="Sundat vybraný díl" Margin="0,5,0,8" ToolTip="Základní vrstva zůstane oblečená."/>
+     <Separator Background="#514562" Margin="0,4"/>
+     <DockPanel Margin="0,5,0,6">
+      <CheckBox Name="Loop" DockPanel.Dock="Right" Foreground="White" VerticalAlignment="Center" Content="Opakovat"/>
+      <TextBlock Text="Animace" FontSize="15" FontWeight="SemiBold"/>
+     </DockPanel>
+     <TextBlock Text="Hledat název nebo skupinu" FontSize="11" Foreground="#CBB8D9" Margin="0,0,0,4"/>
+     <TextBox Name="Query" MaxLength="85" Padding="7,5" ToolTip="Hledej podle názvu, skupiny nebo slovníku. Například tanec, wave, idle."/>
+     <TextBlock Name="Count" FontSize="11" Foreground="#CBB8D9" Margin="0,3,0,4" Text="Hledej název nebo skupinu"/>
+     <ComboBox Name="Clips" MaxDropDownHeight="260"/>
+     <UniformGrid Rows="1" Margin="0,6,0,10">
+      <Button Name="Play" Content="▶  Přehrát" Margin="0,0,3,0"/>
+      <Button Name="StopClip" Content="■  Zastavit" Margin="3,0,0,0"/>
+     </UniformGrid>
+     <Button Name="Restore" Content="Vrátit původní vzhled" Background="#B1F7F4" Foreground="#291C36" ToolTip="Zastaví i animaci spuštěnou z Live."/>
+    </StackPanel>
+    <TextBlock Margin="0,9,0,0" TextWrapping="Wrap" FontSize="11" Foreground="#CBB8D9" Text="Změny uvidíš i ve hře. Ukončením sledování se vrátí původní oblečení."/>
+   </StackPanel>
+  </ScrollViewer>
+ </Border>
+</UserControl>

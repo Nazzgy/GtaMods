@@ -30,8 +30,9 @@ class Asset {
  public static Asset Parse(Stream source,CancellationToken cancel){
   var a=new Asset();
   using(var r=new BinaryReader(new BufferedStream(source,262144))){
-   uint magic=r.ReadUInt32();if(magic!=0x314d4348&&magic!=0x324d4348&&magic!=0x334d4348&&magic!=0x344d4348&&magic!=0x354d4348&&magic!=0x364d4348&&magic!=0x374d4348)throw new InvalidDataException("Nepodporovaná verze náhledu HCM.");
-   bool layered=magic==0x374d4348;
+   uint magic=r.ReadUInt32();if(magic!=0x314d4348&&magic!=0x324d4348&&magic!=0x334d4348&&magic!=0x344d4348&&magic!=0x354d4348&&magic!=0x364d4348&&magic!=0x374d4348&&magic!=0x384d4348)throw new InvalidDataException("Nepodporovaná verze náhledu HCM.");
+   bool shared=magic==0x384d4348;
+   bool layered=shared||magic==0x374d4348;
    bool mix=magic==0x354d4348;
    int count=Bound(r.ReadInt32(),8192),indices=0;
    for(int m=0;m<count;m++){
@@ -52,8 +53,18 @@ class Asset {
     Brush brush=new SolidColorBrush(Color.FromRgb((byte)(rgb>>16),(byte)(rgb>>8),(byte)rgb));
     SpecularMaterial[] highlights=null;
     if(layered||mix||magic==0x324d4348||magic==0x334d4348||magic==0x344d4348||magic==0x364d4348){
-     int tw=Bound(r.ReadInt32(),2048);
-     if(tw>0){
+     int tw=r.ReadInt32();
+     if(shared&&tw==-1){
+      // A repeated material keeps its own UVs and shares the decoded bitmaps.
+      int previous=Bound(r.ReadInt32(),m-1);
+      var part=a.Parts[previous];
+      brush=((DiffuseMaterial)part.Shape.Material).Brush;
+      if(!(brush is ImageBrush))throw new InvalidDataException("Neplatný odkaz na texturu.");
+      highlights=part.Highlights;
+      var uv=new PointCollection(n);
+      for(int k=0;k<n;k++)uv.Add(new Point(Num(r),Num(r)));
+      geo.TextureCoordinates=uv;
+     }else if(Bound(tw,2048)>0){
       int th=Bound(r.ReadInt32(),2048);
       byte[] raw=r.ReadBytes(checked(tw*th*4));
       if(raw.Length!=tw*th*4||th==0)throw new InvalidDataException("Textura je neúplná.");

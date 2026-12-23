@@ -103,11 +103,12 @@ sealed partial class WardrobeController {
    }
    var outfit=look.outfits[variant<look.outfits.Length?variant:0];
    var model=new Model3DGroup();Item body;
+   var fit=BodyFit(look,outfit);
    portraitReader.BeginOutfit(outfit);
    portraitReader.bodyRig=portraitIndex.TryGetValue(ReferenceName(look,outfit),out body)?body.Id:null;
    foreach(var part in VisibleParts(outfit)){
     token.ThrowIfCancellationRequested();
-    Item item;if(!Resolve(portraitIndex,part,out item))continue;
+    Item item;if(!ResolveWorn(portraitIndex,part,fit,out item))continue;
     var piece=portraitReader.Build(item,part,token);
     if(!piece.Bounds.IsEmpty)model.Children.Add(piece);
    }

@@ -2,7 +2,7 @@
   "schema": "gtamods.project.v2",
   "name": "Motion",
   "kind": "luau",
-  "version": "1.6.0",
+  "version": "1.7.0",
   "author": "GtaMods contributors",
   "compatibility": {
     "game": "1.0.2.1",

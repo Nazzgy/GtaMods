@@ -14,6 +14,7 @@ sealed partial class WardrobeController {
  sealed partial class Preview {
   static string GarmentName(Piece p){
    string name=p.drawable.Split('_')[0];
+   var gear=GearOf(p);if(gear!=null)name=gear.Title;
    switch(name){
     case "tanktopcropped":name="Krátké tílko";break;
     case "shortsjeans":name="Džínové šortky";break;
@@ -67,7 +68,7 @@ sealed partial class WardrobeController {
   Button Btn(string name){return (Button)win.FindName(name);}
   void ResetWard(){
    HideSwatch();
-   armStart=-1;inkMesh=null;StopMotion();ready=false;rig=null;meshKeys.Clear();moving.Clear();bodyMeshes.Clear();heads.Clear();
+   inkSurfaces.Clear();StopMotion();ready=false;rig=null;meshKeys.Clear();moving.Clear();bodyMeshes.Clear();heads.Clear();
    garments=new Garment[0];categories.ItemsSource=null;inventory.ItemsSource=null;UpdatePlay();
   }
   void Inventory(Look look){
@@ -109,7 +110,7 @@ sealed partial class WardrobeController {
   readonly Dictionary<int,BodyNormals> bodyMeshes=new Dictionary<int,BodyNormals>();
   Model3DGroup playingPose;
   void Track(Piece piece,Item item,Model3DGroup group){
-   if(piece.slot=="body upper"){armStart=moving.Count;armEnd=armStart+group.Children.Count;}
+
    if(new[]{"Brýle","Masky","Sluchátka"}.Contains(Layer(piece))){heads.Add(group);return;}
    switch(piece.slot){
     case "head":case "hair":case "brows":case "beard":case "lashes":case "eyes":case "teeth":
@@ -213,6 +214,12 @@ sealed partial class WardrobeController {
     ((FrameworkElement)win.FindName("Browse")).Visibility=browse?Visibility.Visible:Visibility.Collapsed;
     inventory.ItemsSource=browse?garments.Where(g=>Category(g.Part)==(string)categories.SelectedItem).ToList():null;
    };
+   inventory.PreviewMouseRightButtonDown+=(s,e)=>{
+    var source=e.OriginalSource as DependencyObject;
+    var row=source==null?null:ItemsControl.ContainerFromElement(inventory,source) as ListBoxItem;
+    var g=row==null?null:row.Content as Garment;
+    if(g!=null){e.Handled=true;TakeOff(g.Part);}
+   };
    inventory.SelectionChanged+=(s,e)=>{
     var g=inventory.SelectedItem as Garment;if(g==null)return;
     categories.SelectedIndex=0;
@@ -243,7 +250,7 @@ sealed partial class WardrobeController {
   void StopMotion(){
    if(animation!=null){playingPose=null;poseBounds=Rect3D.Empty;offset=new Vector3D();zoom=1;pitch=.08;yaw=.22;FitView();}
    if(pending!=null){pending.Cancel();pending=null;}
-   runningClip=null;timer.Stop();elapsed.Reset();animation=null;playingPose=null;animated.Clear();head=null;
+   runningClip=null;timer.Stop();elapsed.Reset();animation=null;playingPose=null;animated.Clear();footPoses.Clear();head=null;
    transport.Visibility=Visibility.Collapsed;
    ((ModelVisual3D)view.Children[1]).Content=focus;
   }
@@ -270,12 +277,17 @@ sealed partial class WardrobeController {
      if(geo.Positions.Count!=asset.Parts[i].Base.Count)throw new InvalidDataException("Geometrie sestavy se liší.");
      var mesh=new MeshGeometry3D{TriangleIndices=geo.TriangleIndices,TextureCoordinates=geo.TextureCoordinates};
      pose.Children.Add(new GeometryModel3D(mesh,original.Material){BackMaterial=original.BackMaterial});
+     var flat=geo.GetValue(RestPositions) as Point3DCollection;
+     if(flat!=null){
+      footPoses[i]=Enumerable.Range(0,flat.Count).Where(k=>flat[k]!=geo.Positions[k])
+       .GroupBy(k=>LimbProfile.Segment(flat[k])).Select(g=>new ShapePose(flat,geo.Positions,g.ToArray())).ToArray();
+     }
      animated.Add(mesh);
     }
     head=new MatrixTransform3D();
     var face=new Model3DGroup{Transform=head};
     foreach(var group in heads)face.Children.Add(group);
-    pose.Children.Add(face);AddInk(pose,animated);
+    pose.Children.Add(face);
     animation=asset;playingPose=pose;
     var joints=asset.Joints[0];
     yaw=Math.Atan2(joints[9]-joints[12],joints[13]-joints[10])-Math.PI/2+.18;
@@ -284,6 +296,38 @@ sealed partial class WardrobeController {
    }catch(Exception e){if(!token.IsCancellationRequested){StopMotion();status.Text="Animaci nelze přehrát. "+e.Message;status.ToolTip=status.Text;}}
    finally{if(pending==source)pending=null;source.Dispose();}
   }
+  // Animation frames use the neutral mesh. Carry only the adjusted vertices
+  // with each limb segment using three points on that mesh as a local frame.
+  sealed class ShapePose {
+   readonly int a,b,c;
+   readonly int[] vertices;
+   readonly Vector3D[] offsets;
+   bool Frame(Point3DCollection p,out Vector3D x,out Vector3D y,out Vector3D z){
+    x=p[b]-p[a];z=Vector3D.CrossProduct(x,p[c]-p[a]);y=new Vector3D();
+    if(x.LengthSquared<1e-12||z.LengthSquared<1e-16)return false;
+    x.Normalize();z.Normalize();y=Vector3D.CrossProduct(z,x);return true;
+   }
+   internal ShapePose(Point3DCollection flat,Point3DCollection fitted,int[] affected){
+    vertices=affected;
+    if(vertices.Length<3)return;
+    a=vertices.OrderBy(i=>flat[i].Y).First();
+    b=vertices.OrderByDescending(i=>(flat[i]-flat[a]).LengthSquared).First();
+    c=vertices.OrderByDescending(i=>Vector3D.CrossProduct(flat[b]-flat[a],flat[i]-flat[a]).LengthSquared).First();
+    Vector3D x,y,z;if(!Frame(flat,out x,out y,out z))return;
+    offsets=new Vector3D[vertices.Length];
+    for(int k=0;k<vertices.Length;k++){
+     int i=vertices[k];var d=fitted[i]-flat[i];
+     offsets[k]=new Vector3D(Vector3D.DotProduct(d,x),Vector3D.DotProduct(d,y),Vector3D.DotProduct(d,z));
+    }
+   }
+   internal void Apply(Point3DCollection p){
+    Vector3D x,y,z;if(offsets==null||!Frame(p,out x,out y,out z))return;
+    for(int k=0;k<vertices.Length;k++){
+     var d=offsets[k];p[vertices[k]]+=x*d.X+y*d.Y+z*d.Z;
+    }
+   }
+  }
+  readonly Dictionary<int,ShapePose[]> footPoses=new Dictionary<int,ShapePose[]>();
   void DrawPose(){
    var a=animation;if(a==null)return;
    int frame=Math.Min(a.Data.Count-1,(int)Math.Round((elapsed.Elapsed.TotalSeconds%a.Duration)*a.Fps/a.Stride));
@@ -293,7 +337,9 @@ sealed partial class WardrobeController {
     var part=a.Parts[i];var positions=new Point3DCollection(part.Base.Count);
     int j=part.Start;
     for(int k=0;k<part.Base.Count;k++,j+=3)positions.Add(new Point3D(data[j],data[j+1],data[j+2]));
-    positions.Freeze();animated[i].Positions=positions;if(i==inkIndex&&inkMesh!=null)inkMesh.Positions=positions;
+    ShapePose[] feet;
+    if(footPoses.TryGetValue(i,out feet))foreach(var fit in feet)fit.Apply(positions);
+    positions.Freeze();animated[i].Positions=positions;
     BodyNormals normals;if(bodyMeshes.TryGetValue(i,out normals))animated[i].Normals=normals.Build(positions);
    }
    a.last=frame;

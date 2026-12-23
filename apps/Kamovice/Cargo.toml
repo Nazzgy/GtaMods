@@ -8,3 +8,7 @@ rage-rpf={path="openRAGE/crates/rage-rpf"}
 rage-formats={path="openRAGE/crates/rage-formats"}
 rage-resource={path="openRAGE/crates/rage-resource"}
 rage-core={path="openRAGE/crates/rage-core"}
+
+fast-bcpack="=0.2.0"
+thiserror="2"
+flate2="1"

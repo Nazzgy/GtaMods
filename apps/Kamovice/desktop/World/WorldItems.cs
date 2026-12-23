@@ -47,6 +47,8 @@ sealed partial class WorldWorkspace {
   public override string ToString(){return Name;}
  }
  static string ItemGroup(Item x){
+  if(x.Name.IndexOf("_bag_player_",StringComparison.OrdinalIgnoreCase)>=0 &&
+     BagSkin.All.Any(b=>b.Key==x.Id&&x.Name.EndsWith("_player_"+b.Model,StringComparison.OrdinalIgnoreCase)))return "Tašky";
   string s=x.Name.ToLowerInvariant();
   if(x.Group=="Nábytek"||s.Contains("chair")||s.Contains("sofa")||s.Contains("stool")||s.Contains("bench")||s.Contains("_desk")||s.Contains("_table"))return "Nábytek";
   if(s.Contains("lamp")||s.Contains("light")||s.Contains("neon"))return "Osvětlení";
@@ -174,7 +176,8 @@ sealed partial class WorldWorkspace {
   readonly bool effects;
   readonly CancellationTokenSource life=new CancellationTokenSource();
   CancellationTokenSource request;
-  readonly ComboBox group=new ComboBox();
+  readonly ComboBox group=new ComboBox(),bagPicker=new ComboBox();
+  bool updatingBags;
   readonly TextBox search=new TextBox();
   readonly ListBox list=new ListBox();
   readonly TextBlock count=new TextBlock(),headline=new TextBlock(),note=new TextBlock(),key=new TextBlock();
@@ -256,7 +259,20 @@ sealed partial class WorldWorkspace {
    panel.MouseMove+=(s,e)=>{if(!panel.IsMouseCaptured)return;var at=e.GetPosition(panel);yaw+=(at.X-mouse.X)*.012;elev=Math.Max(-1.48,Math.Min(1.48,elev+(at.Y-mouse.Y)*.012));mouse=at;Orbit();};
    panel.PreviewMouseWheel+=(s,e)=>{if(!fx&&mapIndex<0){zoom=Math.Max(.45,Math.Min(5,zoom*Math.Pow(1.13,e.Delta/120.0)));Orbit();e.Handled=true;}};
    panel.SizeChanged+=(s,e)=>Orbit();
-   Place(grid,headline,6);headline.TextTrimming=TextTrimming.CharacterEllipsis;headline.Foreground=Brushes.White;headline.FontWeight=FontWeights.SemiBold;headline.Margin=new Thickness(4,5,0,2);
+   var bagHeader=new DockPanel();Place(grid,bagHeader,6);
+   DockPanel.SetDock(bagPicker,Dock.Right);bagPicker.MinWidth=126;
+   bagPicker.ToolTip="Vzhled tašky v Kamovicích";bagPicker.Visibility=Visibility.Collapsed;
+   bagPicker.SelectionChanged+=(sender,ev)=>{
+    var skin=bagPicker.SelectedItem as BagSkin;
+    if(updatingBags||skin==null)return;
+    if(skin.Choose())SelectRow();
+    else{
+     updatingBags=true;bagPicker.SelectedItem=BagSkin.Selected((BagSkin[])bagPicker.ItemsSource);updatingBags=false;
+     note.Text="Volbu se nepodařilo uložit.";
+    }
+   };
+   bagHeader.Children.Add(bagPicker);bagHeader.Children.Add(headline);
+   headline.TextTrimming=TextTrimming.CharacterEllipsis;headline.Foreground=Brushes.White;headline.FontWeight=FontWeights.SemiBold;headline.Margin=new Thickness(4,5,0,2);
    var footer=new DockPanel();Place(grid,footer,7);
    var copy=Control("Kopírovat ID","Zkopírovat identifikátor vybrané položky",()=>{try{if(key.Text!="")Clipboard.SetText(key.Text);}catch(System.Runtime.InteropServices.COMException){count.Text="Schránka je zaneprázdněná."; }});
    DockPanel.SetDock(copy,Dock.Right);footer.Children.Add(copy);footer.Children.Add(key);key.VerticalAlignment=VerticalAlignment.Center;key.Margin=new Thickness(4,0,0,0);key.Foreground=Brushes.PaleTurquoise;
@@ -264,7 +280,7 @@ sealed partial class WorldWorkspace {
    search.TextChanged+=(s,e)=>{debounce.Stop();debounce.Start();};group.SelectionChanged+=(s,e)=>Filter();
    list.SelectionChanged+=(s,e)=>SelectRow();
    PreviewKeyDown+=(s,e)=>{
-    if(e.Key==Key.Escape&&!group.IsDropDownOpen){e.Handled=true;Close();}
+    if(e.Key==Key.Escape&&!group.IsDropDownOpen&&!bagPicker.IsDropDownOpen){e.Handled=true;Close();}
     if(Keyboard.Modifiers!=ModifierKeys.Control)return;
     if(e.Key==Key.K){search.Focus();search.SelectAll();e.Handled=true;}
     if(e.Key==Key.N){owner.OpenBrowser(fx);e.Handled=true;}
@@ -332,7 +348,13 @@ sealed partial class WorldWorkspace {
   async void SelectRow(){
    if(request!=null)request.Cancel();
    var r=list.SelectedItem as Record;
-   model.Content=null;headline.Text=r==null?"":r.Name;key.Text=r==null?"":r.Key;
+   var skins=BagSkin.All.Where(x=>r!=null&&r.Model!=null&&r.Key==x.Key&&r.Name.EndsWith("_player_"+x.Model,StringComparison.OrdinalIgnoreCase)).ToArray();
+   var bag=BagSkin.Selected(skins);
+   updatingBags=true;
+   bagPicker.Visibility=skins.Length>1?Visibility.Visible:Visibility.Collapsed;
+   bagPicker.ItemsSource=skins;bagPicker.SelectedItem=bag;
+   updatingBags=false;
+   model.Content=null;headline.Text=r==null?"":bag==null?r.Name:bag.Title;key.Text=r==null?"":r.Key;
    note.Text=r==null?"Žádná shoda. Změň kategorii nebo hledaný výraz.":r.Note;
    maps=new ImageSource[0];mapIndex=-1;scroll.ScrollToTop();
    if(r!=null&&r.Pictures!=null)maps=new ImageSource[r.Pictures.Length];
@@ -341,7 +363,7 @@ sealed partial class WorldWorkspace {
    var current=new CancellationTokenSource();request=current;
    try{
     note.Text="Načítám 3D náhled…";await Task.Delay(135,current.Token);
-    var asset=await Task.Run(()=>Asset.FetchCommand(StudioPaths.Root,"world "+r.Key,current.Token),current.Token);
+    var asset=await Task.Run(()=>Asset.FetchCommand(StudioPaths.Root,bag==null?"world "+r.Key:bag.Command,current.Token),current.Token);
     current.Token.ThrowIfCancellationRequested();asset.Mount();var bounds=asset.Group.Bounds;
     if(bounds.IsEmpty)throw new InvalidDataException("Prázdný model.");
     center=new Point3D(bounds.X+bounds.SizeX/2,bounds.Y+bounds.SizeY/2,bounds.Z+bounds.SizeZ/2);
