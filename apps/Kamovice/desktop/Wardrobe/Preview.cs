@@ -609,6 +609,7 @@ sealed partial class WardrobeController {
   internal async void Close(){
    closed=true;inkRevision++;if(portraitRequest!=null)portraitRequest.Cancel();else portraitReader.Dispose();CloseZone();HideSwatch();StopMotion();
    if(request!=null)request.Cancel();
+   if(person!=null&&!scene.Bounds.IsEmpty){controller.lastCast=person.Id;controller.KeepActor(person,scene);}
    await Task.Run(()=>inkReader.Dispose());await gate.WaitAsync();try{worker.Dispose();}finally{gate.Release();}
   }
   internal static int BestMatch(Outfit[] choices,string[] ids,out int hits){

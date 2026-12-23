@@ -14,6 +14,7 @@ sealed class Studio {
  readonly LiveMonitor live;
  readonly WardrobeController wardrobe;
  readonly WorldWorkspace world;
+ readonly GarageController garage;
  public Window Window {get{return pages.Window;}}
 
  public Studio(StudioPaths paths,LibrarySession library){
@@ -27,8 +28,11 @@ sealed class Studio {
   animation=new AnimationController(pages,paths,library);
   wardrobe=new WardrobeController(pages,library,ShowLivePage);
   world=new WorldWorkspace(pages,paths,library);
+  world.EffectActor=token=>wardrobe.ActorForEffects(wardrobe.LastCast??"cs_"+animation.ActorId,token);
+  world.ChangeActor=()=>Navigate(Section.Wardrobe);
+  garage=new GarageController(pages,paths,library);
 
-  animation.ActorChanged+=wardrobe.ResetSelection;
+  animation.ActorChanged+=()=>{if(pages.Selected==Section.Animation)wardrobe.ResetSelection();};
   animation.CharacterRequested+=id=>wardrobe.Open(id);
   Bind("Blender",live.OpenMonitor);
   Bind("Atlas",()=>world.OpenWorkspace(false));
@@ -57,6 +61,7 @@ sealed class Studio {
  void Navigate(Section section){
   switch(section){
    case Section.Animation: animation.OpenClips();break;
+   case Section.Garage: garage.Open();break;
    case Section.World: world.OpenWorkspace(true);break;
    case Section.Projects: world.OpenLanding();break;
    case Section.Effects: world.OpenEffects();break;
@@ -77,6 +82,8 @@ sealed class Studio {
   TextBox field;
   switch(pages.Selected){
    case Section.Animation: field=animation.SearchBox;break;
+   case Section.Effects: field=world.EffectSearch;break;
+   case Section.Garage: field=garage.SearchBox;break;
    case Section.Wardrobe: field=wardrobe.SearchBox();break;
    case Section.World:
    case Section.Projects: field=world.SearchBox();break;

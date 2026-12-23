@@ -7,7 +7,7 @@ using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Shell;
 
-enum Section { Animation, World, Wardrobe, Characters, Blender, Live, Settings, Projects, Effects }
+enum Section { Animation, World, Wardrobe, Characters, Blender, Live, Settings, Projects, Effects, Garage }
 
 // The host owns the WPF tree and page lifetime. Feature controllers own page content.
 sealed class PageHost {
@@ -98,7 +98,7 @@ sealed class PageHost {
   w.Title="Kamovice";
   var shell=ViewResources.LoadView<DockPanel>("Shell.xaml");var outer=new Grid();w.Content=outer;
   header=(Grid)shell.FindName("Header");shell.Children.Remove(header);header.VerticalAlignment=VerticalAlignment.Top;
-  outer.SizeChanged+=(s,e)=>{double z=Math.Max(.8,Math.Min(1.6,Math.Min(w.ActualWidth/1480,w.ActualHeight/825)));header.LayoutTransform=new ScaleTransform(z,z);chrome.CaptionHeight=62*z-6;if(pages.Margin.Top>0)pages.Margin=new Thickness(20,100*z,20,18);};outer.Children.Add(pages);outer.Children.Add(header);Frame(false);
+  outer.SizeChanged+=(s,e)=>{double z=Math.Max(.65,Math.Min(1.6,Math.Min(w.ActualWidth/1580,w.ActualHeight/825)));header.LayoutTransform=new ScaleTransform(z,z);chrome.CaptionHeight=62*z-6;if(pages.Margin.Top>0)pages.Margin=new Thickness(20,100*z,20,18);};outer.Children.Add(pages);outer.Children.Add(header);Frame(false);
   var logo=(Border)shell.FindName("Logo");
   var navigation=(Border)shell.FindName("Navigation");
   var actions=(Border)shell.FindName("WindowActions");
@@ -135,8 +135,8 @@ sealed class PageHost {
   outer.Background=w.Background;
   w.Background=ViewResources.Ink;
   var menu=(StackPanel)shell.FindName("Sections");
-  var labels=new[]{"Animace","Svět","Šatník","Postavy","Blender","Ze hry","Nastavení","Projekty","Efekty"};
-  var icons=new[]{"M1,3 H17 V15 H1 Z M7,6 L12,9 7,12 Z","M9,1 A8,8 0 1 1 8.99,1 M1,9 H17 M9,1 Q2,9 9,17 Q16,9 9,1","M9,1 A3,3 0 1 1 8.99,1 M2,16 Q3,8 9,10 L16,16 Z","M6,2 Q9,6 12,2 L17,5 15,9 13,8 V17 H5 V8 L3,9 1,5 Z","M1,7 H7 L3,3 M7,7 L2,12 M7,7 L12,4 L7,1 M12,4 C21,5 19,17 11,17 C3,17 3,6 12,4 M14,11 A3,3 0 1 1 8,11 A3,3 0 1 1 14,11","M2,2 H16 V16 H2 Z","M1,5 H4 M9,5 H17 M1,13 H10 M15,13 H17 M6.5,2.5 A2.5,2.5 0 1 1 6.49,2.5 M12.5,10.5 A2.5,2.5 0 1 1 12.49,10.5","M1,4 Q1,3 2,3 H7 L9,5 H16 Q17,5 17,6 V14 Q17,15 16,15 H2 Q1,15 1,14 Z M1,7 H17","M7,2 Q7,9 1,10 Q7,11 7,17 Q8,11 14,10 Q8,9 7,2 Z M14,0 V6 M11,3 H17 M15,13 V17 M13,15 H17"};
+  var labels=new[]{"Animace","Svět","Šatník","Postavy","Blender","Ze hry","Nastavení","Projekty","Efekty","Garáž"};
+  var icons=new[]{"M1,3 H17 V15 H1 Z M7,6 L12,9 7,12 Z","M9,1 A8,8 0 1 1 8.99,1 M1,9 H17 M9,1 Q2,9 9,17 Q16,9 9,1","M9,1 A3,3 0 1 1 8.99,1 M2,16 Q3,8 9,10 L16,16 Z","M6,2 Q9,6 12,2 L17,5 15,9 13,8 V17 H5 V8 L3,9 1,5 Z","M1,7 H7 L3,3 M7,7 L2,12 M7,7 L12,4 L7,1 M12,4 C21,5 19,17 11,17 C3,17 3,6 12,4 M14,11 A3,3 0 1 1 8,11 A3,3 0 1 1 14,11","M2,2 H16 V16 H2 Z","M1,5 H4 M9,5 H17 M1,13 H10 M15,13 H17 M6.5,2.5 A2.5,2.5 0 1 1 6.49,2.5 M12.5,10.5 A2.5,2.5 0 1 1 12.49,10.5","M1,4 Q1,3 2,3 H7 L9,5 H16 Q17,5 17,6 V14 Q17,15 16,15 H2 Q1,15 1,14 Z M1,7 H17","M7,2 Q7,9 1,10 Q7,11 7,17 Q8,11 14,10 Q8,9 7,2 Z M14,0 V6 M11,3 H17 M15,13 V17 M13,15 H17","M1,13 V8 L3,7 5,3 H13 L15,7 17,8 V13 H1 Z M3,13 V16 M15,13 V16 M3,7 H15 M4,10 H6 M12,10 H14"};
   for(int i=0;i<labels.Length;i++){
    Section section=(Section)i;
    var contentRow=new StackPanel{Orientation=Orientation.Horizontal};
@@ -144,12 +144,13 @@ sealed class PageHost {
    icon.SetBinding(System.Windows.Shapes.Shape.StrokeProperty,new System.Windows.Data.Binding("Foreground"){RelativeSource=new System.Windows.Data.RelativeSource(System.Windows.Data.RelativeSourceMode.FindAncestor,typeof(Button),1)});
    contentRow.Children.Add(icon);
    contentRow.Children.Add(new TextBlock{Text=labels[i],FontSize=16});
-   var b=new Button{Content=contentRow,Margin=new Thickness(1),Padding=new Thickness(10,6,10,6)};
+   var b=new Button{Content=contentRow,Margin=new Thickness(1),Padding=new Thickness(7,6,7,6)};
    if(section==Section.Wardrobe)b.ToolTip="Postavy a šatník";
    if(section==Section.Live||section==Section.Characters)b.Visibility=Visibility.Collapsed;
    b.Click+=(s,e)=>navigate(section);
-   if(section==Section.Effects)b.ToolTip="Efekty GTA VI · nové okno";
+   if(section==Section.Effects)b.ToolTip="Efekty na postavě  ·  Ctrl + K";
    if(section==Section.Effects||section==Section.Projects)menu.Children.Insert(2,b);
+   else if(section==Section.Garage)menu.Children.Insert(5,b);
    else menu.Children.Add(b);
    sections[i]=b;
   }

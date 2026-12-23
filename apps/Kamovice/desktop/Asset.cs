@@ -10,6 +10,7 @@ using System.Windows.Media;
 using System.Windows.Media.Media3D;
 
 class Part {
+ public uint MaterialTone;
  public SpecularMaterial[] Highlights;
  public Point3DCollection Base;public MeshGeometry3D Mesh;public GeometryModel3D Shape;public int Start;
 }
@@ -96,7 +97,7 @@ class Asset {
     }
     var mat=new DiffuseMaterial(brush);
     var shape=new GeometryModel3D(geo,mat){BackMaterial=mat}; shape.Freeze();
-    a.Parts.Add(new Part{Start=a.Size*3,Base=pos,Shape=shape,Highlights=highlights});a.Size+=n;indices+=ni;
+    a.Parts.Add(new Part{Start=a.Size*3,Base=pos,Shape=shape,MaterialTone=rgb,Highlights=highlights});a.Size+=n;indices+=ni;
    }
    if(a.Size==0||indices==0)throw new InvalidDataException("Model neobsahuje geometrii.");
    if(mix){

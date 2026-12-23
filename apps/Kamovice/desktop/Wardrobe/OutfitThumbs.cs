@@ -12,7 +12,7 @@ using System.Windows.Media.Media3D;
 
 sealed partial class WardrobeController {
  sealed partial class Preview {
-  static IEnumerable<Piece> VisibleParts(Outfit outfit){
+  internal static IEnumerable<Piece> VisibleParts(Outfit outfit){
    return Slots.SelectMany(slot=>outfit.parts.Where(o=>o.slot==slot&&!string.IsNullOrEmpty(o.drawable)))
     .Concat(outfit.parts.Where(o=>!Slots.Contains(o.slot)&&Layer(o)!=null&&!string.IsNullOrEmpty(o.drawable)));
   }

@@ -1,0 +1,190 @@
+<UserControl xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Foreground="White">
+ <UserControl.Resources>
+  <Style x:Key="ShelfCard" TargetType="Button">
+   <Setter Property="Cursor" Value="Hand"/>
+   <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
+    <Border Name="Shell" Background="{TemplateBinding Background}" CornerRadius="12" Padding="{TemplateBinding Padding}">
+     <ContentPresenter VerticalAlignment="Center" HorizontalAlignment="Stretch"/>
+    </Border>
+    <ControlTemplate.Triggers>
+     <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Shell" Property="Background" Value="#604878"/></Trigger>
+     <Trigger Property="IsPressed" Value="True"><Setter TargetName="Shell" Property="Opacity" Value=".72"/></Trigger>
+    </ControlTemplate.Triggers>
+   </ControlTemplate></Setter.Value></Setter>
+  </Style>
+<Style x:Key="GlassKey" TargetType="Button"><Setter Property="Cursor" Value="Hand"/><Setter Property="Foreground" Value="#F2F4F7"/><Setter Property="Background" Value="#D842454D"/><Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
+<Border Name="Glass" CornerRadius="10" Background="{TemplateBinding Background}" BorderBrush="#929FAAB6" BorderThickness="1.25" Padding="{TemplateBinding Padding}"><Grid><Border CornerRadius="9" Margin="-1" IsHitTestVisible="False"><Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#1CFFFFFF"/><GradientStop Color="#17000000" Offset="1"/></LinearGradientBrush></Border.Background></Border><ContentPresenter VerticalAlignment="Center" HorizontalAlignment="Center"/></Grid></Border>
+<ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Glass" Property="Background" Value="#E663737E"/></Trigger><Trigger Property="IsPressed" Value="True"><Setter TargetName="Glass" Property="Opacity" Value=".72"/></Trigger></ControlTemplate.Triggers>
+</ControlTemplate></Setter.Value></Setter></Style>
+  <Style x:Key="panel" TargetType="Border">
+   <Setter Property="Background" Value="#F41E1731"/><Setter Property="CornerRadius" Value="19"/>
+   <Setter Property="Padding" Value="15"/><Setter Property="BorderBrush" Value="#36F1DFFF"/><Setter Property="BorderThickness" Value="1"/>
+  </Style>
+  <Style x:Key="caption" TargetType="TextBlock">
+   <Setter Property="Foreground" Value="#ABF5ED"/><Setter Property="FontSize" Value="12"/><Setter Property="FontWeight" Value="SemiBold"/>
+   <Setter Property="Margin" Value="2,6,0,7"/>
+  </Style>
+  <Style x:Key="title" TargetType="TextBlock">
+   <Setter Property="FontFamily" Value="Georgia"/><Setter Property="FontSize" Value="23"/><Setter Property="Margin" Value="1,0,0,9"/>
+   <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
+  </Style>
+ </UserControl.Resources>
+ <DockPanel>
+  <Border DockPanel.Dock="Top" Style="{StaticResource panel}" Padding="16,6" Margin="0,0,0,10">
+   <DockPanel>
+    <TextBlock Text="Garáž" FontFamily="Georgia" FontSize="23" VerticalAlignment="Center" Margin="0,0,22,0" />
+    <Button Name="Workshop" Content="Dílna" Padding="18,7"/>
+    <Button Name="Build" ToolTip="Obchod s výbavou a vytvoření vozu" Content="Obchod" Padding="16,7" Margin="5,0,0,0"/>
+    <Button Name="Live" Content="Živě ve hře" Padding="18,7" Margin="5,0,12,0"/>
+    <TextBlock Name="Intro" VerticalAlignment="Center" Foreground="#DFD5EC" TextTrimming="CharacterEllipsis" HorizontalAlignment="Right"/>
+   </DockPanel>
+  </Border>
+  <Grid>
+   <Grid Name="StudioView">
+    <Grid.ColumnDefinitions><ColumnDefinition Width="21*" MinWidth="205" MaxWidth="340"/><ColumnDefinition Width="49*"/><ColumnDefinition Width="30*" MinWidth="283" MaxWidth="660"/></Grid.ColumnDefinitions>
+    <Border Style="{StaticResource panel}">
+     <DockPanel>
+      <StackPanel DockPanel.Dock="Top">
+       <TextBlock Text="Vozidla" Style="{StaticResource title}"/>
+       <UniformGrid Columns="2"><Button Name="Target" Content="Moje auto"/><Button Name="Donor" Content="Zdroj dílů" Margin="4,0,0,0"/></UniformGrid>
+       <ComboBox Name="ClassFilter" MinHeight="30" Margin="0,9,0,0" ToolTip="Třída vozu nebo kolekce"/>
+       <TextBlock Name="CarCount" Style="{StaticResource caption}" />
+       <TextBox Name="Query" ToolTip="Hledej název nebo model · Ctrl + K" MinHeight="32" Margin="0,0,0,9"/>
+      </StackPanel>
+      <ListBox Name="Cars" Background="Transparent" BorderThickness="0" ScrollViewer.HorizontalScrollBarVisibility="Disabled" VirtualizingPanel.VirtualizationMode="Recycling">
+       <ListBox.ItemTemplate><DataTemplate><TextBlock Text="{Binding}" Padding="5,6" TextTrimming="CharacterEllipsis"/></DataTemplate></ListBox.ItemTemplate>
+      </ListBox>
+     </DockPanel>
+    </Border>
+    <Border Grid.Column="1" Style="{StaticResource panel}" Margin="10,0">
+     <Border.Background><RadialGradientBrush RadiusX=".8" RadiusY=".66"><GradientStop Color="#FF544265"/><GradientStop Color="#FF211A34" Offset=".83"/><GradientStop Color="#FE181426" Offset="1"/></RadialGradientBrush></Border.Background>
+     <DockPanel>
+      <StackPanel DockPanel.Dock="Top">
+       <Button Name="Reset" Content="Výchozí pohled" HorizontalAlignment="Right" Margin="0,0,0,-34"/>
+       <TextBlock Text="3D  /  NÁHLED" Style="{StaticResource caption}" Margin="2,6,125,7"/>
+       <TextBlock Name="Headline" Style="{StaticResource title}" Margin="1,5,0,0"/>
+       <TextBlock Name="Info" TextWrapping="Wrap" Foreground="#D6CAEA" Margin="2,5" />
+       <WrapPanel HorizontalAlignment="Center" Margin="0,5">
+        <Button Name="Paint" ToolTip="Game paint a odstíny" Margin="2"><StackPanel Orientation="Horizontal"><Path Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" Data="M8 0 Q7 3 2 9 A7 7 0 1 0 14 9 Z M4 11 Q4 15 8 16 V14 Q6 14 6 11Z" Width="14" Height="16" Stretch="Uniform" Margin="0,0,6,0"/><TextBlock Text="Laky"/></StackPanel></Button>
+        <Button Name="Special" ToolTip="Unikátní verze, závodní a služební úpravy" Margin="2" Content="★  Specials"/>
+        <Button Name="AllParts" Content="Všechny díly" Margin="2"/>
+        <Button Name="ShowPins" Content="Skrýt ikony" Margin="2"/>
+       </WrapPanel>
+      </StackPanel>
+      <StackPanel DockPanel.Dock="Bottom">
+       <TextBlock HorizontalAlignment="Center" Text="Tažení otáčí  ·  Kolečko přiblíží" Foreground="#D6CAEA" Margin="0,4"/>
+       <WrapPanel HorizontalAlignment="Center">
+        <Button Name="Whole" Content="Auto" Margin="2"/><Button Name="Alone" Content="Jen díl" Margin="2"/>
+        <Button Name="Clear" Content="Sundat vše" Margin="2"/><Button Name="Save" Content="Uložit" Margin="2"/><Button Name="Load" Content="Otevřít" Margin="2"/>
+       </WrapPanel>
+       <ScrollViewer MaxHeight="76" VerticalScrollBarVisibility="Auto"><WrapPanel Name="Fitted" HorizontalAlignment="Center"/></ScrollViewer>
+       <TextBlock Name="Note" Margin="4,6" TextWrapping="Wrap" Foreground="#AEFAEB" TextAlignment="Center"/>
+      </StackPanel>
+      <Grid Name="Surface" Background="Transparent" ClipToBounds="True">
+       <Ellipse Height="58" VerticalAlignment="Bottom" Margin="20,0,20,10"><Ellipse.Fill><RadialGradientBrush><GradientStop Color="#810A0811"/><GradientStop Color="#000A0811" Offset="1"/></RadialGradientBrush></Ellipse.Fill></Ellipse>
+       <Viewport3D Name="Scene" IsHitTestVisible="False"/>
+       <Canvas Name="GaragePins" Visibility="Collapsed"/>
+      </Grid>
+     </DockPanel>
+    </Border>
+    <Border Name="Browse" Grid.Column="2" Style="{StaticResource panel}">
+     <DockPanel>
+      <StackPanel DockPanel.Dock="Top">
+       <DockPanel><Button Name="CloseParts" DockPanel.Dock="Right" Content="×" ToolTip="Zavřít díly" Padding="9,4"/><TextBlock Name="SourceTitle" Style="{StaticResource title}"/></DockPanel>
+       <TextBlock Name="PartSource" Style="{StaticResource caption}" TextTrimming="CharacterEllipsis"/>
+       <Button Name="ZoneBuild" Content="Otevřít v obchodě  →" Margin="0,0,0,7"/>
+       <ComboBox Name="Categories" MinHeight="32"/>
+       <TextBlock Name="Audio" TextWrapping="Wrap" MinHeight="0" Foreground="#FFD49F" Margin="0,5,0,0"/>
+       <TextBlock Name="PartCount" Style="{StaticResource caption}"/>
+       <TextBox Name="Filter" MinHeight="30" Margin="0,0,0,8" ToolTip="Filtrovat podle názvu dílu"/>
+      </StackPanel>
+      <DockPanel DockPanel.Dock="Bottom" Margin="0,9,0,0"><Button Name="Previous" Content="‹" Width="37" ToolTip="Předchozí strana"/><Button DockPanel.Dock="Right" Name="Next" Content="›" Width="37" ToolTip="Další strana"/><TextBlock Name="Page" VerticalAlignment="Center" HorizontalAlignment="Center"/></DockPanel>
+      <UniformGrid Name="Tiles"/>
+     </DockPanel>
+    </Border>
+    <Border Name="Configurator" Grid.Column="2" Style="{StaticResource panel}" Visibility="Collapsed">
+     <DockPanel>
+      <StackPanel DockPanel.Dock="Top">
+       <DockPanel Margin="0,0,0,8">
+        <Button Name="CloseBuild" DockPanel.Dock="Right" Content="×" ToolTip="Zavřít obchod" Padding="9,4"/>
+        <Button Name="ShopBack" Content="‹" Width="30" Padding="3" Margin="0,0,9,0" ToolTip="Všechny kategorie"/>
+        <TextBlock Name="BuildTitle" Style="{StaticResource title}" Margin="0" VerticalAlignment="Center" FontSize="21"/>
+       </DockPanel>
+       <StackPanel Name="Versions">
+        <TextBlock Text="Provedení vozu" Style="{StaticResource caption}" Margin="2,2,0,5"/>
+        <ComboBox Name="Version" MinHeight="30" DisplayMemberPath="Value" SelectedValuePath="Key" MaxDropDownHeight="320"/>
+       </StackPanel>
+       <Grid Name="ShopTabs" Margin="0,4,0,6">
+        <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition/></Grid.ColumnDefinitions>
+        <Button Name="Swatches" Content="Game paint" Margin="0,0,3,0"/>
+        <Button Name="Samples" Grid.Column="1" Content="Zkusit barvu" Margin="3,0,0,0"/>
+       </Grid>
+       <DockPanel Name="PaintFilters" Margin="0,0,0,6">
+        <Button DockPanel.Dock="Right" Name="ReadPalette" Content="Načíst ze hry" ToolTip="Načte a uloží všechny odstíny z běžící hry přes VISE" Padding="8,4" Margin="6,0,0,0"/>
+        <ComboBox Name="Finish" MinHeight="30"/>
+       </DockPanel>
+       <ComboBox Name="SectionFilter" MinHeight="30" Margin="0,0,0,6"/>
+       <Grid Name="ShopSearch" Margin="0,4,0,8">
+        <TextBox Name="OptionSearch" ToolTip="Hledej podle názvu nebo ID" MinHeight="31" Padding="8,4,32,4"/>
+        <TextBlock Name="SearchHint" IsHitTestVisible="False" VerticalAlignment="Center" Foreground="#CBBBD9" FontSize="12" Margin="10,0" Text="Hledat úpravu…"/>
+        <Button Name="ClearSearch" Content="×" Padding="6,2" Margin="3" HorizontalAlignment="Right" ToolTip="Vymazat hledání"/>
+       </Grid>
+       <TextBlock Name="ShopCount" Foreground="#A9ECE4" FontSize="12" Margin="2,2,0,7"/>
+      </StackPanel>
+      <StackPanel DockPanel.Dock="Bottom">
+       <DockPanel Name="Paging" Margin="0,6,0,0">
+        <Button Name="Inspect" Content="Ověřit díly" ToolTip="Zkontrolovat pozice úprav na této stránce v běžící hře" Padding="8,4"/>
+        <Button Name="BackBatch" Content="‹" Margin="5,0" Width="29"/>
+        <Button DockPanel.Dock="Right" Name="NextBatch" Content="›" Width="29"/>
+        <TextBlock Name="Batch" TextAlignment="Center" VerticalAlignment="Center"/>
+       </DockPanel>
+       <TextBlock Name="BuildStatus" TextWrapping="Wrap" Foreground="#DFD5EC" Margin="2,7" FontSize="12"/>
+       <DockPanel>
+        <Button Name="Basket" Padding="10,7" Margin="0,0,6,0" ToolTip="Projít vybranou výbavu a odebrat díly"/>
+        <Button Name="Spawn" Content="Vytvořit ve hře  →" Padding="4,8" ToolTip="Vytvoří nový vůz, až budeš ve hře pěšky mimo misi"/>
+       </DockPanel>
+      </StackPanel>
+      <ScrollViewer Name="ShopScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+       <StackPanel>
+        <TextBlock Name="EmptyShop" TextWrapping="Wrap" Foreground="#DBD1EB" Margin="4,10,6,10" Visibility="Collapsed"/>
+        <UniformGrid Name="Options" Columns="2"/>
+       </StackPanel>
+      </ScrollViewer>
+     </DockPanel>
+    </Border>
+
+   </Grid>
+   <Grid Name="GameView" Visibility="Collapsed">
+    <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="310"/><ColumnDefinition/></Grid.ColumnDefinitions>
+    <Border Style="{StaticResource panel}"><DockPanel>
+     <StackPanel DockPanel.Dock="Top">
+      <TextBlock Text="01  /  ZDROJ DÍLŮ" Style="{StaticResource caption}"/>
+      <TextBlock Name="DonorName" Style="{StaticResource title}"/>
+      <Button Name="ReadDonor" Content="Načíst auto, ve kterém sedím" Margin="0,0,0,10"/>
+      <ComboBox Name="SourceMode" Margin="0,0,0,8" SelectedIndex="0"><ComboBoxItem Content="Díly z načteného auta"/><ComboBoxItem Content="Policejní Hellfire · bez střešní rampy"/></ComboBox>
+     </StackPanel>
+     <ListBox Name="DonorParts" Background="Transparent" BorderThickness="0" ScrollViewer.HorizontalScrollBarVisibility="Disabled"/>
+    </DockPanel></Border>
+    <Border Grid.Column="1" Style="{StaticResource panel}" Margin="10,0"><ScrollViewer VerticalScrollBarVisibility="Auto"><StackPanel>
+     <TextBlock Text="Přenos dílu" Style="{StaticResource title}"/>
+     <TextBlock TextWrapping="Wrap" Text="Zastav jako řidič zdrojového auta a načti ho vlevo. Přesedni do svého vozu stejného modelu a načti ho vpravo. Vyber jeden díl ze seznamu." Foreground="#D8CFE8"/>
+     <TextBlock Text="VYBRANÝ DÍL" Style="{StaticResource caption}" Margin="0,18,0,7"/>
+     <TextBlock Name="Selection" TextWrapping="Wrap" Margin="0,0,0,12"/>
+     <Button Name="Copy" Content="Přenést na moje auto   →" MinHeight="39"/>
+     <Button Name="Undo" Content="Vrátit poslední změnu" Margin="0,8"/>
+     <TextBlock Name="Status" TextWrapping="Wrap" Foreground="#AEFAEB" Margin="0,12"/>
+     <TextBlock TextWrapping="Wrap" Text="Zdroj zůstává beze změny. Montáž probíhá přímo ve hře. Uložení vozu řeší hra." Foreground="#CBBBD9"/>
+    </StackPanel></ScrollViewer></Border>
+    <Border Grid.Column="2" Style="{StaticResource panel}"><DockPanel>
+     <StackPanel DockPanel.Dock="Top">
+      <TextBlock Text="02  /  MOJE AUTO" Style="{StaticResource caption}"/>
+      <TextBlock Name="TargetName" Style="{StaticResource title}"/>
+      <Button Name="ReadTarget" Content="Načíst můj vůz" Margin="0,0,0,10"/>
+     </StackPanel>
+     <Button DockPanel.Dock="Bottom" Name="Remove" Content="Sundat vybraný doplněk" Margin="0,9,0,0"/>
+     <ListBox Name="TargetParts" Background="Transparent" BorderThickness="0" ScrollViewer.HorizontalScrollBarVisibility="Disabled"/>
+    </DockPanel></Border>
+   </Grid>
+  </Grid>
+ </DockPanel>
+</UserControl>

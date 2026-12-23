@@ -22,7 +22,7 @@ STAGED = (
     "Engine/inkreader.exe", "Library/StripClub.tsv", "Library/Tattoos.tsv",
     "Engine/motionreader.exe", "Engine/motionparts.exe", "Engine/index.exe", "Engine/clips.exe",
     "Blender/Sequence.py", "Blender/ViseLive.py",
-    "VISE/scripts/KamoviceLive.luau", "VISE/scripts/MotionStudioPair.luau",
+    "VISE/scripts/KamoviceLive.luau", "VISE/scripts/KamoviceGarage.luau", "VISE/scripts/lib/kamovice_spawn.luau", "VISE/scripts/MotionStudioPair.luau",
     "VISE/scripts/MotionStudioPose.luau", "VISE/scripts/lib/interior_obj_remove.luau",
     "Library/hc_motion85.zcd", "Library/cliplist.tsv", "Library/models.tsv",
 )

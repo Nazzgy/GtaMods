@@ -23,7 +23,7 @@ class ComponentTests(unittest.TestCase):
     def test_features_compile_without_studio_or_sibling_controllers(self):
         common = [DESKTOP / name for name in ("PageHost.cs", "StudioPaths.cs", "ViewResources.cs", "Checks.cs")]
         preview = [DESKTOP / "Asset.cs", DESKTOP / "RigGeometry.cs", *LIBRARY]
-        for feature in ("Animation", "Wardrobe", "World", "LiveMonitor", "SettingsPage"):
+        for feature in ("Animation", "Wardrobe", "World", "Garage", "LiveMonitor", "SettingsPage"):
             with self.subTest(feature=feature):
                 folder = DESKTOP / feature
                 sources = [*preview, *sorted(folder.rglob("*.cs"))] if folder.is_dir() else [folder.with_suffix(".cs")]
@@ -32,7 +32,7 @@ class ComponentTests(unittest.TestCase):
                 if feature == "LiveMonitor":
                     sources.append(DESKTOP / "LiveEditor.cs")
                 # Only animation assigns Asset.Partner and Lead. Partial builds omit those writes.
-                warnings = ["/nowarn:0649"] if feature in ("World", "Wardrobe") else []
+                warnings = ["/nowarn:0649"] if feature in ("World", "Wardrobe", "Garage") else []
                 subprocess.run([*self.compiler, *warnings, "/target:library", f"/out:{feature}.dll", *common, *sources],
                                cwd=self.root, timeout=60, check=True)
 

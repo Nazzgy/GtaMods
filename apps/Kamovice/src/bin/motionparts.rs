@@ -247,6 +247,64 @@ fn shaded_detail(base: (u32,u32,Vec<u8>), detail: (u32,u32,Vec<u8>), strength:f3
     }
     (w,h,color)
 }
+// A tiny material control tile can coexist with a full-size diffuse print.
+// Do not substitute linear masks or normals for the color sampler.
+fn prefer_vehicle_print(layer: Option<(u32, u32)>, color: Option<(u32, u32)>, format: Option<u32>) -> bool {
+    matches!(layer, Some((1..=4, 1..=4)))
+        && matches!(color, Some((16.., 16..)))
+        && matches!(format, Some(29 | 72 | 75 | 78 | 99))
+}
+
+// Surface IDs share a single draw. Keep the original texture coordinates
+// but separate the finish groups for the WPF material preview. The groups
+// approximate the exterior, trim and running gear of the preview model.
+fn surface_group(id: u8) -> u8 {
+    match id {
+        0..=5 | 9 | 59..=62 | 69 | 71 | 73 => 0,
+        18 | 22 | 23 | 31 | 120 | 124 => 1,
+        _ => 2,
+    }
+}
+
+fn vehicle_surfaces(d: &mut rage_formats::drawable::Drawable) -> ResultT<()> {
+    use rage_formats::drawable::Mesh;
+    for mesh in std::mem::take(&mut d.meshes) {
+        let n = mesh.positions.len();
+        if mesh.shading.len() != n || n == 0 || mesh.indices.len() % 3 != 0
+            || d.shaders.get(usize::from(mesh.shader)).map(|s| s.name_hash) != Some(0x4aa38282) {
+            d.meshes.push(mesh);
+            continue;
+        }
+        let mut groups: [Mesh; 3] = Default::default();
+        let mut indices = vec![[None; 3]; n];
+        for triangle in mesh.indices.chunks_exact(3) {
+            let first = mesh.shading.get(usize::try_from(triangle[0])?).ok_or("Povrch vozu")?;
+            let group = usize::from(surface_group(first[3]));
+            let target = &mut groups[group];
+            target.shader = mesh.shader;
+            for &index in triangle {
+                let i = usize::try_from(index)?;
+                let entry = &mut indices.get_mut(i).ok_or("Index povrchu")?[group];
+                let out = match *entry {
+                    Some(v) => v,
+                    None => {
+                        let j = u32::try_from(target.positions.len())?;
+                        *entry = Some(j);
+                        target.positions.push(mesh.positions[i]);
+                        target.shading.push(mesh.shading[i]);
+                        if mesh.normals.len() == n { target.normals.push(mesh.normals[i]); }
+                        if mesh.uvs.len() == n { target.uvs.push(mesh.uvs[i]); }
+                        j
+                    }
+                };
+                target.indices.push(out);
+            }
+        }
+        d.meshes.extend(groups.into_iter().filter(|g| !g.indices.is_empty()));
+    }
+    Ok(())
+}
+
 fn preview(archive: &Rpf9, request: &str, maps: &Maps) -> ResultT<Vec<u8>> {
     if let Some(id) = request.strip_prefix("rig ") {
         return rig(archive, id);
@@ -264,6 +322,9 @@ fn preview(archive: &Rpf9, request: &str, maps: &Maps) -> ResultT<Vec<u8>> {
         }
     }
     let kind=if matches!(fields.peek(),Some(&"gear"|&"face"|&"skin"|&"cloth"|&"denim"|&"plain")){fields.next().unwrap_or("plain")}else{"plain"};
+    let vehicle = maps.world && fields.next_if_eq(&"vehicle").is_some();
+    if vehicle { for d in &mut drawables { vehicle_surfaces(d)?; } }
+    let thumbnail = vehicle && fields.next_if_eq(&"small").is_some();
     let tag=fields.next_if(|s|s.starts_with('@'));
     let item=tag.and_then(|s|hex(&s[1..]));
     let skins: Vec<_> = fields.take(32).collect();
@@ -276,26 +337,71 @@ fn preview(archive: &Rpf9, request: &str, maps: &Maps) -> ResultT<Vec<u8>> {
     if meshes.is_empty() || meshes.len() > 1024 {
         return Err("Geometrie".into());
     }
-    let mut limit = 2048;
+    let paint = if vehicle { skins.first().and_then(|s| hex(s)) } else { None };
+    let diffuse_key = |slots: &[(u32, String)]| {
+        let find = |hash| slots.iter().find(|s| s.0 == hash).map(|s| s.1.clone());
+        let diffuse = find(0xc8e8c282);
+        if vehicle {
+            if let Some(key) = find(0x346394ea).filter(|k| maps.lookup(k).is_some()) {
+                let dimensions = |name: &str| {
+                    let (pool, i) = maps.lookup(name)?;
+                    let desc = pool.descriptor(i)?;
+                    Some((desc.width, desc.height))
+                };
+                if let Some(color) = diffuse.as_ref() {
+                    if prefer_vehicle_print(dimensions(&key), dimensions(color), maps.format(color)) {
+                        return diffuse;
+                    }
+                }
+                return Some(key);
+            }
+        }
+        diffuse
+    };
+    // A paint shader can be split into several tinted surfaces. Only share
+    // decoded bitmaps when both the sampler and the effective tint agree.
+    let vehicle_bitmap_key = |d: &rage_formats::drawable::Drawable, m: &rage_formats::drawable::Mesh| {
+        if !vehicle || m.uvs.len() != m.positions.len() { return None; }
+        let shader = d.shaders.get(usize::from(m.shader))?;
+        let key = diffuse_key(&shader.samplers)?;
+        let packed = shader.samplers.iter().any(|s| s.0 == 0x346394ea && s.1 == key)
+            && matches!(maps.format(&key), Some(71 | 77 | 98 | 83 | 84));
+        let tint = if packed {
+            (shader.name_hash, if shader.name_hash == 0x4aa38282 {
+                m.shading.first().map_or(0, |s| surface_group(s[3]))
+            } else { 0 })
+        } else { (0, 0) };
+        Some((key, tint))
+    };
+    let mut limit = if vehicle && thumbnail { 256 } else { 2048 };
     if maps.world {
         // Keep complex scenery within the preview stream budget. Use real mip levels.
+        let mut unique = std::collections::HashSet::new();
         let sides: Vec<_> = meshes.iter().filter_map(|(d,m)| {
+            if vehicle && !unique.insert(vehicle_bitmap_key(d, m)?) { return None; }
             let shader = d.shaders.get(usize::from(m.shader))?;
-            let (_, key) = shader.samplers.iter().find(|(hash,_)| *hash == 0xc8e8c282)?;
-            let (pool, i) = maps.lookup(key)?;
+            let key = diffuse_key(&shader.samplers)?;
+            let (pool, i) = maps.lookup(&key)?;
             let desc = pool.descriptor(i)?;
             Some((desc.width, desc.height))
         }).collect();
+        // Include positions, normals, UVs and indices in the stream limit.
+        let budget = if vehicle {
+            let geometry: u64 = meshes.iter().map(|(_, m)| {
+                32 * m.positions.len() as u64 + 4 * m.indices.len() as u64 + 32
+            }).sum();
+            71_000_000u64.saturating_sub(geometry)
+        } else { 64 * 1024 * 1024 };
         while limit > 64 && sides.iter().map(|&(w,h)| {
             u64::from(w.min(limit)) * u64::from(h.min(limit)) * 4
-        }).sum::<u64>() > 64 * 1024 * 1024 {
+        }).sum::<u64>() > budget {
             limit /= 2;
         }
     }
     // Tagged wardrobe requests can share the bitmap for identical shader slots.
     // Keep distinct UV streams and the original per-slot material selection.
     let gear = kind == "gear" && tag.is_some();
-    let shared = gear || (!maps.world && tag.is_some() && matches!(kind, "cloth" | "denim"));
+    let shared = vehicle || gear || (!maps.world && tag.is_some() && matches!(kind, "cloth" | "denim"));
     let mut previous = HashMap::new();
     bytes.write_all(if shared { b"HCM8" } else if tag.is_some(){b"HCM7"}else{b"HCM3"})?;
     bytes.write_all(&u32::try_from(meshes.len())?.to_le_bytes())?;
@@ -304,10 +410,25 @@ fn preview(archive: &Rpf9, request: &str, maps: &Maps) -> ResultT<Vec<u8>> {
             return Err("Příliš velký díl".into());
         }
         let header=bytes.len();
+        let shader = d.shaders.get(usize::from(m.shader)).map(|s| s.name_hash);
+        let tone = if vehicle {
+            match shader {
+                Some(0x99ad6fc9) => 0x232229, // tyre
+                Some(0xc5cdbdd2) => 0x9ca1aa, // rim
+                Some(0x4aa38282) => match m.shading.first().map(|s| surface_group(s[3])) {
+                    Some(1) => 0x81858c,
+                    Some(2) => 0x2d3038,
+                    _ => paint.unwrap_or(0x60758e),
+                },
+                Some(0xbd71bdbf) => 0x13181e,
+                Some(0x03b27476 | 0x469ebe36) => 0x31303a,
+                _ => 0x899097,
+            }
+        } else { 0x91aaba_u32 };
         for v in [
             u32::try_from(m.positions.len())?,
             u32::try_from(m.indices.len())?,
-            0x91aaba_u32,
+            tone,
         ] {
             bytes.write_all(&v.to_le_bytes())?;
         }
@@ -327,7 +448,11 @@ fn preview(archive: &Rpf9, request: &str, maps: &Maps) -> ResultT<Vec<u8>> {
         let slot = usize::from(m.shader);
         let base = d.shaders.get(slot).and_then(|s| s.textures.first());
         let slots=d.shaders.get(slot).map(|s|s.samplers.as_slice()).unwrap_or_default();
-        let shader_key = (std::ptr::from_ref(d), slot);
+        let shader_key = if vehicle {
+            (std::ptr::null(), 0, vehicle_bitmap_key(d, m))
+        } else {
+            (std::ptr::from_ref(d), slot, None)
+        };
         if shared && m.uvs.len() == m.positions.len() {
             if let Some(&first) = previous.get(&shader_key) {
                 bytes.write_all(&u32::MAX.to_le_bytes())?;
@@ -346,8 +471,22 @@ fn preview(archive: &Rpf9, request: &str, maps: &Maps) -> ResultT<Vec<u8>> {
             coat
         } else if maps.world && m.uvs.len() == m.positions.len() {
             // Use the material's actual diffuse binding, never a normal or a mask.
-            let diffuse = slots.iter().find(|(hash, _)| *hash == 0xc8e8c282)
-                .and_then(|(_, key)| maps.color_mip(key,limit));
+            let diffuse = diffuse_key(slots).and_then(|key| {
+                let mut image = maps.color_mip(&key, limit)?;
+                // Vehicle layer 0 in a linear pool packs shading and material
+                // controls, not RGB. Approximate the surface from its first
+                // channel and the chosen paint. Preserve actual sRGB prints.
+                if vehicle && slots.iter().any(|s|s.0==0x346394ea && s.1==key)
+                    && matches!(maps.format(&key),Some(71 | 77 | 98 | 83 | 84)) {
+                    for pixel in image.2.chunks_exact_mut(4) {
+                        let shade = u32::from(pixel[2]);
+                        for (i,c) in pixel.iter_mut().take(3).enumerate() {
+                            *c = ((((tone >> (8*i)) & 255)*shade/128).min(255)) as u8;
+                        }
+                    }
+                }
+                Some(image)
+            });
             Coating { base: diffuse, ..Coating::default() }
         } else if m.uvs.len() == m.positions.len() {
             let spec = if gear && skins.len()==1 {skins[0]} else if skins.len() == 1 && base.is_none() && matches!(kind, "cloth" | "denim") {
@@ -377,7 +516,7 @@ fn preview(archive: &Rpf9, request: &str, maps: &Maps) -> ResultT<Vec<u8>> {
             for f in m.uvs.iter().flatten() {
                 bytes.write_all(&f.to_le_bytes())?;
             }
-            if tag.is_some(){
+            if shared || tag.is_some(){
                 if tex.lobes[0].is_empty(){bytes.push(0);}else{
                     bytes.push(2);
                     for lobe in tex.lobes {bytes.write_all(&lobe)?;}
@@ -393,6 +532,18 @@ fn preview(archive: &Rpf9, request: &str, maps: &Maps) -> ResultT<Vec<u8>> {
     bytes.write_all(&[0; 8])?;
     Ok(bytes)
 }
+fn mounts(archive: &Rpf9, id: &str) -> ResultT<Vec<u8>> {
+    let mut rows = Vec::new();
+    if let Some(rig) = read_from(archive, id, "levels.rpf")?.into_iter().find_map(|d| d.skeleton) {
+        for (bone, matrix) in rig.bones.iter().zip(rig.world_transforms()) {
+            if bone.name.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'_') && matrix.iter().all(|x| x.is_finite()) {
+                writeln!(rows, "{}|{}", bone.name, matrix.iter().map(f32::to_string).collect::<Vec<_>>().join(","))?;
+            }
+        }
+    }
+    Ok(rows)
+}
+
 fn main() -> ResultT<()> {
     let mut args = std::env::args().skip(1);
     let mode=args.next();
@@ -409,14 +560,32 @@ fn main() -> ResultT<()> {
         io::stdout().lock().write_all(&bytes)?;
         return Ok(());
     }
-    let bags = mode.as_deref()==Some("bags");
-    let archive = Rpf9::open(&game_dir()?.join(if bags {"levels.rpf"} else {"packs.rpf"}))?;
-    let maps = if bags {bag_maps()} else {Maps::load(false)};
-    let hair = if bags {None} else {Hair::load(&archive).ok()};
+    let garage = mode.as_deref() == Some("garage");
+    let bags = mode.as_deref() == Some("bags");
+    let world = bags || garage;
+    let archive = Rpf9::open(&game_dir()?.join(if world { "levels.rpf" } else { "packs.rpf" }))?;
+    let maps = if bags { bag_maps() } else { Maps::load(garage) };
+    let hair = if world { None } else { Hair::load(&archive).ok() };
     let mut out = io::BufWriter::new(io::stdout().lock());
     for line in io::stdin().lock().lines() {
         let id = line?;
-        let result = if bags {
+        // The garage keeps the archive and texture index open across thumbnail requests.
+        let result = if garage {
+            if let Some(name) = id.strip_prefix("hash ") {
+                Ok(format!("{:016X}", rage_rpf::rpf9_names::hash64(name.as_bytes())).into_bytes())
+            } else if let Some((model, tint)) = id.strip_prefix("paint ").and_then(|s|s.split_once(' '))
+                .filter(|(m,t)|m.starts_with("levels.rpf:") && t.len()==6 && t.bytes().all(|b|b.is_ascii_hexdigit())) {
+                preview(&archive, &format!("{model} vehicle {tint}"), &maps)
+            } else if let Some(model) = id.strip_prefix("small ").filter(|s| s.starts_with("levels.rpf:") && !s.contains(char::is_whitespace)) {
+                preview(&archive, &format!("{model} vehicle small"), &maps)
+            } else if let Some(body) = id.strip_prefix("mounts ") {
+                mounts(&archive, body)
+            } else if id.starts_with("levels.rpf:") && !id.contains(char::is_whitespace) {
+                preview(&archive, &format!("{id} vehicle"), &maps)
+            } else {
+                Err("ID modelu".into())
+            }
+        } else if bags {
             id.split_once(' ').ok_or_else(|| Box::<dyn std::error::Error>::from("Varianta"))
                 .and_then(|(id,skin)|bag_request(id,skin)).and_then(|r|preview(&archive,&r,&maps))
         } else if let Some(cmd) = id.strip_prefix("hair ") {
@@ -448,6 +617,42 @@ fn game_dir() -> std::io::Result<std::path::PathBuf> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn vehicle_print_only_replaces_a_control_tile() {
+        let tile = Some((4, 4));
+        let print = Some((1024, 512));
+        assert!(prefer_vehicle_print(tile, print, Some(99)));
+        assert!(!prefer_vehicle_print(tile, print, Some(98)));
+        assert!(!prefer_vehicle_print(print, print, Some(99)));
+        assert!(!prefer_vehicle_print(tile, None, Some(99)));
+    }
+
+    #[test]
+    fn garage_preserves_triangles_and_uvs_across_finishes() {
+        use rage_formats::drawable::{Drawable, Mesh, Shader};
+        let mut d = Drawable::default();
+        d.shaders.push(Shader { name_hash: 0x4aa38282, ..Shader::default() });
+        let mut mesh = Mesh {
+            positions: vec![[0.0; 3]; 6],
+            uvs: vec![[0.25, 0.75]; 6],
+            indices: vec![3,4,5,0,1,2],
+            ..Mesh::default()
+        };
+        mesh.shading = [59,59,59,208,208,208].iter().map(|n| [0,0,0,*n]).collect();
+        d.meshes.push(mesh);
+        vehicle_surfaces(&mut d).unwrap();
+        assert_eq!(d.meshes.len(), 2);
+        for m in d.meshes {
+            assert_eq!(m.indices, vec![0,1,2]);
+            assert_eq!(m.uvs, vec![[0.25,0.75]; 3]);
+        }
+    }
+
+    #[test]
+    fn garage_vehicle_name_matches_the_hellfire_catalog_entry() {
+        assert_eq!(rage_rpf::rpf9_names::hash64(b"gauntlet4"), 0x1e4c_5b33_9626_c217);
+    }
 
     #[test]
     fn region_detection_samples_inside_the_texture_and_respects_srgb() {

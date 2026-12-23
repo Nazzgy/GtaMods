@@ -102,7 +102,7 @@ class MotionVfsTests(unittest.TestCase):
         (tiles / "5-999-999.jpg").write_bytes(b"extra")
         files = dict(installer.manifest(root, stage, self.atlas))
         for name in ("Kamovice.exe", "motion_atlas.dll", "Engine/index.exe", "Engine/clips.exe",
-                     "VISE/scripts/KamoviceLive.luau", "VISE/scripts/lib/interior_obj_remove.luau",
+                     "VISE/scripts/KamoviceLive.luau", "VISE/scripts/KamoviceGarage.luau", "VISE/scripts/lib/kamovice_spawn.luau", "VISE/scripts/lib/interior_obj_remove.luau",
                      "Blender/Sequence.py", "Library/hc_motion85.zcd", "Engine/inkreader.exe",
                      "Library/Tattoos.tsv", "Library/StripClub.tsv"):
             self.assertEqual(files["Studio/" + name], stage / "Studio" / name)

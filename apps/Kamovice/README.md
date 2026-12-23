@@ -21,9 +21,23 @@ If setup fails, check the most recent `Setup Log*.txt` under `%TEMP%`. Keep logs
 Start `Kamovice/Studio/Kamovice.exe`. The app uses .NET Framework 4.8 and a local game installation. If automatic detection fails, select `packs.rpf`. Only live features require VODKA. Blender is optional. The installer does not change game files or activate scripts.
 
 - **Svět** opens the world viewer. Use the menu for editor tools, the cube for objects and the pin for interiors. Click the scene to use WASD, E and C. Press V to toggle the Leonida map. Zoom with the wheel and click to move the camera. Locations are approximate.
-- **Efekty** displays particle textures and shader metadata. Textures are static previews. Ctrl+N opens another object or effects browser and Ctrl+K focuses search.
+- **Efekty** previews local particle textures on the last character from **Šatník**. Use **Změnit postavu**, choose an outfit and return to **Efekty**. Filter by category, search with Ctrl+K, click a texture and drag on the stage or select a body point. Pause, replay and adjust the scale below the preview. Motion and placement are illustrative. **Katalog** includes shaders and entries without pictures. Ctrl+N opens another catalog window.
 - **Šatník** combines character selection, clothing and outfits. Material quality depends on available data. **Animace** includes animation previews, sequences and optional live monitoring.
 - The first world and effects loads build local indexes under `Studio/Local`. Keep the Studio folder together. Old projects can be copied into the adjacent Projects folder.
+
+## Garage
+
+Use **Garáž → Dílna** to search the local vehicle index. **Moje auto** selects the body. **Zdroj dílů** changes the parts browser without replacing the body. Click a marker around the model to open a matching category, or select **Všechny díly**. Use **Skrýt ikony** for an unobstructed view. Click a part for a preview, right-click it to detach it. The wheel category also lists shared rims and tyres. The preview places them on four known hubs when available. Their size is estimated from the axle width. Drag to orbit and scroll to zoom. Parts without a recognized mount open separately. A mounted mesh overlays the base body. This is a fit study and does not establish a game item ID.
+
+**Obchod** groups equipment by category, including **Performance**, **Wheels**, **Front** and **Rear & Exhaust**. Pick a preset or open **Specials**. Left-click to add and right-click to remove, up to 16 game items. A 3D card has a matched model. Some items only appear in the game. Check your basket under **Výběr** before spawning. Bikes are preview-only and their wheel sizes are approximate.
+
+For paint use **Paint → Načíst ze hry** with the game and VISE running. Verified RGB samples are cached under Local/Garage by catalog and game archive timestamp. Filter by primary, secondary or pearlescent. English colour descriptions are approximate when the game supplies only a numbered ID. **Zkusit barvu** offers local samples only. The desktop preview shows primary paint and simplified materials. **Uložit** and **Otevřít** save and load a local `.garage` design. Only the separate game configuration is sent. Reload paint samples after changing game versions.
+
+Stand on foot off the road near an empty street in offline story mode, outside missions. **Vytvořit ve hře** requests a new vehicle. Check the result before repeating a timed-out request. The game does not confirm the appearance of a preset. This action does not register ownership or save the vehicle. Some presets have no local name. Three known incomplete presets are excluded.
+
+**Živě ve hře** reads the parked donor, then the parked destination with you in the driver's seat. Copy one supported part between matching models, or select the Hellfire police template. Remove optional equipment or undo the last verified edit while the target remains unchanged. See [Motion](../../mods/Motion/README.md#garage) for the live checks. With the game closed, copy both `VISE/scripts/KamoviceGarage.luau` and `VISE/scripts/lib/kamovice_spawn.luau` to the corresponding runner script paths. Keep the existing VISE helper library and configuration.
+
+Muscle and the other catalog classes come from the local data. Lowrider and Luxury are overlapping browsing collections. Audio lists model-specific speaker entries across kits. They do not prove a separate subwoofer or a particular kit's fit.
 
 ## Wardrobe and Live on main
 
@@ -75,7 +89,7 @@ For a furnished counter, select the counter and any equipment that would remain 
 
 ## VISE scripts
 
-The [Motion integration](../../mods/Motion/README.md) provides the three live control scripts. [InteriorObjRemove](../../mods/InteriorObjRemove/README.md) owns the prop removal runtime and collision checks. Each works independently. The desktop build stages the three live scripts and the interior library in `Studio/VISE/scripts`. **Export VISE…** generates `InteriorObjRemove.luau` for the selected project. The installer leaves activation to the user.
+The [Motion integration](../../mods/Motion/README.md) provides four live control scripts and the Garage spawn helper. [InteriorObjRemove](../../mods/InteriorObjRemove/README.md) owns the prop removal runtime and collision checks. Each works independently. The desktop build stages the Motion scripts, spawn helper and interior library in `Studio/VISE/scripts`. **Export VISE…** generates `InteriorObjRemove.luau` for the selected project. The installer leaves activation to the user.
 
 Open existing `.motionroom` files normally. When switching to a new export, replace the previous entry, library and associated collision files as a set. See [upgrading from Motion](../../mods/InteriorObjRemove/README.md#upgrading-from-motion).
 

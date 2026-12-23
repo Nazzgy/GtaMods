@@ -44,6 +44,12 @@ sealed partial class WorldWorkspace {
   public Item Model;
   public bool Technical;
   public string[] Pictures;
+  public double Seconds {get;set;}
+  public string Title {get{
+   var s=System.Text.RegularExpressions.Regex.Replace(Name,@"^(anm|scr|ent|sp|region|light|mtl|weap|veh|ped)_","").Replace('_',' ');
+   s=s.Trim().Replace("flame fire ","").Replace("st checkpoint ","checkpoint ");
+   return s.Length==0?Name:char.ToUpperInvariant(s[0])+s.Substring(1);
+  }}
   public override string ToString(){return Name;}
  }
  static string ItemGroup(Item x){
@@ -91,6 +97,11 @@ sealed partial class WorldWorkspace {
  public class Particle {public string[] images{get;set;}public string name{get;set;}public string library{get;set;}public double duration{get;set;}public double end{get;set;}public int loops{get;set;}public string[] emitters{get;set;}}
  static string ParticleGroup(string key){
   var s=key.ToLowerInvariant();
+  if(s.StartsWith("weap_")||s.StartsWith("proj_")||s.StartsWith("col_"))return "Zbraně a zásahy";
+  if(s.StartsWith("blood_")||s.StartsWith("ped_"))return "Částice postav";
+  if(s.StartsWith("liquid_"))return "Kapaliny";
+  if(s.StartsWith("exp_"))return "Oheň a výbuchy";
+  if(s.StartsWith("glass_")||s.StartsWith("bulb_")||s.StartsWith("lens_"))return "Sklo a světla";
   if(s.Contains("smoke")||s.Contains("steam")||s.Contains("fog"))return "Kouř a pára";
   if(s.Contains("expl")||s.Contains("fire")||s.Contains("flame")||s.Contains("burn"))return "Oheň a výbuchy";
   if(s.Contains("spark")||s.Contains("electric")||s.Contains("flash"))return "Jiskry a záblesky";
@@ -98,6 +109,9 @@ sealed partial class WorldWorkspace {
   if(s.Contains("water")||s.Contains("splash")||s.Contains("rain")||s.Contains("bubble"))return "Voda a déšť";
   if(s.StartsWith("veh")||s.Contains("wheel")||s.Contains("tyre"))return "Částice vozidel";
   if(s.StartsWith("ped")||s.Contains("blood"))return "Částice postav";
+  if(s.StartsWith("anm_"))return "Animace";
+  if(s.StartsWith("scr_"))return "Scény";
+  if(s.StartsWith("ent_")||s.StartsWith("region_"))return "Prostředí";
   return "Další částice";
  }
  static Record[] WorldEffects(string file){
@@ -116,7 +130,7 @@ sealed partial class WorldWorkspace {
       if(File.Exists(path))pics.Add(path);
      }
     }
-    items.Add(new Record{Pictures=pics.Count>0?pics.ToArray():null,Name=p.name,Key=p.name,Family=ParticleGroup(p.name),Note=(pics.Count==0?"Bez dostupné textury":"Textury   "+pics.Count)+"   ·   "+p.library+"\n\nDélka   "+timing+"     ·     Smyčky   "+(p.loops<0?"∞":p.loops.ToString())+"\n\nZdroje částic   ·   "+p.emitters.Length+"\n"+string.Join("\n",p.emitters)});
+    items.Add(new Record{Seconds=p.duration,Pictures=pics.Count>0?pics.ToArray():null,Name=p.name,Key=p.name,Family=ParticleGroup(p.name),Note=(pics.Count==0?"Bez dostupné textury":"Textury   "+pics.Count)+"   ·   "+p.library+"\n\nDélka   "+timing+"     ·     Smyčky   "+(p.loops<0?"∞":p.loops.ToString())+"\n\nZdroje částic   ·   "+p.emitters.Length+"\n"+string.Join("\n",p.emitters)});
    }
   }
   var src=new JavaScriptSerializer{MaxJsonLength=128000000}.Deserialize<ShaderFile>(File.ReadAllText(file));
@@ -163,7 +177,7 @@ sealed partial class WorldWorkspace {
   Environment.SetEnvironmentVariable("OPENRAGE_CONFIG_DIR",Path.Combine(StudioPaths.Root,"Local","Atlas"));
   var path=EffectsPath();
   if(path!=null&&!File.Exists(path)&&(atlas==null||!atlas.Running))OpenWorkspace(true);
-  OpenBrowser(true);
+  ShowEffects();
  }
  void OpenBrowser(bool effects){
   var browser=new WorldBrowser(this,effects);
