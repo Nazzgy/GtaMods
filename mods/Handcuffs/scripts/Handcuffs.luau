@@ -1676,6 +1676,7 @@ local function cuff(ped, player, x, y, z, prepared)
     end
     selectPassenger(state)
     custody[ped] = state
+    state.reply={kind="ground",left=5}
     if not pcall(Arrest.retain,state) or not state.retained then
         vise.log("[Handcuffs] Ped retention not confirmed.")
     end
@@ -2496,6 +2497,7 @@ local function updateBoot(state)
             b.entryTurn=math.atan2(math.sin(delta),math.cos(delta))
             b.startX,b.startY,b.progress=x,y,0
             state.mode,state.wait="climbing",18
+            state.reply={kind="trunk",left=5}
             vise.log("[Handcuffs] Hatch open, NPC at rear.")
         end
     elseif mode == "climbing" then
@@ -5081,8 +5083,8 @@ end
 
 -- Shared 1080-unit reference frame for the handle and the aim panel.
 doorHint.rows={}
-doorHint.left=32
-doorHint.bottom=834
+doorHint.left=22
+doorHint.bottom=854
 doorHint.cooldown=0
 function doorHint.options(h)
     local p=Helpers.player_ped()
@@ -5234,7 +5236,10 @@ function doorHint.refresh(h,dt)
     if h.cooldown>0 and aiming==h.aiming then return end
     h.cooldown,h.aiming=.08,aiming
     table.clear(h.rows)
-    if next(custody) and HandcuffsDoor.walkingPassenger(Helpers.player_ped()) then
+    -- Keep all custody actions above the driver window panel (88 units plus gap).
+    local player=Helpers.player_ped()
+    h.bottom=if player and riding(player) then 758 else 854
+    if next(custody) and HandcuffsDoor.walkingPassenger(player) then
         table.insert(h.rows,{"CANCEL WALK","2"})
         return
     end
@@ -5371,9 +5376,27 @@ Arrest.voices={
 }
 function Arrest.react(dt)
     if not next(custody) then Arrest.voiceDelay=nil;return end
-    Arrest.voiceDelay=(Arrest.voiceDelay or math.random(4,8))-dt
-    if Arrest.voiceDelay>0 or pendingSpeech or Arrest.active then return end
-    Arrest.voiceDelay=2
+    -- A new restraint or loading action takes precedence over idle chatter.
+    -- Each actor owns its own request so a different prisoner's line cannot consume it.
+    local event,kind
+    for _,s in custody do
+        if s.reply then
+            local r=s.reply
+            r.left-=dt
+            local loading=s.mode=="trunk" or (s.mode=="climbing" and s.boot and not s.boot.leaving)
+            if r.left<=0 or s.dead or (r.kind=="ground" and s.mode~="ground")
+                or (r.kind=="trunk" and not loading) then
+                s.reply=nil
+            elseif not event and r.left<=4.85 and (r.retry or 0)<=0 then
+                event,kind=s,r.kind
+            else
+                r.retry=(r.retry or 0)-dt
+            end
+        end
+    end
+    Arrest.voiceDelay=(Arrest.voiceDelay or math.random(28,55))-dt
+    if pendingSpeech or Arrest.active or (not event and Arrest.voiceDelay>0) then return end
+    if event then event.reply.retry=.25 else Arrest.voiceDelay=2 end
     local player=Helpers.player_ped()
     if not player or not Helpers.entity_exists(player) or vise.gameui.mission_flag()~=false
         or not call("CAMERA::IS_GAMEPLAY_CAM_RENDERING","->b")
@@ -5382,20 +5405,32 @@ function Arrest.react(dt)
     if not ok then return end
     local chosen
     for h,state in custody do
-        if state.owner==player and Arrest.voices.male[state.mode] and not state.stepOut
-            and Helpers.entity_exists(h) and closeTo(h,x,y,z,12) and not call("ENTITY::IS_ENTITY_DEAD","h->b",h)
-            and not call("PED::IS_PED_RAGDOLL","h->b",h) then
-            if call("AUDIO::IS_ANY_SPEECH_PLAYING","h->b",h) then return end
+        if (not event or state==event) and state.owner==player and Arrest.voices.male[kind or state.mode]
+            and not state.stepOut and not state.dead and Helpers.entity_exists(h)
+            and closeTo(h,x,y,z,12) and not call("ENTITY::IS_ENTITY_DEAD","h->b",h)
+            and not call("PED::IS_PED_RAGDOLL","h->b",h)
+            and not call("AUDIO::IS_ANY_SPEECH_PLAYING","h->b",h) then
             if not chosen or chosen.ped==Arrest.lastSpeaker then chosen=state end
         end
     end
     if not chosen then return end
     local sex=if call("PED::IS_PED_MALE","h->b",chosen.ped) then "male" else "female"
-    local pool=Arrest.voices[sex][chosen.mode]
-    local row=pool[Arrest.pick("voice"..sex..chosen.mode,#pool)]
-    Arrest.lastSpeaker=chosen.ped
-    Arrest.voiceDelay=math.random(28,55)
+    local mode=kind or chosen.mode
+    local pool=Arrest.voices[sex][mode]
+    local row=pool[Arrest.pick("voice"..sex..mode,#pool)]
+    if row[1]==chosen.lastVoice then
+        row=pool[Arrest.pick("voice"..sex..mode,#pool)]
+    end
     playLine(player,chosen.ped,{root=row[1],speaker=row[2]},chosen)
+    if pendingSpeech then
+        if event then
+            chosen.reply=nil
+            vise.log("[Handcuffs] NPC reaction requested "..mode)
+        end
+        chosen.lastVoice=row[1]
+        Arrest.lastSpeaker=chosen.ped
+        Arrest.voiceDelay=math.random(28,55)
+    end
 end
 
 local stunDelay = 0
@@ -5564,6 +5599,6 @@ vise.on_unload(function(reason)
     end
 end)
 
-vise.log("[Handcuffs] VISE Motion v105-F-voices HUD03 Align01 ready. HUD="..tostring(hasPrompts).." Handcuffs 1.1.3")
+vise.log("[Handcuffs] VISE Motion v106-F-reactions HUD05 Align01 ready. HUD="..tostring(hasPrompts).." Handcuffs 1.1.3")
 if not haveProps then vise.log("[Handcuffs] Body prop library unavailable: " .. tostring(BodyProp)) end
 vise.log("[Handcuffs] Motion loaded "..vmPath.id.." frames="..#vmPath.rows)

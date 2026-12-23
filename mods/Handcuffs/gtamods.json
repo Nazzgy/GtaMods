@@ -15,6 +15,6 @@
   },
   "files": [
     "scripts/Handcuffs.luau", "scripts/HandcuffsLoadout.luau", "scripts/HandcuffsSpawn.luau",
-    "scripts/HandcuffsWindows.luau"
+    "scripts/HandcuffsWindows.luau", "scripts/HandcuffsSirens.luau", "scripts/HandcuffsCabin.luau"
   ]
 }

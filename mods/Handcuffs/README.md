@@ -11,6 +11,8 @@ vodka.exe
 scripts/
   Handcuffs.luau
   HandcuffsWindows.luau
+  HandcuffsSirens.luau
+  HandcuffsCabin.luau
   HandcuffsLoadout.luau
   HandcuffsSpawn.luau
   lib/
@@ -24,12 +26,14 @@ For manual installation in a separate unmanaged offline profile with VISE 0.9.5 
 
 1. Check that the four matching VISE libraries above are present in `scripts/lib/`. They come from VISE or the verified stage. Keep the existing launcher settings.
 2. Copy [Handcuffs.luau](scripts/Handcuffs.luau) into `scripts/`. Add the optional files below as desired. Keep filenames unchanged and only one copy of each entry script. When upgrading, replace the previous file even if its capitalization differs.
-3. Start offline story mode. Aim at an eligible pedestrian within three metres. Look for **STOP** and **CUFF** above the minimap. If missing, check the profile's `vise.log` for `HUD03 Align01 ready`, `HUD=true` and script errors.
+3. Start offline story mode. Aim at an eligible pedestrian within three metres. Look for **STOP** and **CUFF** above the minimap. If missing, check the profile's `vise.log` for `HUD05 Align01 ready`, `HUD=true` and script errors.
 4. To uninstall, close the game and remove only the entry scripts you installed. Keep shared libraries. For CLI-managed profiles use the [deployment and rollback workflow](../../docs/profiles.md).
 
 | Optional script | Purpose |
 | --- | --- |
-| [HandcuffsWindows.luau](scripts/HandcuffsWindows.luau) | Driver window controls. Can be installed independently with vise_helpers. |
+| [HandcuffsCabin.luau](scripts/HandcuffsCabin.luau) | Press F7 in a car to toggle the cockpit. Look around with I/J/K/L or the look stick. Leaving the car releases the camera. On foot VODKA retains its original F7 shortcut. |
+| [HandcuffsSirens.luau](scripts/HandcuffsSirens.luau) | Police Siren integration and HUD. Requires vise_helpers and the Kerosene binding below for installation. |
+| [HandcuffsWindows.luau](scripts/HandcuffsWindows.luau) | Driver window controls. Use vise_helpers plus ui_kit_draw and ui_kit_font for the HUD. |
 | [HandcuffsLoadout.luau](scripts/HandcuffsLoadout.luau) | Restores equipment separately for the protagonists and adds a starter kit including an ES9, a stun gun and explosives. Changes inventory. |
 | [HandcuffsSpawn.luau](scripts/HandcuffsSpawn.luau) | With HandcuffsLoadout, selects the ES9 for Lucia on eligible story loads. Preserves the game's spawn position. |
 
@@ -46,8 +50,8 @@ For the original movement variant and the two optional animation dictionaries se
 | 3 | Open a passenger door with F first, then aim at the follower and press 3 to board. |
 | 4 | Park, get out, open the passenger's door with F, aim at the car or passenger and press 4. The reminder stays visible while seated. |
 | 5 | Open the trunk, stand to one side, aim at the follower and press 5 to load. Park, open the trunk, aim at the vehicle and press 5 to unload a passenger or body. |
-| Tap left Alt | Toggle the driver's window while driving a car. |
-| Hold left Alt for 0.5 seconds | Toggle all side windows once. Releasing the key does not trigger a tap. |
+| Tap left Ctrl | Toggle the driver's window while driving a car. |
+| Hold left Ctrl for 0.5 seconds | Toggle all side windows once. Releasing the key does not trigger a tap. |
 
 During a traffic stop the mod interrupts a driver's attempt to re-enter the original vehicle while still outside. If the approach fails and the driver is still eligible, move within 3 m and press 1 again before the stop expires. The mod leaves a seated driver alone until a new stop.
 
@@ -55,7 +59,30 @@ If the standing arrest approach stalls after a retry, a visible target within 1.
 
 If the direct walk to the trunk stalls, the passenger can try one side approach behind the bumper. A stationary passenger centred behind the opening can start turning up to 44 cm short of the walking target. The animation uses the actual starting position. A timeout alone never starts loading.
 
-The window script remembers its own commands. Operating glass through the game's menu can put the next toggle out of sync. The HUD shows boarding and trunk loading hints during an escort. Mint text explains the next step.
+When restraint completes or a detainee begins climbing into the trunk, they can respond immediately. A busy speaker can retry for up to five seconds outside missions. The 28–55 second delay applies to idle dialogue only.
+
+### Undercover Gauntlet
+
+In the driver seat of your civilian Gauntlet Hellfire, press Ctrl+8 on the top row once and stay in the seat for two seconds. This action is independent of the Kerosene binding below. It targets the current vehicle only. The game must confirm the main cabin, both interior parts, the radio, siren sound, lighting, Sirens 4, interior sirens, front frame and frame lights before the HUD reports 10/10. The kit skips police cars and leaves conflicting equipment in any of the ten positions untouched. It also checks the exhaust, both bumpers, engine and tune, manifold, performance exhaust, transmission and spoiler before and between steps. A change outside the package stops the remaining steps. It cannot reconstruct an unknown previous appearance.
+
+The script never applies a preset or requests a roof bar, plate, paint, glass, ownership or armour change. It checks selected trim slots between steps. A failed fit can leave some equipment installed. Vehicle ownership and persistence remain up to the game or garage. Reapply after a respawn if needed. The game determines which lights render and whether vehicles stop. On the equipped Hellfire, T toggles lights without sound. N uses the original game horn for both taps and holds. B requests one police siren blip per press. Shift cycles four requested siren states during audible operation. The actual tones depend on the game. Any of these keys reconnects to a fully equipped Hellfire after a reload. Left Ctrl suppresses the vehicle horn action while driving to avoid the stick-click binding. The stop command on foot is unchanged. With the siren active it tries the police tag on that entity and checks the game's law-enforcement result for the vehicle. These tags may use separate sets. An unrecognised tag is removed immediately and the script tries the siren event instead. The HUD shows the game's vehicle classification. The script leaves pre-existing tags alone and clears its own change on siren off, exit or unload. The effect on traffic needs gameplay verification. Only a B press searches for a car ahead.
+
+
+B also signals the closest car up to 32 m ahead in the same lane and direction. The driver stays inside. If a right shoulder is available the driver is asked to pull over, otherwise the mod requests a stop in the lane. Mission vehicles and player drivers are excluded. Follow the car and stop within 26 m behind it with T lights or the audible siren on to keep it stopped. Switching the lights off, passing, leaving or changing vehicles releases it. Without lights the stop lasts about three seconds. Only the selected car is tracked during the stop.
+
+The driver of a civilian Hellfire with the verified ten-part kit gets a 5× deformation resistance request. The script compensates 80% of newly observed body and engine health losses while driving. It samples those values about six times per second. It does not repair prior damage, restore destroyed parts or revive destroyed vehicles. The visual effect and NPC pathfinding depend on the game.
+
+### Optional police siren
+
+With the game closed, back up Kerosene/settings.ini and add this line with an unused keybind number. It uses Kerosene 0.14.2 on game build 1.0.2.1.
+
+```ini
+keybind.1=Ctrl+9|none|0|1|vehicle_mods|Police Siren|Vehicle Modifications
+```
+
+As the driver, press Ctrl+9 (top row) once to request the Police Siren action for the current vehicle. Kerosene installs the parts. The action alone adds no visible roof bar and does not guarantee police classification. The binding is shared, so use it only in the intended vehicle. Handcuffs rechecks the same driver and car after three seconds. Once all four base items are confirmed it requests lights in empty interior and exterior siren slots only. It checks the destination of every candidate with the game, skips the roof and verifies the result. Physical placement and visibility depend on the model. N (horn in this layout) uses the game's controls. Handcuffs reports the resulting siren state and leaves Shift and traffic behavior alone. A slow fit can finish after the check. The Kerosene notification gives the final installation result.
+
+Use N for the horn in the launcher bindings if left Ctrl also honks. Check for duplicate bindings. The window script hides its hints in non-driving views and ignores frozen shop previews. It supports the optional cabin camera. The window script remembers its own commands. Operating glass through the game's menu can put the next toggle out of sync. The HUD shows boarding and trunk loading hints during an escort. Mint text explains the next step.
 
 ## Custody and death
 
