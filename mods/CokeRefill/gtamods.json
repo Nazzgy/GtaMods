@@ -1,0 +1,21 @@
+{
+  "schema": "gtamods.project.v2",
+  "name": "CokeRefill",
+  "kind": "luau",
+  "version": "1.0.0",
+  "author": "GtaMods contributors",
+  "compatibility": {
+    "game": "1.0.2.1",
+    "vodka": "0.8.1",
+    "vise": "0.9.5"
+  },
+  "dependencies": {
+    "shared": [],
+    "vise": [
+      "vise_helpers"
+    ]
+  },
+  "files": [
+    "scripts/CokeRefill.luau"
+  ]
+}

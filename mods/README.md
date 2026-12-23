@@ -4,6 +4,10 @@ Each active mod lives in its own directory. Work from the repository root when i
 
 | Project | Role |
 | --- | --- |
+| [CokeRefill](CokeRefill/README.md) | Num + pocket refill with Nightshift Pocket |
+| [Dron](Dron/README.md) | Num / FPV drone, return flight and rotor sound |
+| [Lucia](../apps/Kamovice/LuciaPreset/Lucia/README.md) | Standalone ViceHook partner preset for Jason's companion |
+| [ScopeAim](ScopeAim/README.md) | Mouse aiming scale for magnified views |
 | [DevTools](DevTools/README.md) | Read-only instrumentation for isolated test sessions |
 | [CarryLab](CarryLab/README.md) | Isolated NPC knockout, recovery and carry experiment |
 | [Handcuffs](Handcuffs/README.md) | NPC custody, escort, vehicle transport and optional story equipment |

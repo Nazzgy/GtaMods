@@ -1,0 +1,25 @@
+{
+  "schema": "gtamods.project.v2",
+  "name": "Dron",
+  "kind": "luau",
+  "version": "1.0.0",
+  "author": "GtaMods contributors",
+  "compatibility": {
+    "game": "1.0.2.1",
+    "vodka": "0.8.1",
+    "vise": "0.9.5"
+  },
+  "dependencies": {
+    "shared": [],
+    "vise": [
+      "vise_helpers",
+      "ui_kit_draw",
+      "ui_kit_font"
+    ]
+  },
+  "files": [
+    "scripts/Dron.luau",
+    "scripts/assets/Dron/hover.wav",
+    "scripts/assets/Dron/power.wav"
+  ]
+}

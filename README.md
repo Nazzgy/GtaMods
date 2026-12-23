@@ -2,6 +2,8 @@
 
 Build, test and package Luau, C++20 and hybrid mods for GTA VI 1.0.2.1 offline story mode on Windows x64. The project targets VODKA 0.8.1 and VISE 0.9.5. You can develop with the offline VISE host before setting up the game.
 
+Start with the [mod directory](mods/README.md) for individual install and rollback instructions. [Handcuffs](mods/Handcuffs/README.md) includes the undercover Hellfire, window controls and cockpit. [Dron](mods/Dron/README.md), [ScopeAim](mods/ScopeAim/README.md), [CokeRefill](mods/CokeRefill/README.md) and [Lucia](apps/Kamovice/LuciaPreset/Lucia/README.md) can be selected separately.
+
 For the [Kamovice desktop application](apps/Kamovice/README.md), see the [installation and upgrade guide](apps/Kamovice/README.md#install-update-or-repair). Use [Motion](mods/Motion/README.md) for live controls and [InteriorObjRemove](mods/InteriorObjRemove/README.md) for prop and collision removal. Each mod works on its own.
 
 For the single-player mod, see [Nightshift Lab](#nightshift-lab) and its [drug operation roadmap](https://github.com/Nazzgy/GtaMods/issues/2).
