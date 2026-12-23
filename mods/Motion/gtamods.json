@@ -2,7 +2,7 @@
   "schema": "gtamods.project.v2",
   "name": "Motion",
   "kind": "luau",
-  "version": "1.7.0",
+  "version": "1.9.0",
   "author": "GtaMods contributors",
   "compatibility": {
     "game": "1.0.2.1",
@@ -17,6 +17,8 @@
     ]
   },
   "files": [
+    "scripts/KamoviceGarage.luau",
+    "scripts/lib/kamovice_spawn.luau",
     "scripts/KamoviceLive.luau",
     "scripts/MotionStudioPair.luau",
     "scripts/MotionStudioPose.luau"
